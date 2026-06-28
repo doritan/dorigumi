@@ -5,6 +5,7 @@ import { sortAnimeCards } from "../../src/lib/bangumi/sort";
 import type { ScheduleDay, SortMode } from "../../src/types/anime";
 
 const SCHEDULE_CACHE_MS = 30 * 60 * 1000;
+const SCHEDULE_FETCH_ATTEMPTS = 3;
 
 let scheduleCache: { expiresAt: number; days: ScheduleDay[] } | null = null;
 let scheduleRequest: Promise<ScheduleDay[]> | null = null;
@@ -56,7 +57,7 @@ async function loadSchedule(env: { BANGUMI_TOKEN?: string }): Promise<ScheduleDa
 
 async function fetchScheduleWithRetry(env: { BANGUMI_TOKEN?: string }): Promise<unknown> {
   let lastError: unknown;
-  for (let attempt = 0; attempt < 2; attempt += 1) {
+  for (let attempt = 0; attempt < SCHEDULE_FETCH_ATTEMPTS; attempt += 1) {
     try {
       return await bangumiFetch("/calendar", {}, env);
     } catch (error: unknown) {

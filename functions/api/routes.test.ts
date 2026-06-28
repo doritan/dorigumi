@@ -405,6 +405,34 @@ describe("Bangumi API routes", () => {
     expect(body.data[0].weekday.id).toBe(2);
   });
 
+  it("retries two transient calendar failures before returning schedule data", async () => {
+    const fetchMock = vi.fn(async () => {
+      if (fetchMock.mock.calls.length <= 2) {
+        return new Response(JSON.stringify({ message: "upstream busy" }), { status: 502 });
+      }
+      return new Response(
+        JSON.stringify([
+          {
+            weekday: { id: 2, cn: "Tuesday" },
+            items: [{ id: 2, name: "Tuesday show", images: { large: "2.jpg" } }]
+          }
+        ]),
+        { headers: { "content-type": "application/json" } }
+      );
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const response = await scheduleRoute({
+      request: new Request("https://dorigumi.test/api/schedule?weekday=2"),
+      env: {}
+    } as Parameters<typeof scheduleRoute>[0]);
+    const body = await readData<{ data: Array<{ weekday: { id: number }; items: Array<{ id: number }> }> }>(response);
+
+    expect(response.status).toBe(200);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(body.data[0].weekday.id).toBe(2);
+  });
+
   it("returns a 502 user-facing error when Bangumi is non-OK", async () => {
     mockBangumiNonOk();
 
