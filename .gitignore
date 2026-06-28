@@ -78,6 +78,10 @@ web_modules/
 .env.test.local
 .env.production.local
 .env.local
+.dev.vars
+.wrangler/
+.wrangler-logs/
+.wrangler-xdg/
 
 # parcel-bundler cache (https://parceljs.org/)
 .cache

@@ -1,0 +1,53 @@
+export type SortMode = "match" | "heat" | "score";
+
+export type AnimeCard = {
+  id: number;
+  title: string;
+  originalTitle: string;
+  cover: string;
+  date?: string;
+  score?: number;
+  rank?: number;
+  heat?: number;
+  summary?: string;
+  tags: string[];
+};
+
+export type Episode = {
+  id: number;
+  sort: number;
+  name: string;
+  nameCn?: string;
+  airdate?: string;
+};
+
+export type CharacterPreview = {
+  id: number;
+  name: string;
+  relation?: string;
+  image?: string;
+};
+
+export type AnimeDetail = AnimeCard & {
+  platform?: string;
+  totalEpisodes?: number;
+  episodes: Episode[];
+  characters: CharacterPreview[];
+  collection?: {
+    wish: number;
+    doing: number;
+    collect: number;
+    onHold: number;
+    dropped: number;
+  };
+};
+
+export type ScheduleDay = {
+  weekday: {
+    id: number;
+    cn: string;
+    en?: string;
+    ja?: string;
+  };
+  items: AnimeCard[];
+};
