@@ -1,14 +1,53 @@
-import { Link, useParams } from "react-router-dom";
+import { ArrowLeft } from "lucide-react";
+import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { getSubject } from "../api/client";
 import { StateBlock } from "../components/StateBlock";
 import { useAsyncResource } from "../hooks/useAsyncResource";
 
+type SubjectRouteState = {
+  backgroundLocation?: unknown;
+};
+
 export function SubjectPage() {
   const { id = "" } = useParams();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const routeState = location.state as SubjectRouteState | null;
   const state = useAsyncResource(() => getSubject(id), [id]);
 
-  if (state.status === "loading") return <StateBlock title="加载中" detail="正在读取番剧详情" />;
-  if (state.status === "error") return <StateBlock title="加载失败，请重试" />;
+  function goBack() {
+    if (routeState?.backgroundLocation) {
+      navigate(-1);
+      return;
+    }
+
+    navigate("/", { replace: true });
+  }
+
+  const backButton = (
+    <button type="button" className="subject-back-button" aria-label="返回" onClick={goBack}>
+      <ArrowLeft size={20} aria-hidden="true" />
+      <span>返回</span>
+    </button>
+  );
+
+  if (state.status === "loading") {
+    return (
+      <main className="page-stack subject-page">
+        {backButton}
+        <StateBlock title="加载中" detail="正在读取番剧详情" />
+      </main>
+    );
+  }
+
+  if (state.status === "error") {
+    return (
+      <main className="page-stack subject-page">
+        {backButton}
+        <StateBlock title="加载失败，请重试" />
+      </main>
+    );
+  }
 
   const anime = state.data;
   const episodes = Array.isArray(anime.episodes) ? anime.episodes : [];
@@ -18,6 +57,7 @@ export function SubjectPage() {
 
   return (
     <main className="page-stack subject-page">
+      {backButton}
       <section className="subject-hero">
         <div className="subject-cover">
           {anime.cover ? <img src={anime.cover} alt={anime.title} /> : <span>暂无封面</span>}

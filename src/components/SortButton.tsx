@@ -1,3 +1,5 @@
+import { Check, SlidersHorizontal, X } from "lucide-react";
+import { useEffect, useId, useState } from "react";
 import type { SortMode } from "../types/anime";
 
 const labels: Record<SortMode, string> = {
@@ -6,15 +8,79 @@ const labels: Record<SortMode, string> = {
   score: "评分"
 };
 
+const options: SortMode[] = ["match", "heat", "score"];
+
 export function SortButton({ value, onChange }: { value: SortMode; onChange: (value: SortMode) => void }) {
+  const [open, setOpen] = useState(false);
+  const panelId = useId();
+
+  useEffect(() => {
+    if (!open) return;
+
+    function closeOnEscape(event: KeyboardEvent) {
+      if (event.key === "Escape") setOpen(false);
+    }
+
+    document.addEventListener("keydown", closeOnEscape);
+    return () => document.removeEventListener("keydown", closeOnEscape);
+  }, [open]);
+
+  function choose(nextValue: SortMode) {
+    if (nextValue !== value) onChange(nextValue);
+    setOpen(false);
+  }
+
   return (
-    <label className="sort-control">
-      <span>排序方式</span>
-      <select value={value} onChange={(event) => onChange(event.target.value as SortMode)}>
-        <option value="match">{labels.match}</option>
-        <option value="heat">{labels.heat}</option>
-        <option value="score">{labels.score}</option>
-      </select>
-    </label>
+    <div className={`sort-control${open ? " is-open" : ""}`}>
+      <button
+        type="button"
+        className="sort-trigger"
+        aria-label={`排序 ${labels[value]}`}
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        aria-controls={panelId}
+        onClick={() => setOpen((current) => !current)}
+      >
+        <SlidersHorizontal size={16} aria-hidden="true" />
+        <span>排序</span>
+        <strong>{labels[value]}</strong>
+      </button>
+      {open ? (
+        <>
+          <button
+            type="button"
+            className="sort-backdrop"
+            aria-label="关闭排序菜单"
+            onClick={() => setOpen(false)}
+          />
+          <section id={panelId} className="sort-sheet" role="dialog" aria-label="排序方式">
+            <div className="sort-sheet__header">
+              <span>排序方式</span>
+              <button type="button" className="sort-sheet__close" aria-label="关闭排序菜单" onClick={() => setOpen(false)}>
+                <X size={18} aria-hidden="true" />
+              </button>
+            </div>
+            <div className="sort-options" role="listbox" aria-label="排序方式">
+              {options.map((option) => {
+                const selected = option === value;
+                return (
+                  <button
+                    key={option}
+                    type="button"
+                    role="option"
+                    aria-selected={selected}
+                    className="sort-option"
+                    onClick={() => choose(option)}
+                  >
+                    <span>{labels[option]}</span>
+                    {selected ? <Check size={18} aria-hidden="true" /> : null}
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+        </>
+      ) : null}
+    </div>
   );
 }

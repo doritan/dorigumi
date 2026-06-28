@@ -3,9 +3,9 @@
   font-family:
     Inter, "Noto Sans SC", "Microsoft YaHei", "PingFang SC", system-ui,
     sans-serif;
-  background: #05080a;
+  background: #000000;
   color: #f3f7f8;
-  --bg: #05080a;
+  --bg: #000000;
   --surface: #10161a;
   --surface-2: #172027;
   --border: rgba(255, 255, 255, 0.1);
@@ -63,10 +63,10 @@ a {
 .top-bar {
   position: fixed;
   inset: 0 0 auto;
-  z-index: 20;
+  z-index: 50;
   height: calc(74px + env(safe-area-inset-top));
   padding: calc(8px + env(safe-area-inset-top)) 14px 8px;
-  background: rgba(5, 8, 10, 0.92);
+  background: rgba(0, 0, 0, 0.92);
   border-bottom: 1px solid var(--border);
   backdrop-filter: blur(14px);
 }
@@ -133,7 +133,7 @@ a {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   padding-bottom: env(safe-area-inset-bottom);
-  background: rgba(5, 8, 10, 0.94);
+  background: rgba(0, 0, 0, 0.94);
   border-top: 1px solid var(--border);
   backdrop-filter: blur(14px);
 }
@@ -206,25 +206,144 @@ a {
   position: fixed;
   right: 18px;
   bottom: calc(88px + env(safe-area-inset-bottom));
-  z-index: 19;
+  z-index: 30;
+}
+
+.sort-trigger {
+  position: relative;
+  z-index: 1;
+  min-width: 112px;
+  min-height: 52px;
   display: grid;
-  gap: 4px;
-  padding: 10px 12px;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-areas:
+    "icon label"
+    "icon value";
+  align-items: center;
+  column-gap: 8px;
+  row-gap: 2px;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: rgba(16, 22, 26, 0.96);
+  color: var(--text);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.3);
+  cursor: pointer;
+  text-align: left;
+}
+
+.sort-trigger svg {
+  grid-area: icon;
+  color: var(--brand);
+}
+
+.sort-trigger span {
+  grid-area: label;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1;
+}
+
+.sort-trigger strong {
+  grid-area: value;
+  font-size: 14px;
+  line-height: 1.2;
+}
+
+.sort-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  border: 0;
+  background: rgba(0, 0, 0, 0.46);
+  cursor: default;
+}
+
+.sort-sheet {
+  position: fixed;
+  left: 14px;
+  right: 14px;
+  bottom: calc(88px + env(safe-area-inset-bottom));
+  z-index: 2;
+  max-width: 420px;
+  margin: 0 auto;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: rgba(12, 17, 20, 0.98);
+  color: var(--text);
+  box-shadow: 0 22px 60px rgba(0, 0, 0, 0.5);
+  backdrop-filter: blur(18px);
+}
+
+.sort-sheet__header {
+  min-height: 38px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
+.sort-sheet__header span {
+  color: var(--text);
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.sort-sheet__close {
+  width: 36px;
+  height: 36px;
+  display: inline-grid;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.sort-options {
+  display: grid;
+  gap: 8px;
+}
+
+.sort-option {
+  width: 100%;
+  min-height: 50px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 14px;
   border: 1px solid var(--border);
   border-radius: var(--radius);
   background: var(--surface);
-  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.3);
-}
-
-.sort-control span {
-  color: var(--muted);
-  font-size: 12px;
-}
-
-.sort-control select {
-  border: 0;
-  background: transparent;
   color: var(--text);
+  cursor: pointer;
+  text-align: left;
+}
+
+.sort-option span {
+  font-size: 15px;
+}
+
+.sort-option[aria-selected="true"] {
+  border-color: var(--brand);
+  background: var(--brand);
+  color: #001113;
+  font-weight: 700;
+}
+
+.sort-option[aria-selected="true"] svg {
+  color: #001113;
+}
+
+.sort-trigger:focus-visible,
+.sort-sheet__close:focus-visible,
+.sort-option:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
 }
 
 .state-block {
@@ -243,6 +362,26 @@ a {
 .state-block p {
   margin: 0;
   color: var(--muted);
+}
+
+.load-more-sentinel {
+  height: 1px;
+}
+
+.load-more-status,
+.load-more-retry {
+  justify-self: center;
+  margin: 0;
+  color: var(--muted);
+}
+
+.load-more-retry {
+  min-height: 42px;
+  padding: 0 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  cursor: pointer;
 }
 
 .page-stack {
@@ -304,6 +443,52 @@ a {
 .subject-hero {
   display: grid;
   gap: 18px;
+}
+
+.subject-overlay {
+  position: fixed;
+  top: calc(74px + env(safe-area-inset-top));
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 40;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 14px 14px calc(24px + env(safe-area-inset-bottom));
+  background: var(--bg);
+}
+
+.subject-overlay .subject-page {
+  width: min(1180px, 100%);
+  margin: 0 auto;
+}
+
+.subject-back-button {
+  position: sticky;
+  top: 10px;
+  z-index: 2;
+  justify-self: start;
+  min-height: 42px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: rgba(16, 22, 26, 0.94);
+  color: var(--text);
+  cursor: pointer;
+  box-shadow: 0 12px 34px rgba(0, 0, 0, 0.34);
+  backdrop-filter: blur(14px);
+}
+
+.subject-back-button svg {
+  color: var(--brand);
+}
+
+.subject-back-button:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
 }
 
 .subject-cover {
@@ -381,14 +566,26 @@ a {
 }
 
 .tag-list {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(72px, max-content));
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
   gap: 8px;
+}
+
+.tag-list span {
+  display: inline-flex;
+  width: fit-content;
+  max-width: 100%;
+  min-height: 32px;
+  align-items: center;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+  text-align: left;
 }
 
 .character-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(88px, 1fr));
   gap: 8px;
 }
 
@@ -400,15 +597,19 @@ a {
 }
 
 .character-grid img {
-  width: 92px;
-  height: 92px;
+  display: block;
+  width: 100%;
+  aspect-ratio: 3 / 4;
+  height: auto;
   object-fit: cover;
+  object-position: 50% 0%;
   border-radius: var(--radius);
   background: var(--surface-2);
 }
 
 .character-grid strong {
   color: var(--text);
+  overflow-wrap: anywhere;
 }
 
 @media (min-width: 700px) {

@@ -16,6 +16,12 @@ export function cacheHeaders(seconds: number): Headers {
   });
 }
 
+export function noStoreHeaders(): Headers {
+  return new Headers({
+    "cache-control": "no-store"
+  });
+}
+
 export function readSearchParam(request: Request, key: string): string {
   return new URL(request.url).searchParams.get(key)?.trim() ?? "";
 }

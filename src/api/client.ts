@@ -3,14 +3,15 @@ import type { AnimeCard, AnimeDetail, ScheduleDay, SortMode } from "../types/ani
 type ApiEnvelope<T> = { data: T };
 
 async function getJson<T>(path: string): Promise<T> {
-  const response = await fetch(path);
+  const response = await fetch(path, { cache: "no-store" });
   if (!response.ok) throw new Error("request failed");
   const payload = (await response.json()) as ApiEnvelope<T>;
   return payload.data;
 }
 
-export function getRecommendations(): Promise<AnimeCard[]> {
-  return getJson<AnimeCard[]>("/api/recommendations");
+export function getRecommendations(offset = 0, limit = 24): Promise<AnimeCard[]> {
+  const params = new URLSearchParams({ offset: String(offset), limit: String(limit) });
+  return getJson<AnimeCard[]>(`/api/recommendations?${params}`);
 }
 
 export function searchAnime(q: string, sort: SortMode): Promise<AnimeCard[]> {
