@@ -230,9 +230,30 @@ describe("SubjectPage", () => {
     fireEvent.click(await screen.findByRole("button", { name: "追番" }));
 
     expect(screen.getByText("设置追番状态")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "想看" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "在看" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "看完" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "取消追番" })).toBeInTheDocument();
+  });
+
+  it("saves wish status from the follow status sheet", async () => {
+    getSubjectMock.mockResolvedValue(subjectFixture());
+
+    render(
+      <MemoryRouter initialEntries={["/subject/42"]}>
+        <Routes>
+          <Route path="/subject/:id" element={<SubjectPage />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    fireEvent.click(await screen.findByRole("button", { name: "追番" }));
+    fireEvent.click(screen.getByRole("button", { name: "想看" }));
+
+    await waitFor(() =>
+      expect(saveFollowedSubjectMock).toHaveBeenCalledWith(authClient, "user-1", subjectFixture(), "wish")
+    );
+    expect(await screen.findByRole("button", { name: "追番状态：想看" })).toBeInTheDocument();
   });
 
   it("shows the preferred Chinese summary without also showing the original summary", async () => {

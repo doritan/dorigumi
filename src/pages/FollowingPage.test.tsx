@@ -98,6 +98,32 @@ describe("FollowingPage", () => {
     });
   });
 
+  it("loads the wish list when clicking the wish tab", async () => {
+    getFollowedSubjectsMock.mockImplementation((_client, _userId, status) =>
+      Promise.resolve(status === "wish" ? [followedSubject(3, "wish", "Wish Subject")] : [])
+    );
+
+    const auth = renderFollowingPage(createAuthMock("authenticated"));
+
+    fireEvent.click(await screen.findByRole("tab", { name: "想看" }));
+
+    expect(await screen.findByText("Wish Subject")).toBeInTheDocument();
+    await waitFor(() => {
+      expect(getFollowedSubjectsMock).toHaveBeenLastCalledWith(auth.client, "user-1", "wish");
+    });
+  });
+
+  it("shows an empty state for the wish tab", async () => {
+    getFollowedSubjectsMock.mockResolvedValue([]);
+
+    renderFollowingPage(createAuthMock("authenticated"));
+
+    fireEvent.click(await screen.findByRole("tab", { name: "想看" }));
+
+    expect(await screen.findByText("暂无想看")).toBeInTheDocument();
+    expect(screen.getByText("想看的番剧会显示在这里")).toBeInTheDocument();
+  });
+
   it("reloads the active list when a subject page requests a following refresh", async () => {
     getFollowedSubjectsMock
       .mockResolvedValueOnce([followedSubject(1, "watching", "Before Refresh")])

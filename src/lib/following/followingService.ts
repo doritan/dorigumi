@@ -1,7 +1,7 @@
 import type { AnimeDetail, Episode } from "../../types/anime";
 import type { AppSupabaseClient } from "../supabase/client";
 
-export type FollowStatus = "watching" | "completed";
+export type FollowStatus = "wish" | "watching" | "completed";
 
 export type FollowedSubject = {
   id: number;

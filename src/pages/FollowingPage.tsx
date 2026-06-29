@@ -14,9 +14,31 @@ import type { AnimeCard as AnimeCardType } from "../types/anime";
 type LoadStatus = "loading" | "success" | "error";
 
 const tabs: Array<{ id: FollowStatus; label: string }> = [
+  { id: "wish", label: "想看" },
   { id: "watching", label: "追番" },
   { id: "completed", label: "已看完" }
 ];
+
+function emptyStateForStatus(status: FollowStatus) {
+  if (status === "wish") {
+    return {
+      title: "暂无想看",
+      detail: "想看的番剧会显示在这里"
+    };
+  }
+
+  if (status === "watching") {
+    return {
+      title: "暂无追番",
+      detail: "追番后会显示在这里"
+    };
+  }
+
+  return {
+    title: "暂无已看完",
+    detail: "看完的番剧会显示在这里"
+  };
+}
 
 function toAnimeCard(subject: FollowedSubject): AnimeCardType {
   return {
@@ -37,6 +59,7 @@ export function FollowingPage() {
   const [items, setItems] = useState<FollowedSubject[]>([]);
   const [loadStatus, setLoadStatus] = useState<LoadStatus>("loading");
   const [refreshKey, setRefreshKey] = useState(0);
+  const emptyState = emptyStateForStatus(followStatus);
 
   useEffect(() => {
     const userId = auth.user?.id;
@@ -123,10 +146,7 @@ export function FollowingPage() {
       {loadStatus === "loading" ? <StateBlock title="加载中" detail="正在读取追番列表" /> : null}
       {loadStatus === "error" ? <StateBlock title="加载失败，请重试" detail="追番列表暂时不可用" /> : null}
       {loadStatus === "success" && items.length === 0 ? (
-        <StateBlock
-          title={followStatus === "watching" ? "暂无追番" : "暂无已看完"}
-          detail={followStatus === "watching" ? "追番后会显示在这里" : "看完的番剧会显示在这里"}
-        />
+        <StateBlock title={emptyState.title} detail={emptyState.detail} />
       ) : null}
       {loadStatus === "success" && items.length > 0 ? (
         <section className="anime-grid">

@@ -52,6 +52,11 @@ const followedSubject: FollowedSubject = {
   created_at: now
 };
 
+const wishSubject: FollowedSubject = {
+  ...followedSubject,
+  status: "wish"
+};
+
 function createClient(from: ReturnType<typeof vi.fn>): AppSupabaseClient {
   return { from } as unknown as AppSupabaseClient;
 }
@@ -75,18 +80,18 @@ describe("followingService", () => {
     vi.useRealTimers();
   });
 
-  it("saveFollowedSubject upserts a subject snapshot with the user/subject conflict target", async () => {
+  it("saveFollowedSubject upserts a wish subject snapshot with the user/subject conflict target", async () => {
     const upsert = vi.fn().mockResolvedValue({ error: null });
     const from = vi.fn().mockReturnValue({ upsert });
 
-    await saveFollowedSubject(createClient(from), "user-1", anime, "watching");
+    await saveFollowedSubject(createClient(from), "user-1", anime, "wish");
 
     expect(from).toHaveBeenCalledWith("followed_subjects");
     expect(upsert).toHaveBeenCalledWith(
       {
         user_id: "user-1",
         subject_id: 101,
-        status: "watching",
+        status: "wish",
         title: "Test Anime",
         original_title: "Original Test Anime",
         cover: "cover.jpg",
@@ -209,20 +214,20 @@ describe("followingService", () => {
     expect(from).not.toHaveBeenCalled();
   });
 
-  it("getFollowedSubjects filters by user and status, orders by latest update, and returns rows", async () => {
-    const order = vi.fn().mockResolvedValue({ data: [followedSubject], error: null });
+  it("getFollowedSubjects filters by user and wish status, orders by latest update, and returns rows", async () => {
+    const order = vi.fn().mockResolvedValue({ data: [wishSubject], error: null });
     const statusEq = vi.fn().mockReturnValue({ order });
     const userIdEq = vi.fn().mockReturnValue({ eq: statusEq });
     const select = vi.fn().mockReturnValue({ eq: userIdEq });
     const from = vi.fn().mockReturnValue({ select });
 
-    const result = await getFollowedSubjects(createClient(from), "user-1", "watching");
+    const result = await getFollowedSubjects(createClient(from), "user-1", "wish");
 
-    expect(result).toEqual([followedSubject]);
+    expect(result).toEqual([wishSubject]);
     expect(from).toHaveBeenCalledWith("followed_subjects");
     expect(select).toHaveBeenCalledWith("*");
     expect(userIdEq).toHaveBeenCalledWith("user_id", "user-1");
-    expect(statusEq).toHaveBeenCalledWith("status", "watching");
+    expect(statusEq).toHaveBeenCalledWith("status", "wish");
     expect(order).toHaveBeenCalledWith("updated_at", { ascending: false });
   });
 

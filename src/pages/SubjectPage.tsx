@@ -361,11 +361,13 @@ export function SubjectPage() {
   const followButtonLabel =
     auth.status !== "authenticated"
       ? "登录后追番"
-      : followStatus === "watching"
-        ? "追番状态：在看"
-        : followStatus === "completed"
-          ? "追番状态：看完"
-          : "追番";
+      : followStatus === "wish"
+        ? "追番状态：想看"
+        : followStatus === "watching"
+          ? "追番状态：在看"
+          : followStatus === "completed"
+            ? "追番状态：看完"
+            : "追番";
   const selectedEpisode = sheet?.type === "episode" ? sheet.episode : null;
   const selectedEpisodeWatched = selectedEpisode ? userState.watchedEpisodeIds.has(selectedEpisode.id) : false;
   const selectedEpisodeCount = selectedEpisodeIds.size;
@@ -512,6 +514,9 @@ export function SubjectPage() {
             {sheet.type === "follow" ? (
               <>
                 <h2>设置追番状态</h2>
+                <button type="button" className="primary" onClick={() => void updateFollowStatus("wish")}>
+                  想看
+                </button>
                 <button type="button" className="primary" onClick={() => void updateFollowStatus("watching")}>
                   在看
                 </button>
