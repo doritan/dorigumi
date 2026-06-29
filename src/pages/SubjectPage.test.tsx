@@ -134,6 +134,50 @@ describe("SubjectPage", () => {
 
     expect(screen.getByText("时间表状态仍在")).toBeInTheDocument();
   });
+
+  it("requests a following refresh before returning to the following page", async () => {
+    getSubjectMock.mockResolvedValue({ ...subjectFixture(), episodes: [], totalEpisodes: 0 });
+    const refreshListener = vi.fn();
+    window.addEventListener("dorigumi:following-refresh", refreshListener);
+
+    try {
+      render(
+        <MemoryRouter
+          initialEntries={[
+            "/following",
+            {
+              pathname: "/subject/42",
+              state: {
+                backgroundLocation: {
+                  pathname: "/following",
+                  search: "",
+                  hash: "",
+                  state: null,
+                  key: "following"
+                }
+              }
+            }
+          ]}
+          initialIndex={1}
+        >
+          <Routes>
+            <Route path="/following" element={<p>追番状态仍在</p>} />
+            <Route path="/subject/:id" element={<SubjectPage />} />
+          </Routes>
+        </MemoryRouter>
+      );
+
+      expect(await screen.findByText("测试番剧")).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole("button", { name: "返回" }));
+
+      expect(refreshListener).toHaveBeenCalledTimes(1);
+      expect(screen.getByText("追番状态仍在")).toBeInTheDocument();
+    } finally {
+      window.removeEventListener("dorigumi:following-refresh", refreshListener);
+    }
+  });
+
   it("opens watched episode actions before navigating to playback", async () => {
     getSubjectMock.mockResolvedValue(subjectFixture());
     getSubjectUserStateMock.mockResolvedValue({ follow: null, watchedEpisodeIds: new Set([1]) });

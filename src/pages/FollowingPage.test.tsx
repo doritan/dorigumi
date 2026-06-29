@@ -1,5 +1,5 @@
 import "@testing-library/jest-dom/vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useAuth } from "../contexts/AuthContext";
@@ -96,5 +96,22 @@ describe("FollowingPage", () => {
     await waitFor(() => {
       expect(getFollowedSubjectsMock).toHaveBeenLastCalledWith(auth.client, "user-1", "completed");
     });
+  });
+
+  it("reloads the active list when a subject page requests a following refresh", async () => {
+    getFollowedSubjectsMock
+      .mockResolvedValueOnce([followedSubject(1, "watching", "Before Refresh")])
+      .mockResolvedValueOnce([followedSubject(2, "watching", "After Refresh")]);
+
+    const auth = renderFollowingPage(createAuthMock("authenticated"));
+
+    expect(await screen.findByText("Before Refresh")).toBeInTheDocument();
+
+    await act(async () => {
+      window.dispatchEvent(new Event("dorigumi:following-refresh"));
+    });
+
+    expect(await screen.findByText("After Refresh")).toBeInTheDocument();
+    expect(getFollowedSubjectsMock).toHaveBeenLastCalledWith(auth.client, "user-1", "watching");
   });
 });

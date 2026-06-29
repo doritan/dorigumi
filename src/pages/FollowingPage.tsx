@@ -8,6 +8,7 @@ import {
   type FollowedSubject,
   type FollowStatus
 } from "../lib/following/followingService";
+import { FOLLOWING_REFRESH_EVENT } from "../lib/following/followingRefresh";
 import type { AnimeCard as AnimeCardType } from "../types/anime";
 
 type LoadStatus = "loading" | "success" | "error";
@@ -35,6 +36,7 @@ export function FollowingPage() {
   const [followStatus, setFollowStatus] = useState<FollowStatus>("watching");
   const [items, setItems] = useState<FollowedSubject[]>([]);
   const [loadStatus, setLoadStatus] = useState<LoadStatus>("loading");
+  const [refreshKey, setRefreshKey] = useState(0);
 
   useEffect(() => {
     const userId = auth.user?.id;
@@ -65,7 +67,18 @@ export function FollowingPage() {
     return () => {
       active = false;
     };
-  }, [auth.client, auth.status, auth.user?.id, followStatus]);
+  }, [auth.client, auth.status, auth.user?.id, followStatus, refreshKey]);
+
+  useEffect(() => {
+    function refreshFollowingList() {
+      setRefreshKey((currentKey) => currentKey + 1);
+    }
+
+    window.addEventListener(FOLLOWING_REFRESH_EVENT, refreshFollowingList);
+    return () => {
+      window.removeEventListener(FOLLOWING_REFRESH_EVENT, refreshFollowingList);
+    };
+  }, []);
 
   if (auth.status === "loading") {
     return <StateBlock title="加载中" detail="正在确认登录状态" />;

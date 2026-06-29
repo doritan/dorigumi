@@ -14,6 +14,7 @@ import {
   type FollowStatus,
   type SubjectUserState
 } from "../lib/following/followingService";
+import { requestFollowingRefresh } from "../lib/following/followingRefresh";
 import type { Episode } from "../types/anime";
 
 type SubjectRouteState = {
@@ -39,6 +40,15 @@ function toLocalSubjectUserState(nextState: SubjectUserState): LocalSubjectUserS
     follow: nextState.follow,
     watchedEpisodeIds: new Set(nextState.watchedEpisodeIds)
   };
+}
+
+function isFollowingBackgroundLocation(backgroundLocation: unknown): boolean {
+  return (
+    typeof backgroundLocation === "object" &&
+    backgroundLocation !== null &&
+    "pathname" in backgroundLocation &&
+    backgroundLocation.pathname === "/following"
+  );
 }
 
 export function SubjectPage() {
@@ -85,6 +95,9 @@ export function SubjectPage() {
 
   function goBack() {
     if (routeState?.backgroundLocation) {
+      if (isFollowingBackgroundLocation(routeState.backgroundLocation)) {
+        requestFollowingRefresh();
+      }
       navigate(-1);
       return;
     }
