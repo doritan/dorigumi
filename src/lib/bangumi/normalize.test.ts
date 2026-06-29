@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { normalizeSubject, normalizeEpisode, normalizeCharacter } from "./normalize";
+import {
+  normalizeAiringInfo,
+  normalizeCharacter,
+  normalizeEpisode,
+  normalizeStaff,
+  normalizeSubject
+} from "./normalize";
 
 describe("Bangumi normalization", () => {
   it("normalizes subject cards with Chinese title fallback and heat", () => {
@@ -100,5 +106,136 @@ describe("Bangumi normalization", () => {
       relation: "主角",
       image: "luffy.jpg"
     });
+  });
+
+  it("keeps a preferred summary and stores independent original summaries when available", () => {
+    const card = normalizeSubject({
+      id: 8,
+      name: "Original Title",
+      name_cn: "中文标题",
+      summary: "中文简介",
+      summary_original: "Original summary",
+      images: {}
+    });
+
+    expect(card.summary).toBe("中文简介");
+    expect(card.summaryOriginal).toBe("Original summary");
+  });
+
+  it("keeps the existing single summary behavior when no independent original summary exists", () => {
+    const card = normalizeSubject({
+      id: 9,
+      name: "Single Summary",
+      summary: "Only summary",
+      images: {}
+    });
+
+    expect(card.summary).toBe("Only summary");
+    expect(card.summaryOriginal).toBeUndefined();
+  });
+
+  it("normalizes staff previews from person payloads", () => {
+    expect(
+      normalizeStaff({
+        relation: "导演",
+        career: ["producer", "director"],
+        person: {
+          id: 99,
+          name: "山田太郎",
+          images: { large: "staff-large.jpg", grid: "staff-grid.jpg" }
+        }
+      })
+    ).toEqual({
+      id: 99,
+      name: "山田太郎",
+      relation: "导演",
+      image: "staff-large.jpg",
+      career: ["producer", "director"]
+    });
+  });
+
+  it("normalizes first air date, update weekday, time, and airing status", () => {
+    const airing = normalizeAiringInfo(
+      {
+        date: "2026-07-04",
+        total_episodes: 12,
+        infobox: [
+          { key: "放送星期", value: "星期六" },
+          { key: "放送开始", value: "2026年7月4日" },
+          { key: "放送时间", value: "23:30" }
+        ]
+      },
+      [],
+      new Date("2026-06-30T00:00:00+10:00")
+    );
+
+    expect(airing).toEqual({
+      firstAirDate: "2026-07-04",
+      weekday: 6,
+      weekdayLabel: "周六",
+      time: "23:30",
+      status: "upcoming"
+    });
+  });
+
+  it("marks a subject completed when all known episodes have aired", () => {
+    const airing = normalizeAiringInfo(
+      {
+        date: "2026-04-01",
+        total_episodes: 2
+      },
+      [
+        { id: 1, sort: 1, name: "One", airdate: "2026-04-01" },
+        { id: 2, sort: 2, name: "Two", airdate: "2026-04-08" }
+      ],
+      new Date("2026-06-30T00:00:00+10:00")
+    );
+
+    expect(airing.status).toBe("completed");
+  });
+
+  it("keeps started subjects airing when future episode air dates remain", () => {
+    const airing = normalizeAiringInfo(
+      {
+        date: "2026-04-01",
+        eps: 12,
+        total_episodes: 12
+      },
+      [
+        { id: 1, sort: 1, name: "One", airdate: "2026-04-01" },
+        { id: 2, sort: 2, name: "Future", airdate: "2026-07-08" }
+      ],
+      new Date("2026-06-30T00:00:00+10:00")
+    );
+
+    expect(airing.status).toBe("airing");
+  });
+
+  it("does not treat air date values as update weekdays", () => {
+    const airing = normalizeAiringInfo(
+      {
+        date: "2026-07-04",
+        infobox: [{ key: "放送日", value: "2026-07-04" }]
+      },
+      [],
+      new Date("2026-07-05T00:00:00+10:00")
+    );
+
+    expect(airing.weekday).toBeUndefined();
+    expect(airing.weekdayLabel).toBeUndefined();
+  });
+
+  it("does not treat short month-day values as update weekdays", () => {
+    const airing = normalizeAiringInfo(
+      {
+        date: "2026-07-04",
+        infobox: [{ key: "放送日", value: "7月4日" }]
+      },
+      [],
+      new Date("2026-07-05T00:00:00+10:00")
+    );
+
+    expect(airing.weekday).toBeUndefined();
+    expect(airing.weekdayLabel).toBeUndefined();
   });
 });

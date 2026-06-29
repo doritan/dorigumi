@@ -1,5 +1,15 @@
 export type SortMode = "match" | "heat" | "score";
 
+export type AiringStatus = "upcoming" | "airing" | "completed" | "unknown";
+
+export type AiringInfo = {
+  firstAirDate?: string;
+  weekday?: number;
+  weekdayLabel?: string;
+  time?: string;
+  status: AiringStatus;
+};
+
 export type AnimeCard = {
   id: number;
   title: string;
@@ -10,6 +20,7 @@ export type AnimeCard = {
   rank?: number;
   heat?: number;
   summary?: string;
+  summaryOriginal?: string;
   tags: string[];
 };
 
@@ -28,11 +39,21 @@ export type CharacterPreview = {
   image?: string;
 };
 
+export type StaffPreview = {
+  id: number;
+  name: string;
+  relation?: string;
+  image?: string;
+  career?: string[];
+};
+
 export type AnimeDetail = AnimeCard & {
   platform?: string;
   totalEpisodes?: number;
   episodes: Episode[];
   characters: CharacterPreview[];
+  staff?: StaffPreview[];
+  airing?: AiringInfo;
   collection?: {
     wish: number;
     doing: number;

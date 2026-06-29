@@ -8,8 +8,10 @@ import {
   cancelFollowedSubject,
   getSubjectUserState,
   markEpisodeWatched,
+  markEpisodesWatched,
   saveFollowedSubject,
-  unmarkEpisodeWatched
+  unmarkEpisodeWatched,
+  unmarkEpisodesWatched
 } from "../lib/following/followingService";
 import { SubjectPage } from "./SubjectPage";
 
@@ -25,8 +27,10 @@ vi.mock("../lib/following/followingService", () => ({
   cancelFollowedSubject: vi.fn(),
   getSubjectUserState: vi.fn(),
   markEpisodeWatched: vi.fn(),
+  markEpisodesWatched: vi.fn(),
   saveFollowedSubject: vi.fn(),
-  unmarkEpisodeWatched: vi.fn()
+  unmarkEpisodeWatched: vi.fn(),
+  unmarkEpisodesWatched: vi.fn()
 }));
 
 const getSubjectMock = vi.mocked(getSubject);
@@ -35,7 +39,9 @@ const getSubjectUserStateMock = vi.mocked(getSubjectUserState);
 const saveFollowedSubjectMock = vi.mocked(saveFollowedSubject);
 const cancelFollowedSubjectMock = vi.mocked(cancelFollowedSubject);
 const markEpisodeWatchedMock = vi.mocked(markEpisodeWatched);
+const markEpisodesWatchedMock = vi.mocked(markEpisodesWatched);
 const unmarkEpisodeWatchedMock = vi.mocked(unmarkEpisodeWatched);
+const unmarkEpisodesWatchedMock = vi.mocked(unmarkEpisodesWatched);
 const authClient = {};
 
 function subjectFixture() {
@@ -54,7 +60,8 @@ function subjectFixture() {
       { id: 1, sort: 1, name: "Episode 1", nameCn: "第一集" },
       { id: 2, sort: 2, name: "Episode 2", nameCn: "第二集" }
     ],
-    characters: []
+    characters: [],
+    staff: []
   };
 }
 
@@ -65,7 +72,9 @@ describe("SubjectPage", () => {
     saveFollowedSubjectMock.mockReset();
     cancelFollowedSubjectMock.mockReset();
     markEpisodeWatchedMock.mockReset();
+    markEpisodesWatchedMock.mockReset();
     unmarkEpisodeWatchedMock.mockReset();
+    unmarkEpisodesWatchedMock.mockReset();
     useAuthMock.mockReturnValue({
       status: "authenticated",
       user: { id: "user-1" },
@@ -81,7 +90,9 @@ describe("SubjectPage", () => {
     saveFollowedSubjectMock.mockResolvedValue();
     cancelFollowedSubjectMock.mockResolvedValue();
     markEpisodeWatchedMock.mockResolvedValue();
+    markEpisodesWatchedMock.mockResolvedValue();
     unmarkEpisodeWatchedMock.mockResolvedValue();
+    unmarkEpisodesWatchedMock.mockResolvedValue();
   });
 
   it("shows the total episode count above episode buttons", async () => {
@@ -222,5 +233,189 @@ describe("SubjectPage", () => {
     expect(screen.getByRole("button", { name: "在看" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "看完" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "取消追番" })).toBeInTheDocument();
+  });
+
+  it("shows the preferred Chinese summary without also showing the original summary", async () => {
+    getSubjectMock.mockResolvedValue({
+      ...subjectFixture(),
+      summary: "中文简介",
+      summaryOriginal: "Original summary"
+    });
+
+    render(
+      <MemoryRouter initialEntries={["/subject/42"]}>
+        <Routes>
+          <Route path="/subject/:id" element={<SubjectPage />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    expect(await screen.findByText("中文简介")).toBeInTheDocument();
+    expect(screen.queryByText("Original summary")).not.toBeInTheDocument();
+  });
+
+  it("falls back to original summary when no preferred summary exists", async () => {
+    getSubjectMock.mockResolvedValue({
+      ...subjectFixture(),
+      summary: undefined,
+      summaryOriginal: "Original summary"
+    });
+
+    render(
+      <MemoryRouter initialEntries={["/subject/42"]}>
+        <Routes>
+          <Route path="/subject/:id" element={<SubjectPage />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    expect(await screen.findByText("Original summary")).toBeInTheDocument();
+  });
+
+  it("shows airing information near the subject title", async () => {
+    getSubjectMock.mockResolvedValue({
+      ...subjectFixture(),
+      airing: {
+        firstAirDate: "2026-07-04",
+        weekday: 6,
+        weekdayLabel: "周六",
+        time: "23:30",
+        status: "airing"
+      }
+    });
+
+    render(
+      <MemoryRouter initialEntries={["/subject/42"]}>
+        <Routes>
+          <Route path="/subject/:id" element={<SubjectPage />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    expect(await screen.findByText("首播 2026-07-04")).toBeInTheDocument();
+    expect(screen.getByText("更新 每周六 23:30")).toBeInTheDocument();
+    expect(screen.getByText("状态 连载中")).toBeInTheDocument();
+  });
+
+  it("shows staff below the character section", async () => {
+    getSubjectMock.mockResolvedValue({
+      ...subjectFixture(),
+      characters: [{ id: 1, name: "角色A", relation: "主角" }],
+      staff: [{ id: 10, name: "监督A", relation: "导演", career: ["director"] }]
+    });
+
+    render(
+      <MemoryRouter initialEntries={["/subject/42"]}>
+        <Routes>
+          <Route path="/subject/:id" element={<SubjectPage />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    expect(await screen.findByText("角色")).toBeInTheDocument();
+    expect(screen.getByText("制作团队")).toBeInTheDocument();
+    const characterHeading = screen.getByRole("heading", { name: "角色" });
+    const staffHeading = screen.getByRole("heading", { name: "制作团队" });
+    expect(characterHeading.compareDocumentPosition(staffHeading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getByText("监督A")).toBeInTheDocument();
+    expect(screen.getByText("导演")).toBeInTheDocument();
+  });
+
+  it("enters multi-select mode and keeps episode clicks from opening the single episode sheet", async () => {
+    getSubjectMock.mockResolvedValue(subjectFixture());
+
+    render(
+      <MemoryRouter initialEntries={["/subject/42"]}>
+        <Routes>
+          <Route path="/subject/:id" element={<SubjectPage />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    expect(await screen.findByText("测试番剧")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "多选" }));
+    fireEvent.click(screen.getByRole("button", { name: /1\./ }));
+
+    expect(screen.queryByText("第 1 集")).not.toBeInTheDocument();
+    expect(screen.getByText("已选择 1 集")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /1\./ })).toHaveClass("selected");
+  });
+
+  it("batch marks selected episodes watched", async () => {
+    getSubjectMock.mockResolvedValue(subjectFixture());
+
+    render(
+      <MemoryRouter initialEntries={["/subject/42"]}>
+        <Routes>
+          <Route path="/subject/:id" element={<SubjectPage />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    expect(await screen.findByText("测试番剧")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "多选" }));
+    fireEvent.click(screen.getByRole("button", { name: /2\./ }));
+    fireEvent.click(screen.getByRole("button", { name: "标记看过" }));
+
+    await waitFor(() =>
+      expect(markEpisodesWatchedMock).toHaveBeenCalledWith(authClient, "user-1", 42, [
+        { id: 2, sort: 2, name: "Episode 2", nameCn: "第二集" }
+      ])
+    );
+    await waitFor(() => expect(screen.getByRole("button", { name: /2\./ })).toHaveClass("watched"));
+  });
+
+  it("batch unmarks selected watched episodes", async () => {
+    getSubjectMock.mockResolvedValue(subjectFixture());
+    getSubjectUserStateMock.mockResolvedValue({ follow: null, watchedEpisodeIds: new Set([1]) });
+
+    render(
+      <MemoryRouter initialEntries={["/subject/42"]}>
+        <Routes>
+          <Route path="/subject/:id" element={<SubjectPage />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    const firstEpisode = await screen.findByRole("button", { name: /1\./ });
+    await waitFor(() => expect(firstEpisode).toHaveClass("watched"));
+
+    fireEvent.click(screen.getByRole("button", { name: "多选" }));
+    fireEvent.click(firstEpisode);
+    fireEvent.click(screen.getByRole("button", { name: "取消看过" }));
+
+    await waitFor(() => expect(unmarkEpisodesWatchedMock).toHaveBeenCalledWith(authClient, "user-1", 42, [1]));
+    await waitFor(() => expect(firstEpisode).not.toHaveClass("watched"));
+  });
+
+  it("sends unauthenticated users to the user page when they try multi-select", async () => {
+    getSubjectMock.mockResolvedValue(subjectFixture());
+    useAuthMock.mockReturnValue({
+      status: "anonymous",
+      user: null,
+      profile: null,
+      client: authClient,
+      signIn: vi.fn(),
+      register: vi.fn(),
+      resetPassword: vi.fn(),
+      signOut: vi.fn(),
+      refreshProfile: vi.fn()
+    } as unknown as ReturnType<typeof useAuth>);
+
+    render(
+      <MemoryRouter initialEntries={["/subject/42"]}>
+        <Routes>
+          <Route path="/subject/:id" element={<SubjectPage />} />
+          <Route path="/user" element={<p>用户页</p>} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    expect(await screen.findByText("测试番剧")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "多选" }));
+
+    expect(screen.getByText("用户页")).toBeInTheDocument();
   });
 });

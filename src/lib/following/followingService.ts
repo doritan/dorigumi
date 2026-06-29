@@ -28,6 +28,17 @@ type WatchedEpisodeIdRow = {
   episode_id: number;
 };
 
+function watchedEpisodePayload(userId: string, subjectId: number, episode: Episode) {
+  return {
+    user_id: userId,
+    subject_id: subjectId,
+    episode_id: episode.id,
+    episode_sort: episode.sort,
+    episode_title: episode.nameCn || episode.name,
+    watched_at: new Date().toISOString()
+  };
+}
+
 const FOLLOWING_SAVE_ERROR = "保存追番失败，请稍后重试";
 const FOLLOWING_CANCEL_ERROR = "取消追番失败，请稍后重试";
 const FOLLOWING_LIST_ERROR = "加载追番列表失败，请稍后重试";
@@ -139,16 +150,29 @@ export async function markEpisodeWatched(
   episode: Episode
 ): Promise<void> {
   const { error } = await client.from("watched_episodes").upsert(
-    {
-      user_id: userId,
-      subject_id: subjectId,
-      episode_id: episode.id,
-      episode_sort: episode.sort,
-      episode_title: episode.nameCn || episode.name,
-      watched_at: new Date().toISOString()
-    },
+    watchedEpisodePayload(userId, subjectId, episode),
     { onConflict: "user_id,subject_id,episode_id" }
   );
+
+  if (error) {
+    throw new Error(WATCHED_SAVE_ERROR);
+  }
+}
+
+export async function markEpisodesWatched(
+  client: AppSupabaseClient,
+  userId: string,
+  subjectId: number,
+  episodes: Episode[]
+): Promise<void> {
+  if (!episodes.length) return;
+
+  const { error } = await client
+    .from("watched_episodes")
+    .upsert(
+      episodes.map((episode) => watchedEpisodePayload(userId, subjectId, episode)),
+      { onConflict: "user_id,subject_id,episode_id" }
+    );
 
   if (error) {
     throw new Error(WATCHED_SAVE_ERROR);
@@ -167,6 +191,26 @@ export async function unmarkEpisodeWatched(
     .eq("user_id", userId)
     .eq("subject_id", subjectId)
     .eq("episode_id", episodeId);
+
+  if (error) {
+    throw new Error(WATCHED_SAVE_ERROR);
+  }
+}
+
+export async function unmarkEpisodesWatched(
+  client: AppSupabaseClient,
+  userId: string,
+  subjectId: number,
+  episodeIds: number[]
+): Promise<void> {
+  if (!episodeIds.length) return;
+
+  const { error } = await client
+    .from("watched_episodes")
+    .delete()
+    .eq("user_id", userId)
+    .eq("subject_id", subjectId)
+    .in("episode_id", episodeIds);
 
   if (error) {
     throw new Error(WATCHED_SAVE_ERROR);

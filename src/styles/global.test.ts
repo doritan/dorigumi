@@ -45,4 +45,19 @@ describe("global styles", () => {
     expect(rule).toContain("background: var(--brand)");
     expect(rule).toContain("color: #001113");
   });
+
+  it("styles subject airing metadata and staff rows", () => {
+    expect(cssRule(".section-heading-row")).toContain("display: flex");
+    expect(cssRule(".airing-panel")).toContain("display: flex");
+    expect(cssRule(".staff-grid article")).toContain("display: flex");
+  });
+
+  it("styles multi-select episode controls clear of the bottom navigation", () => {
+    const bulkRule = cssRule(".episode-bulk-bar");
+
+    expect(cssRule(".episode-grid button.selected")).toContain("box-shadow");
+    expect(bulkRule).toContain("position: fixed");
+    expect(bulkRule).toContain("bottom: calc(82px + env(safe-area-inset-bottom))");
+    expect(cssRule(".subject-page.selecting-episodes")).toContain("padding-bottom");
+  });
 });

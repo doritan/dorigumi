@@ -9,13 +9,15 @@ import {
   cancelFollowedSubject,
   getSubjectUserState,
   markEpisodeWatched,
+  markEpisodesWatched,
   saveFollowedSubject,
   unmarkEpisodeWatched,
+  unmarkEpisodesWatched,
   type FollowStatus,
   type SubjectUserState
 } from "../lib/following/followingService";
 import { requestFollowingRefresh } from "../lib/following/followingRefresh";
-import type { Episode } from "../types/anime";
+import type { AiringInfo, Episode } from "../types/anime";
 
 type SubjectRouteState = {
   backgroundLocation?: unknown;
@@ -51,6 +53,20 @@ function isFollowingBackgroundLocation(backgroundLocation: unknown): boolean {
   );
 }
 
+function airingStatusLabel(status: AiringInfo["status"]): string {
+  if (status === "upcoming") return "未开播";
+  if (status === "airing") return "连载中";
+  if (status === "completed") return "已完结";
+  return "状态未知";
+}
+
+function updateScheduleLabel(airing: AiringInfo): string | null {
+  if (airing.weekdayLabel && airing.time) return `更新 每${airing.weekdayLabel} ${airing.time}`;
+  if (airing.weekdayLabel) return `更新 每${airing.weekdayLabel}`;
+  if (airing.time) return `更新 ${airing.time}`;
+  return null;
+}
+
 export function SubjectPage() {
   const { id = "" } = useParams();
   const navigate = useNavigate();
@@ -61,12 +77,16 @@ export function SubjectPage() {
   const [userState, setUserState] = useState<LocalSubjectUserState>(() => emptySubjectUserState());
   const [sheet, setSheet] = useState<SheetState>(null);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const [isSelectingEpisodes, setIsSelectingEpisodes] = useState(false);
+  const [selectedEpisodeIds, setSelectedEpisodeIds] = useState<Set<number>>(() => new Set());
   const subjectId = state.status === "success" ? state.data.id : null;
 
   useEffect(() => {
     let active = true;
     setSheet(null);
     setStatusMessage(null);
+    setIsSelectingEpisodes(false);
+    setSelectedEpisodeIds(new Set());
 
     if (state.status !== "success" || auth.status !== "authenticated" || !auth.user) {
       setUserState(emptySubjectUserState());
@@ -156,6 +176,42 @@ export function SubjectPage() {
     setSheet({ type: "episode", episode });
   }
 
+  function openEpisodeSelection() {
+    if (auth.status !== "authenticated" || !auth.user) {
+      navigate("/user");
+      return;
+    }
+
+    setStatusMessage(null);
+    setSheet(null);
+    setIsSelectingEpisodes(true);
+    setSelectedEpisodeIds(new Set());
+  }
+
+  function closeEpisodeSelection() {
+    setIsSelectingEpisodes(false);
+    setSelectedEpisodeIds(new Set());
+    setStatusMessage(null);
+  }
+
+  function toggleEpisodeSelection(episode: Episode) {
+    setSelectedEpisodeIds((current) => {
+      const next = new Set(current);
+      if (next.has(episode.id)) next.delete(episode.id);
+      else next.add(episode.id);
+      return next;
+    });
+  }
+
+  function handleEpisodeButtonClick(episode: Episode) {
+    if (isSelectingEpisodes) {
+      toggleEpisodeSelection(episode);
+      return;
+    }
+
+    openEpisodeSheet(episode);
+  }
+
   async function toggleEpisodeWatched(episode: Episode) {
     if (state.status !== "success") {
       return;
@@ -191,6 +247,65 @@ export function SubjectPage() {
       setStatusMessage(null);
     } catch {
       setStatusMessage("更新观看记录失败，请稍后重试");
+    }
+  }
+
+  async function markSelectedEpisodesWatched() {
+    if (state.status !== "success" || auth.status !== "authenticated" || !auth.user) {
+      return;
+    }
+
+    const selectedEpisodes = episodes.filter((episode) => selectedEpisodeIds.has(episode.id));
+    const episodesToMark = selectedEpisodes.filter((episode) => !userState.watchedEpisodeIds.has(episode.id));
+
+    try {
+      if (episodesToMark.length) {
+        await markEpisodesWatched(auth.client, auth.user.id, state.data.id, episodesToMark);
+      }
+
+      setUserState((current) => {
+        const watchedEpisodeIds = new Set(current.watchedEpisodeIds);
+        selectedEpisodes.forEach((episode) => watchedEpisodeIds.add(episode.id));
+
+        return {
+          ...current,
+          watchedEpisodeIds
+        };
+      });
+      setSelectedEpisodeIds(new Set());
+      setStatusMessage(null);
+    } catch {
+      setStatusMessage("批量更新观看记录失败，请稍后重试");
+    }
+  }
+
+  async function unmarkSelectedEpisodesWatched() {
+    if (state.status !== "success" || auth.status !== "authenticated" || !auth.user) {
+      return;
+    }
+
+    const selectedWatchedEpisodeIds = episodes
+      .filter((episode) => selectedEpisodeIds.has(episode.id) && userState.watchedEpisodeIds.has(episode.id))
+      .map((episode) => episode.id);
+
+    try {
+      if (selectedWatchedEpisodeIds.length) {
+        await unmarkEpisodesWatched(auth.client, auth.user.id, state.data.id, selectedWatchedEpisodeIds);
+      }
+
+      setUserState((current) => {
+        const watchedEpisodeIds = new Set(current.watchedEpisodeIds);
+        selectedWatchedEpisodeIds.forEach((episodeId) => watchedEpisodeIds.delete(episodeId));
+
+        return {
+          ...current,
+          watchedEpisodeIds
+        };
+      });
+      setSelectedEpisodeIds(new Set());
+      setStatusMessage(null);
+    } catch {
+      setStatusMessage("批量更新观看记录失败，请稍后重试");
     }
   }
 
@@ -238,6 +353,9 @@ export function SubjectPage() {
   const episodes = Array.isArray(anime.episodes) ? anime.episodes : [];
   const tags = Array.isArray(anime.tags) ? anime.tags : [];
   const characters = Array.isArray(anime.characters) ? anime.characters : [];
+  const staff = Array.isArray(anime.staff) ? anime.staff : [];
+  const summary = anime.summary || anime.summaryOriginal || "暂无简介";
+  const updateLabel = anime.airing ? updateScheduleLabel(anime.airing) : null;
   const totalEpisodes = anime.totalEpisodes ?? episodes.length;
   const followStatus = userState.follow?.status ?? null;
   const followButtonLabel =
@@ -250,9 +368,10 @@ export function SubjectPage() {
           : "追番";
   const selectedEpisode = sheet?.type === "episode" ? sheet.episode : null;
   const selectedEpisodeWatched = selectedEpisode ? userState.watchedEpisodeIds.has(selectedEpisode.id) : false;
+  const selectedEpisodeCount = selectedEpisodeIds.size;
 
   return (
-    <main className="page-stack subject-page">
+    <main className={`page-stack subject-page${isSelectingEpisodes ? " selecting-episodes" : ""}`}>
       {backButton}
       <section className="subject-hero">
         <div className="subject-cover">
@@ -266,7 +385,14 @@ export function SubjectPage() {
             <span>排名 {anime.rank ?? "暂无"}</span>
             <span>热度 {anime.heat ?? 0}</span>
           </div>
-          <p className="summary">{anime.summary || "暂无简介"}</p>
+          {anime.airing ? (
+            <div className="airing-panel" aria-label="播出信息">
+              {anime.airing.firstAirDate ? <span>首播 {anime.airing.firstAirDate}</span> : null}
+              {updateLabel ? <span>{updateLabel}</span> : null}
+              <span>状态 {airingStatusLabel(anime.airing.status)}</span>
+            </div>
+          ) : null}
+          <p className="summary">{summary}</p>
           <button type="button" className="primary-action" onClick={openFollowSheet}>
             {followButtonLabel}
           </button>
@@ -279,16 +405,33 @@ export function SubjectPage() {
       </section>
 
       <section className="detail-section">
-        <h2>集数</h2>
+        <div className="section-heading-row">
+          <h2>集数</h2>
+          <button
+            type="button"
+            className="secondary-action"
+            onClick={isSelectingEpisodes ? closeEpisodeSelection : openEpisodeSelection}
+          >
+            {isSelectingEpisodes ? "完成" : "多选"}
+          </button>
+        </div>
         <p className="detail-note">{totalEpisodes ? `目前共有 ${totalEpisodes} 集` : "目前集数未知"}</p>
         {episodes.length ? (
           <div className="episode-grid">
             {episodes.map((episode) => (
               <button
                 type="button"
-                className={userState.watchedEpisodeIds.has(episode.id) ? "watched" : undefined}
+                className={
+                  [
+                    userState.watchedEpisodeIds.has(episode.id) ? "watched" : "",
+                    selectedEpisodeIds.has(episode.id) ? "selected" : ""
+                  ]
+                    .filter(Boolean)
+                    .join(" ") || undefined
+                }
+                aria-pressed={isSelectingEpisodes ? selectedEpisodeIds.has(episode.id) : undefined}
                 key={episode.id}
-                onClick={() => openEpisodeSheet(episode)}
+                onClick={() => handleEpisodeButtonClick(episode)}
               >
                 {episode.sort}. {episode.nameCn || episode.name || "未命名"}
               </button>
@@ -323,6 +466,39 @@ export function SubjectPage() {
             ))}
           </div>
         </section>
+      ) : null}
+
+      {staff.length ? (
+        <section className="detail-section">
+          <h2>制作团队</h2>
+          <div className="staff-grid">
+            {staff.map((member) => (
+              <article key={member.id}>
+                {member.image ? <img src={member.image} alt={member.name} /> : null}
+                <div>
+                  <strong>{member.name}</strong>
+                  {member.relation ? <span>{member.relation}</span> : null}
+                  {!member.relation && member.career?.length ? <span>{member.career.join("、")}</span> : null}
+                </div>
+              </article>
+            ))}
+          </div>
+        </section>
+      ) : null}
+
+      {isSelectingEpisodes ? (
+        <div className="episode-bulk-bar" role="region" aria-label="批量设置集数状态">
+          <span>已选择 {selectedEpisodeCount} 集</span>
+          <button type="button" disabled={!selectedEpisodeCount} onClick={() => void markSelectedEpisodesWatched()}>
+            标记看过
+          </button>
+          <button type="button" disabled={!selectedEpisodeCount} onClick={() => void unmarkSelectedEpisodesWatched()}>
+            取消看过
+          </button>
+          <button type="button" onClick={closeEpisodeSelection}>
+            完成
+          </button>
+        </div>
       ) : null}
 
       {sheet ? (

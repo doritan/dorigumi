@@ -459,8 +459,13 @@ describe("Bangumi API routes", () => {
         id: 42,
         name: "Subject",
         images: { large: "subject.jpg" },
+        date: "2026-07-04",
         platform: "TV",
         total_episodes: 12,
+        infobox: [
+          { key: "放送星期", value: "星期六" },
+          { key: "放送时间", value: "23:30" }
+        ],
         collection: { wish: 1, doing: 2, collect: 3, on_hold: 4, dropped: 5 }
       },
       {
@@ -469,7 +474,14 @@ describe("Bangumi API routes", () => {
           { id: 1, sort: 1, name: "First" }
         ]
       },
-      [{ id: 9, name: "Hero", relation: "main", images: { large: "hero.jpg" } }, { id: 0, name: "Ignored" }]
+      [{ id: 9, name: "Hero", relation: "main", images: { large: "hero.jpg" } }, { id: 0, name: "Ignored" }],
+      [
+        {
+          relation: "导演",
+          person: { id: 100, name: "Staff Name", images: { large: "staff.jpg" } },
+          career: ["director"]
+        }
+      ]
     );
 
     const response = await subjectRoute({ params: { id: "42" }, env: {} } as unknown as Parameters<
@@ -482,6 +494,8 @@ describe("Bangumi API routes", () => {
         totalEpisodes?: number;
         episodes: Array<{ id: number }>;
         characters: Array<{ id: number }>;
+        staff: Array<{ id: number; name: string; relation?: string }>;
+        airing?: { firstAirDate?: string; weekdayLabel?: string; time?: string; status: string };
         collection?: { wish: number; doing: number; collect: number; onHold: number; dropped: number };
       };
     }>(response);
@@ -491,7 +505,46 @@ describe("Bangumi API routes", () => {
     expect(body.data.totalEpisodes).toBe(12);
     expect(body.data.episodes.map((episode) => episode.id)).toEqual([1, 2]);
     expect(body.data.characters.map((character) => character.id)).toEqual([9]);
+    expect(body.data.staff).toEqual([expect.objectContaining({ id: 100, name: "Staff Name", relation: "导演" })]);
+    expect(body.data.airing).toMatchObject({
+      firstAirDate: "2026-07-04",
+      weekdayLabel: "周六",
+      time: "23:30"
+    });
     expect(body.data.collection).toEqual({ wish: 1, doing: 2, collect: 3, onHold: 4, dropped: 5 });
+  });
+
+  it("returns subject details when staff loading fails", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi
+        .fn()
+        .mockResolvedValueOnce(
+          new Response(JSON.stringify(subjectDetail(42, "Subject", "条目", { collect: 10 })), {
+            headers: { "content-type": "application/json" }
+          })
+        )
+        .mockResolvedValueOnce(
+          new Response(JSON.stringify({ data: [{ id: 1, sort: 1, name: "First" }] }), {
+            headers: { "content-type": "application/json" }
+          })
+        )
+        .mockResolvedValueOnce(
+          new Response(JSON.stringify([{ id: 9, name: "Hero" }]), {
+            headers: { "content-type": "application/json" }
+          })
+        )
+        .mockResolvedValueOnce(new Response(JSON.stringify({ message: "staff failed" }), { status: 502 }))
+    );
+
+    const response = await subjectRoute({ params: { id: "42" }, env: {} } as unknown as Parameters<
+      typeof subjectRoute
+    >[0]);
+    const body = await readData<{ data: { id: number; staff: unknown[] } }>(response);
+
+    expect(response.status).toBe(200);
+    expect(body.data.id).toBe(42);
+    expect(body.data.staff).toEqual([]);
   });
 
   it("returns empty comments until a stable source is confirmed", async () => {

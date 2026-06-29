@@ -6,8 +6,10 @@ import {
   getFollowedSubjects,
   getSubjectUserState,
   markEpisodeWatched,
+  markEpisodesWatched,
   saveFollowedSubject,
   unmarkEpisodeWatched,
+  unmarkEpisodesWatched,
   type FollowedSubject
 } from "./followingService";
 
@@ -145,6 +147,66 @@ describe("followingService", () => {
     expect(userIdEq).toHaveBeenCalledWith("user_id", "user-1");
     expect(subjectIdEq).toHaveBeenCalledWith("subject_id", 101);
     expect(episodeIdEq).toHaveBeenCalledWith("episode_id", 1001);
+  });
+
+  it("markEpisodesWatched upserts selected episode rows in one request", async () => {
+    const upsert = vi.fn().mockResolvedValue({ error: null });
+    const from = vi.fn().mockReturnValue({ upsert });
+    const client = createClient(from);
+
+    await markEpisodesWatched(client, "user-1", 101, [
+      { id: 1001, sort: 1, name: "Episode 1", nameCn: "第一集" },
+      { id: 1002, sort: 2, name: "Episode 2" }
+    ]);
+
+    expect(from).toHaveBeenCalledWith("watched_episodes");
+    expect(upsert).toHaveBeenCalledWith(
+      [
+        {
+          user_id: "user-1",
+          subject_id: 101,
+          episode_id: 1001,
+          episode_sort: 1,
+          episode_title: "第一集",
+          watched_at: now
+        },
+        {
+          user_id: "user-1",
+          subject_id: 101,
+          episode_id: 1002,
+          episode_sort: 2,
+          episode_title: "Episode 2",
+          watched_at: now
+        }
+      ],
+      { onConflict: "user_id,subject_id,episode_id" }
+    );
+  });
+
+  it("unmarkEpisodesWatched deletes selected episode rows with an in filter", async () => {
+    const inFilter = vi.fn().mockResolvedValue({ error: null });
+    const subjectIdEq = vi.fn().mockReturnValue({ in: inFilter });
+    const userIdEq = vi.fn().mockReturnValue({ eq: subjectIdEq });
+    const deleteWatched = vi.fn().mockReturnValue({ eq: userIdEq });
+    const from = vi.fn().mockReturnValue({ delete: deleteWatched });
+
+    await unmarkEpisodesWatched(createClient(from), "user-1", 101, [1001, 1002]);
+
+    expect(from).toHaveBeenCalledWith("watched_episodes");
+    expect(deleteWatched).toHaveBeenCalledOnce();
+    expect(userIdEq).toHaveBeenCalledWith("user_id", "user-1");
+    expect(subjectIdEq).toHaveBeenCalledWith("subject_id", 101);
+    expect(inFilter).toHaveBeenCalledWith("episode_id", [1001, 1002]);
+  });
+
+  it("skips Supabase requests for empty batch watched changes", async () => {
+    const from = vi.fn();
+    const client = createClient(from);
+
+    await markEpisodesWatched(client, "user-1", 101, []);
+    await unmarkEpisodesWatched(client, "user-1", 101, []);
+
+    expect(from).not.toHaveBeenCalled();
   });
 
   it("getFollowedSubjects filters by user and status, orders by latest update, and returns rows", async () => {
