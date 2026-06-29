@@ -1,8 +1,11 @@
 import { CalendarDays, Search, User, Tv } from "lucide-react";
 import { NavLink, Outlet, useNavigate } from "react-router-dom";
+import { useAuth } from "../contexts/AuthContext";
 
 export function AppShell() {
   const navigate = useNavigate();
+  const auth = useAuth();
+  const isAuthenticated = auth.status === "authenticated";
 
   return (
     <div className="app-shell">
@@ -14,7 +17,12 @@ export function AppShell() {
           <button type="button" className="icon-button" onClick={() => navigate("/search")} aria-label="搜索番剧">
             <Search size={22} />
           </button>
-          <button type="button" className="icon-button" onClick={() => navigate("/user")} aria-label="用户">
+          <button
+            type="button"
+            className={`icon-button${isAuthenticated ? " active" : ""}`}
+            onClick={() => navigate("/user")}
+            aria-label={isAuthenticated ? "用户已登录" : "用户"}
+          >
             <User size={22} />
           </button>
         </nav>

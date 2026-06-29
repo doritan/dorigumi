@@ -1,0 +1,297 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { AnimeDetail, Episode } from "../../types/anime";
+import type { AppSupabaseClient } from "../supabase/client";
+import {
+  cancelFollowedSubject,
+  getFollowedSubjects,
+  getSubjectUserState,
+  markEpisodeWatched,
+  saveFollowedSubject,
+  unmarkEpisodeWatched,
+  type FollowedSubject
+} from "./followingService";
+
+const now = "2026-06-30T01:02:03.000Z";
+
+const anime: AnimeDetail = {
+  id: 101,
+  title: "Test Anime",
+  originalTitle: "Original Test Anime",
+  cover: "cover.jpg",
+  score: 8.4,
+  rank: 12,
+  heat: 3456,
+  tags: [],
+  totalEpisodes: 12,
+  episodes: [],
+  characters: []
+};
+
+const episode: Episode = {
+  id: 1001,
+  sort: 3,
+  name: "Episode 3",
+  nameCn: "Episode 3 CN"
+};
+
+const followedSubject: FollowedSubject = {
+  id: 1,
+  user_id: "user-1",
+  subject_id: anime.id,
+  status: "watching",
+  title: anime.title,
+  original_title: anime.originalTitle,
+  cover: anime.cover,
+  score: anime.score ?? null,
+  rank: anime.rank ?? null,
+  heat: anime.heat ?? null,
+  total_episodes: anime.totalEpisodes ?? null,
+  updated_at: now,
+  created_at: now
+};
+
+function createClient(from: ReturnType<typeof vi.fn>): AppSupabaseClient {
+  return { from } as unknown as AppSupabaseClient;
+}
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((nextResolve) => {
+    resolve = nextResolve;
+  });
+
+  return { promise, resolve };
+}
+
+describe("followingService", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(now));
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("saveFollowedSubject upserts a subject snapshot with the user/subject conflict target", async () => {
+    const upsert = vi.fn().mockResolvedValue({ error: null });
+    const from = vi.fn().mockReturnValue({ upsert });
+
+    await saveFollowedSubject(createClient(from), "user-1", anime, "watching");
+
+    expect(from).toHaveBeenCalledWith("followed_subjects");
+    expect(upsert).toHaveBeenCalledWith(
+      {
+        user_id: "user-1",
+        subject_id: 101,
+        status: "watching",
+        title: "Test Anime",
+        original_title: "Original Test Anime",
+        cover: "cover.jpg",
+        score: 8.4,
+        rank: 12,
+        heat: 3456,
+        total_episodes: 12,
+        updated_at: now
+      },
+      { onConflict: "user_id,subject_id" }
+    );
+  });
+
+  it("cancelFollowedSubject deletes only the follow row and does not touch watched episodes", async () => {
+    const subjectIdEq = vi.fn().mockResolvedValue({ error: null });
+    const userIdEq = vi.fn().mockReturnValue({ eq: subjectIdEq });
+    const deleteFollow = vi.fn().mockReturnValue({ eq: userIdEq });
+    const from = vi.fn().mockReturnValue({ delete: deleteFollow });
+
+    await cancelFollowedSubject(createClient(from), "user-1", 101);
+
+    expect(from).toHaveBeenCalledTimes(1);
+    expect(from).toHaveBeenCalledWith("followed_subjects");
+    expect(from).not.toHaveBeenCalledWith("watched_episodes");
+    expect(deleteFollow).toHaveBeenCalledOnce();
+    expect(userIdEq).toHaveBeenCalledWith("user_id", "user-1");
+    expect(subjectIdEq).toHaveBeenCalledWith("subject_id", 101);
+  });
+
+  it("markEpisodeWatched and unmarkEpisodeWatched write watched episode rows by all keys", async () => {
+    const upsert = vi.fn().mockResolvedValue({ error: null });
+    const episodeIdEq = vi.fn().mockResolvedValue({ error: null });
+    const subjectIdEq = vi.fn().mockReturnValue({ eq: episodeIdEq });
+    const userIdEq = vi.fn().mockReturnValue({ eq: subjectIdEq });
+    const deleteWatched = vi.fn().mockReturnValue({ eq: userIdEq });
+    const from = vi.fn().mockReturnValue({
+      upsert,
+      delete: deleteWatched
+    });
+    const client = createClient(from);
+
+    await markEpisodeWatched(client, "user-1", 101, episode);
+    await unmarkEpisodeWatched(client, "user-1", 101, 1001);
+
+    expect(from).toHaveBeenCalledWith("watched_episodes");
+    expect(upsert).toHaveBeenCalledWith(
+      {
+        user_id: "user-1",
+        subject_id: 101,
+        episode_id: 1001,
+        episode_sort: 3,
+        episode_title: "Episode 3 CN",
+        watched_at: now
+      },
+      { onConflict: "user_id,subject_id,episode_id" }
+    );
+    expect(deleteWatched).toHaveBeenCalledOnce();
+    expect(userIdEq).toHaveBeenCalledWith("user_id", "user-1");
+    expect(subjectIdEq).toHaveBeenCalledWith("subject_id", 101);
+    expect(episodeIdEq).toHaveBeenCalledWith("episode_id", 1001);
+  });
+
+  it("getFollowedSubjects filters by user and status, orders by latest update, and returns rows", async () => {
+    const order = vi.fn().mockResolvedValue({ data: [followedSubject], error: null });
+    const statusEq = vi.fn().mockReturnValue({ order });
+    const userIdEq = vi.fn().mockReturnValue({ eq: statusEq });
+    const select = vi.fn().mockReturnValue({ eq: userIdEq });
+    const from = vi.fn().mockReturnValue({ select });
+
+    const result = await getFollowedSubjects(createClient(from), "user-1", "watching");
+
+    expect(result).toEqual([followedSubject]);
+    expect(from).toHaveBeenCalledWith("followed_subjects");
+    expect(select).toHaveBeenCalledWith("*");
+    expect(userIdEq).toHaveBeenCalledWith("user_id", "user-1");
+    expect(statusEq).toHaveBeenCalledWith("status", "watching");
+    expect(order).toHaveBeenCalledWith("updated_at", { ascending: false });
+  });
+
+  it("getFollowedSubjects returns an empty list when Supabase returns no data", async () => {
+    const order = vi.fn().mockResolvedValue({ data: null, error: null });
+    const statusEq = vi.fn().mockReturnValue({ order });
+    const userIdEq = vi.fn().mockReturnValue({ eq: statusEq });
+    const select = vi.fn().mockReturnValue({ eq: userIdEq });
+    const from = vi.fn().mockReturnValue({ select });
+
+    await expect(getFollowedSubjects(createClient(from), "user-1", "completed")).resolves.toEqual([]);
+  });
+
+  it("getSubjectUserState loads one follow row and watched episode ids concurrently", async () => {
+    const followResult = deferred<{ data: FollowedSubject; error: null }>();
+    const watchedResult = deferred<{ data: Array<{ episode_id: number }>; error: null }>();
+    const followMaybeSingle = vi.fn().mockReturnValue(followResult.promise);
+    const followSubjectEq = vi.fn().mockReturnValue({ maybeSingle: followMaybeSingle });
+    const followUserEq = vi.fn().mockReturnValue({ eq: followSubjectEq });
+    const followSelect = vi.fn().mockReturnValue({ eq: followUserEq });
+    const watchedSubjectEq = vi.fn().mockReturnValue(watchedResult.promise);
+    const watchedUserEq = vi.fn().mockReturnValue({ eq: watchedSubjectEq });
+    const watchedSelect = vi.fn().mockReturnValue({ eq: watchedUserEq });
+    const from = vi.fn((table: string) => {
+      if (table === "followed_subjects") return { select: followSelect };
+      if (table === "watched_episodes") return { select: watchedSelect };
+      throw new Error(`Unexpected table: ${table}`);
+    });
+
+    const statePromise = getSubjectUserState(createClient(from), "user-1", 101);
+
+    expect(from).toHaveBeenCalledWith("followed_subjects");
+    expect(from).toHaveBeenCalledWith("watched_episodes");
+
+    followResult.resolve({ data: followedSubject, error: null });
+    watchedResult.resolve({
+      data: [{ episode_id: 1001 }, { episode_id: 1002 }],
+      error: null
+    });
+
+    const state = await statePromise;
+
+    expect(state.follow).toEqual(followedSubject);
+    expect(state.watchedEpisodeIds).toEqual(new Set([1001, 1002]));
+    expect(followSelect).toHaveBeenCalledWith("*");
+    expect(watchedSelect).toHaveBeenCalledWith("episode_id");
+    expect(followUserEq).toHaveBeenCalledWith("user_id", "user-1");
+    expect(followSubjectEq).toHaveBeenCalledWith("subject_id", 101);
+    expect(followMaybeSingle).toHaveBeenCalledOnce();
+    expect(watchedUserEq).toHaveBeenCalledWith("user_id", "user-1");
+    expect(watchedSubjectEq).toHaveBeenCalledWith("subject_id", 101);
+  });
+
+  it("throws user-facing Chinese errors for follow and watched persistence failures", async () => {
+    const fromSave = vi.fn().mockReturnValue({
+      upsert: vi.fn().mockResolvedValue({ error: new Error("save failed") })
+    });
+    await expect(saveFollowedSubject(createClient(fromSave), "user-1", anime, "watching")).rejects.toThrow(
+      "保存追番失败"
+    );
+
+    const fromList = vi.fn().mockReturnValue({
+      select: vi.fn().mockReturnValue({
+        eq: vi.fn().mockReturnValue({
+          eq: vi.fn().mockReturnValue({
+            order: vi.fn().mockResolvedValue({ data: null, error: new Error("list failed") })
+          })
+        })
+      })
+    });
+    await expect(getFollowedSubjects(createClient(fromList), "user-1", "watching")).rejects.toThrow(
+      "加载追番列表失败"
+    );
+
+    const fromWatched = vi.fn().mockReturnValue({
+      upsert: vi.fn().mockResolvedValue({ error: new Error("watched failed") })
+    });
+    await expect(markEpisodeWatched(createClient(fromWatched), "user-1", 101, episode)).rejects.toThrow(
+      "保存观看记录失败"
+    );
+  });
+
+  it("throws user-facing Chinese errors when loading follow or watched state fails", async () => {
+    const watchedSuccess = {
+      select: vi.fn().mockReturnValue({
+        eq: vi.fn().mockReturnValue({
+          eq: vi.fn().mockResolvedValue({ data: [], error: null })
+        })
+      })
+    };
+    const fromFollowFailure = vi.fn((table: string) => {
+      if (table === "followed_subjects") {
+        return {
+          select: vi.fn().mockReturnValue({
+            eq: vi.fn().mockReturnValue({
+              eq: vi.fn().mockReturnValue({
+                maybeSingle: vi.fn().mockResolvedValue({ data: null, error: new Error("follow failed") })
+              })
+            })
+          })
+        };
+      }
+      return watchedSuccess;
+    });
+
+    await expect(getSubjectUserState(createClient(fromFollowFailure), "user-1", 101)).rejects.toThrow(
+      "加载追番状态失败"
+    );
+
+    const followSuccess = {
+      select: vi.fn().mockReturnValue({
+        eq: vi.fn().mockReturnValue({
+          eq: vi.fn().mockReturnValue({
+            maybeSingle: vi.fn().mockResolvedValue({ data: null, error: null })
+          })
+        })
+      })
+    };
+    const fromWatchedFailure = vi.fn((table: string) => {
+      if (table === "followed_subjects") return followSuccess;
+      return {
+        select: vi.fn().mockReturnValue({
+          eq: vi.fn().mockReturnValue({
+            eq: vi.fn().mockResolvedValue({ data: null, error: new Error("watched failed") })
+          })
+        })
+      };
+    });
+
+    await expect(getSubjectUserState(createClient(fromWatchedFailure), "user-1", 101)).rejects.toThrow(
+      "加载观看记录失败"
+    );
+  });
+});

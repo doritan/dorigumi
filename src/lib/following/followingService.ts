@@ -1,0 +1,174 @@
+import type { AnimeDetail, Episode } from "../../types/anime";
+import type { AppSupabaseClient } from "../supabase/client";
+
+export type FollowStatus = "watching" | "completed";
+
+export type FollowedSubject = {
+  id: number;
+  user_id: string;
+  subject_id: number;
+  status: FollowStatus;
+  title: string;
+  original_title: string | null;
+  cover: string | null;
+  score: number | null;
+  rank: number | null;
+  heat: number | null;
+  total_episodes: number | null;
+  updated_at: string;
+  created_at: string;
+};
+
+export type SubjectUserState = {
+  follow: FollowedSubject | null;
+  watchedEpisodeIds: Set<number>;
+};
+
+type WatchedEpisodeIdRow = {
+  episode_id: number;
+};
+
+const FOLLOWING_SAVE_ERROR = "保存追番失败，请稍后重试";
+const FOLLOWING_CANCEL_ERROR = "取消追番失败，请稍后重试";
+const FOLLOWING_LIST_ERROR = "加载追番列表失败，请稍后重试";
+const FOLLOWING_LOAD_ERROR = "加载追番状态失败，请稍后重试";
+const WATCHED_SAVE_ERROR = "保存观看记录失败，请稍后重试";
+const WATCHED_LOAD_ERROR = "加载观看记录失败，请稍后重试";
+
+export async function saveFollowedSubject(
+  client: AppSupabaseClient,
+  userId: string,
+  anime: AnimeDetail,
+  status: FollowStatus
+): Promise<void> {
+  const { error } = await client.from("followed_subjects").upsert(
+    {
+      user_id: userId,
+      subject_id: anime.id,
+      status,
+      title: anime.title,
+      original_title: anime.originalTitle || null,
+      cover: anime.cover || null,
+      score: anime.score ?? null,
+      rank: anime.rank ?? null,
+      heat: anime.heat ?? null,
+      total_episodes: anime.totalEpisodes ?? anime.episodes.length,
+      updated_at: new Date().toISOString()
+    },
+    { onConflict: "user_id,subject_id" }
+  );
+
+  if (error) {
+    throw new Error(FOLLOWING_SAVE_ERROR);
+  }
+}
+
+export async function cancelFollowedSubject(
+  client: AppSupabaseClient,
+  userId: string,
+  subjectId: number
+): Promise<void> {
+  const { error } = await client
+    .from("followed_subjects")
+    .delete()
+    .eq("user_id", userId)
+    .eq("subject_id", subjectId);
+
+  if (error) {
+    throw new Error(FOLLOWING_CANCEL_ERROR);
+  }
+}
+
+export async function getFollowedSubjects(
+  client: AppSupabaseClient,
+  userId: string,
+  status: FollowStatus
+): Promise<FollowedSubject[]> {
+  const { data, error } = await client
+    .from("followed_subjects")
+    .select("*")
+    .eq("user_id", userId)
+    .eq("status", status)
+    .order("updated_at", { ascending: false });
+
+  if (error) {
+    throw new Error(FOLLOWING_LIST_ERROR);
+  }
+
+  return data ?? [];
+}
+
+export async function getSubjectUserState(
+  client: AppSupabaseClient,
+  userId: string,
+  subjectId: number
+): Promise<SubjectUserState> {
+  const followPromise = client
+    .from("followed_subjects")
+    .select("*")
+    .eq("user_id", userId)
+    .eq("subject_id", subjectId)
+    .maybeSingle<FollowedSubject>();
+  const watchedPromise = client
+    .from("watched_episodes")
+    .select("episode_id")
+    .eq("user_id", userId)
+    .eq("subject_id", subjectId);
+  const [followResult, watchedResult] = await Promise.all([followPromise, watchedPromise]);
+
+  if (followResult.error) {
+    throw new Error(FOLLOWING_LOAD_ERROR);
+  }
+
+  if (watchedResult.error) {
+    throw new Error(WATCHED_LOAD_ERROR);
+  }
+
+  return {
+    follow: followResult.data ?? null,
+    watchedEpisodeIds: new Set(
+      ((watchedResult.data ?? []) as WatchedEpisodeIdRow[]).map((row) => row.episode_id)
+    )
+  };
+}
+
+export async function markEpisodeWatched(
+  client: AppSupabaseClient,
+  userId: string,
+  subjectId: number,
+  episode: Episode
+): Promise<void> {
+  const { error } = await client.from("watched_episodes").upsert(
+    {
+      user_id: userId,
+      subject_id: subjectId,
+      episode_id: episode.id,
+      episode_sort: episode.sort,
+      episode_title: episode.nameCn || episode.name,
+      watched_at: new Date().toISOString()
+    },
+    { onConflict: "user_id,subject_id,episode_id" }
+  );
+
+  if (error) {
+    throw new Error(WATCHED_SAVE_ERROR);
+  }
+}
+
+export async function unmarkEpisodeWatched(
+  client: AppSupabaseClient,
+  userId: string,
+  subjectId: number,
+  episodeId: number
+): Promise<void> {
+  const { error } = await client
+    .from("watched_episodes")
+    .delete()
+    .eq("user_id", userId)
+    .eq("subject_id", subjectId)
+    .eq("episode_id", episodeId);
+
+  if (error) {
+    throw new Error(WATCHED_SAVE_ERROR);
+  }
+}

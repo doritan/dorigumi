@@ -1,15 +1,42 @@
 import "@testing-library/jest-dom/vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { getSubject } from "../api/client";
+import { useAuth } from "../contexts/AuthContext";
+import {
+  cancelFollowedSubject,
+  getSubjectUserState,
+  markEpisodeWatched,
+  saveFollowedSubject,
+  unmarkEpisodeWatched
+} from "../lib/following/followingService";
 import { SubjectPage } from "./SubjectPage";
 
 vi.mock("../api/client", () => ({
   getSubject: vi.fn()
 }));
 
+vi.mock("../contexts/AuthContext", () => ({
+  useAuth: vi.fn()
+}));
+
+vi.mock("../lib/following/followingService", () => ({
+  cancelFollowedSubject: vi.fn(),
+  getSubjectUserState: vi.fn(),
+  markEpisodeWatched: vi.fn(),
+  saveFollowedSubject: vi.fn(),
+  unmarkEpisodeWatched: vi.fn()
+}));
+
 const getSubjectMock = vi.mocked(getSubject);
+const useAuthMock = vi.mocked(useAuth);
+const getSubjectUserStateMock = vi.mocked(getSubjectUserState);
+const saveFollowedSubjectMock = vi.mocked(saveFollowedSubject);
+const cancelFollowedSubjectMock = vi.mocked(cancelFollowedSubject);
+const markEpisodeWatchedMock = vi.mocked(markEpisodeWatched);
+const unmarkEpisodeWatchedMock = vi.mocked(unmarkEpisodeWatched);
+const authClient = {};
 
 function subjectFixture() {
   return {
@@ -34,6 +61,27 @@ function subjectFixture() {
 describe("SubjectPage", () => {
   beforeEach(() => {
     getSubjectMock.mockReset();
+    getSubjectUserStateMock.mockReset();
+    saveFollowedSubjectMock.mockReset();
+    cancelFollowedSubjectMock.mockReset();
+    markEpisodeWatchedMock.mockReset();
+    unmarkEpisodeWatchedMock.mockReset();
+    useAuthMock.mockReturnValue({
+      status: "authenticated",
+      user: { id: "user-1" },
+      profile: null,
+      client: authClient,
+      signIn: vi.fn(),
+      register: vi.fn(),
+      resetPassword: vi.fn(),
+      signOut: vi.fn(),
+      refreshProfile: vi.fn()
+    } as unknown as ReturnType<typeof useAuth>);
+    getSubjectUserStateMock.mockResolvedValue({ follow: null, watchedEpisodeIds: new Set() });
+    saveFollowedSubjectMock.mockResolvedValue();
+    cancelFollowedSubjectMock.mockResolvedValue();
+    markEpisodeWatchedMock.mockResolvedValue();
+    unmarkEpisodeWatchedMock.mockResolvedValue();
   });
 
   it("shows the total episode count above episode buttons", async () => {
@@ -85,5 +133,50 @@ describe("SubjectPage", () => {
     fireEvent.click(screen.getByRole("button", { name: "返回" }));
 
     expect(screen.getByText("时间表状态仍在")).toBeInTheDocument();
+  });
+  it("opens watched episode actions before navigating to playback", async () => {
+    getSubjectMock.mockResolvedValue(subjectFixture());
+    getSubjectUserStateMock.mockResolvedValue({ follow: null, watchedEpisodeIds: new Set([1]) });
+
+    render(
+      <MemoryRouter initialEntries={["/subject/42"]}>
+        <Routes>
+          <Route path="/subject/:id" element={<SubjectPage />} />
+          <Route path="/watch/:subjectId/:episodeId" element={<p>Playback route</p>} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    const episodeButton = await screen.findByRole("button", { name: /1\./ });
+    await waitFor(() => expect(episodeButton).toHaveClass("watched"));
+
+    fireEvent.click(episodeButton);
+
+    expect(screen.queryByText("Playback route")).not.toBeInTheDocument();
+    expect(screen.getByText("第 1 集")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "取消看过" })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "开始观看" }));
+
+    expect(screen.getByText("Playback route")).toBeInTheDocument();
+  });
+
+  it("opens follow status actions from the follow button", async () => {
+    getSubjectMock.mockResolvedValue(subjectFixture());
+
+    render(
+      <MemoryRouter initialEntries={["/subject/42"]}>
+        <Routes>
+          <Route path="/subject/:id" element={<SubjectPage />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    fireEvent.click(await screen.findByRole("button", { name: "追番" }));
+
+    expect(screen.getByText("设置追番状态")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "在看" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "看完" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "取消追番" })).toBeInTheDocument();
   });
 });

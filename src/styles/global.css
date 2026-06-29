@@ -114,6 +114,7 @@ a {
 }
 
 .icon-button:hover,
+.icon-button.active,
 .bottom-nav a.active {
   background: rgba(40, 214, 208, 0.16);
   color: var(--brand-strong);
@@ -418,6 +419,131 @@ a {
   color: var(--text);
 }
 
+.account-page {
+  max-width: 560px;
+}
+
+.account-tabs {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding-bottom: 4px;
+}
+
+.status-tabs {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding-bottom: 4px;
+}
+
+.account-tabs button,
+.status-tabs button {
+  min-height: 42px;
+  padding: 0 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--muted);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.account-tabs button.active,
+.account-tabs button[aria-selected="true"],
+.status-tabs button.active,
+.status-tabs button[aria-selected="true"] {
+  border-color: var(--brand);
+  background: var(--brand);
+  color: #001113;
+  font-weight: 700;
+}
+
+.account-form {
+  display: grid;
+  gap: 14px;
+}
+
+.form-field {
+  display: grid;
+  gap: 7px;
+  color: var(--muted);
+}
+
+.form-field input {
+  width: 100%;
+  height: 52px;
+  padding: 0 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+}
+
+.check-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--muted);
+}
+
+.check-row input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--brand);
+}
+
+.form-message {
+  margin: 0;
+  color: var(--warning);
+}
+
+.subject-status-message {
+  margin: 10px 0 0;
+  color: var(--warning);
+}
+
+.primary-action {
+  width: fit-content;
+  max-width: 100%;
+  min-height: 48px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 0 18px;
+  border: 1px solid var(--brand);
+  border-radius: var(--radius);
+  background: var(--brand);
+  color: #001113;
+  font-weight: 700;
+  text-align: center;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.primary-action:disabled {
+  opacity: 0.52;
+  cursor: not-allowed;
+}
+
+.center-action {
+  justify-self: center;
+}
+
+.account-form .primary-action {
+  width: 100%;
+}
+
+.primary-action:not(:disabled):hover,
+.primary-action:not(:disabled):focus-visible,
+.form-field input:focus-visible,
+.account-tabs button:focus-visible,
+.status-tabs button:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+}
+
 .weekday-tabs {
   display: flex;
   gap: 8px;
@@ -563,6 +689,94 @@ a {
   border-radius: var(--radius);
   background: var(--surface);
   text-decoration: none;
+}
+
+.episode-grid button {
+  width: 100%;
+  min-height: 42px;
+  display: grid;
+  align-items: center;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  cursor: pointer;
+  text-align: left;
+}
+
+.episode-grid button:hover {
+  border-color: var(--brand);
+  color: var(--brand-strong);
+}
+
+.episode-grid button:focus-visible {
+  border-color: var(--brand);
+  color: var(--brand-strong);
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+}
+
+.episode-grid button.watched {
+  border-color: var(--brand);
+  background: var(--brand);
+  color: #001113;
+  font-weight: 700;
+}
+
+.sheet-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  background: rgba(0, 0, 0, 0.62);
+  backdrop-filter: blur(10px);
+}
+
+.bottom-sheet {
+  position: fixed;
+  left: 50%;
+  bottom: 0;
+  z-index: 61;
+  width: min(520px, calc(100% - 28px));
+  max-height: min(76vh, 620px);
+  display: grid;
+  gap: 10px;
+  overflow: auto;
+  padding: 16px 14px calc(16px + env(safe-area-inset-bottom));
+  border: 1px solid var(--border);
+  border-bottom: 0;
+  border-radius: var(--radius) var(--radius) 0 0;
+  background: rgba(16, 22, 26, 0.98);
+  box-shadow: 0 -18px 60px rgba(0, 0, 0, 0.55);
+  transform: translateX(-50%);
+}
+
+.bottom-sheet h2 {
+  margin: 0 0 4px;
+  font-size: 20px;
+}
+
+.bottom-sheet button {
+  min-height: 46px;
+  padding: 0 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  cursor: pointer;
+  text-align: center;
+}
+
+.bottom-sheet button.primary {
+  border-color: var(--brand);
+  background: var(--brand);
+  color: #001113;
+  font-weight: 700;
+}
+
+.bottom-sheet button:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
 }
 
 .tag-list {

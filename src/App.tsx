@@ -1,11 +1,12 @@
 import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 import type { Location } from "react-router-dom";
 import { AppShell } from "./components/AppShell";
-import { ComingSoonPage } from "./pages/ComingSoonPage";
+import { FollowingPage } from "./pages/FollowingPage";
 import { HomePage } from "./pages/HomePage";
 import { SchedulePage } from "./pages/SchedulePage";
 import { SearchPage } from "./pages/SearchPage";
 import { SubjectPage } from "./pages/SubjectPage";
+import { UserPage } from "./pages/UserPage";
 import { WatchPage } from "./pages/WatchPage";
 
 type BackgroundRouteState = {
@@ -23,8 +24,8 @@ export default function App() {
           <Route path="/" element={<HomePage />} />
           <Route path="/search" element={<SearchPage />} />
           <Route path="/schedule" element={<SchedulePage />} />
-          <Route path="/following" element={<ComingSoonPage kind="following" />} />
-          <Route path="/user" element={<ComingSoonPage kind="user" />} />
+          <Route path="/following" element={<FollowingPage />} />
+          <Route path="/user" element={<UserPage />} />
           <Route path="/subject/:id" element={<SubjectPage />} />
           <Route path="/watch/:subjectId/:episodeId" element={<WatchPage />} />
         </Route>
