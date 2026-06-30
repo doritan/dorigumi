@@ -1,5 +1,5 @@
 import "@testing-library/jest-dom/vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { getSubject, searchVideoResources } from "../api/client";
@@ -440,8 +440,9 @@ describe("SubjectPage", () => {
     expect(await screen.findByText("测试番剧")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "多选" }));
+    const bulkBar = await screen.findByRole("region", { name: "批量设置集数状态" });
     fireEvent.click(screen.getByRole("button", { name: /2\./ }));
-    fireEvent.click(screen.getByRole("button", { name: "标记看过" }));
+    fireEvent.click(within(bulkBar).getByRole("button", { name: "标记看过" }));
 
     await waitFor(() =>
       expect(markEpisodesWatchedMock).toHaveBeenCalledWith(authClient, "user-1", 42, [

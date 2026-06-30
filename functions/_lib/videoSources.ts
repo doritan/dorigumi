@@ -36,6 +36,8 @@ const REQUEST_HEADERS = {
 };
 const HUAZI_ORIGIN = "https://www.huazidm.com";
 const HUAZI_SOURCE_LABEL = "花子动漫";
+const YHDM_ORIGIN = "https://yhdm.one";
+const YHDM_SOURCE_LABEL = "樱花动漫";
 
 function sourceIdFromUrl(url: string): string {
   return encodeURIComponent(url);
@@ -68,7 +70,7 @@ async function fetchText(fetcher: FetchLike, url: string): Promise<string> {
 
 function absoluteUrl(base: string, href: string): string {
   const url = new URL(htmlDecode(href), base);
-  if (["www.agedm.io", "enlienli.link", "www.huazidm.com", "eacg1.com"].includes(url.hostname)) {
+  if (["www.agedm.io", "enlienli.link", "www.huazidm.com", "yhdm.one", "eacg1.com"].includes(url.hostname)) {
     url.protocol = "https:";
   }
   return url.toString();
@@ -296,6 +298,15 @@ async function fetchJson(fetcher: FetchLike, url: string, init?: RequestInit): P
   const response = await fetcher(url, init);
   if (!response.ok) throw new Error(`Video source request failed: ${response.status}`);
   return response.json() as Promise<HuaziApiEnvelope>;
+}
+
+async function fetchJsonValue(fetcher: FetchLike, url: string): Promise<unknown> {
+  const response = await fetcher(url, {
+    headers: REQUEST_HEADERS,
+    redirect: "follow"
+  });
+  if (!response.ok) throw new Error(`Video source request failed: ${response.status}`);
+  return response.json() as Promise<unknown>;
 }
 
 class HuaziEncryptedClient {
@@ -768,6 +779,94 @@ export function parseHuaziPlayback(payload: unknown, pageUrl: string): VideoPlay
   };
 }
 
+export function parseYhdmSearchResults(html: string): VideoSourceResult[] {
+  const results: VideoSourceResult[] = [];
+  const itemRegex = /<li\b[^>]*>([\s\S]*?)<\/li>/g;
+  let itemMatch: RegExpExecArray | null;
+
+  while ((itemMatch = itemRegex.exec(html))) {
+    const item = itemMatch[1];
+    const anchor =
+      item.match(/<h6\b[\s\S]*?<a\b[^>]+href=["']([^"']*\/vod\/\d+\.html)["'][^>]*>([\s\S]*?)<\/a>/i) ??
+      item.match(/<a\b[^>]+href=["']([^"']*\/vod\/\d+\.html)["'][^>]*>([\s\S]*?)<\/a>/i);
+    if (!anchor) continue;
+
+    const detailUrl = absoluteUrl(`${YHDM_ORIGIN}/`, anchor[1]);
+    const title = readAttribute(anchor[0], "title") ?? stripTags(anchor[2]);
+    if (!title) continue;
+
+    const img = item.match(/<img\b[^>]*>/i)?.[0] ?? "";
+    const cover = readImageSource(img);
+    const descriptionParts = Array.from(item.matchAll(/<div\b[^>]*class=["'][^"']*\bsmall\b[^"']*["'][^>]*>([\s\S]*?)<\/div>/g))
+      .map((match) => stripTags(match[1]))
+      .filter((text) => /^(别名|年份)：/.test(text));
+
+    results.push({
+      id: sourceIdFromUrl(detailUrl),
+      sourceId: "yhdm",
+      sourceLabel: YHDM_SOURCE_LABEL,
+      title,
+      detailUrl,
+      cover: cover ? absoluteUrl(`${YHDM_ORIGIN}/`, cover) : undefined,
+      description: descriptionParts.length ? descriptionParts.join(" · ") : undefined
+    });
+  }
+
+  return uniqueByUrl(results);
+}
+
+export function parseYhdmEpisodes(html: string): VideoEpisodeSource[] {
+  const episodes: VideoEpisodeSource[] = [];
+  const regex = /<a\b[^>]+href=["']([^"']*\/vod-play\/\d+\/ep[^"']+\.html)["'][^>]*>([\s\S]*?)<\/a>/g;
+  let match: RegExpExecArray | null;
+  let fallbackSort = 1;
+
+  while ((match = regex.exec(html))) {
+    const title = stripTags(match[2]);
+    if (!title) continue;
+    episodes.push({
+      title,
+      sort: parseEpisodeSort(title, fallbackSort),
+      url: absoluteUrl(`${YHDM_ORIGIN}/`, match[1])
+    });
+    fallbackSort += 1;
+  }
+
+  return uniqueEpisodesByUrl(episodes);
+}
+
+export function parseYhdmPlaybackData(payload: unknown, pageUrl: string): VideoPlaybackResolution {
+  const record = asRecord(payload);
+  const firstPlay = asRecord(readArrayField(record, "video_plays")[0]);
+  const playData = readStringField(firstPlay, "play_data");
+  const htmlContent = readStringField(record, "html_content");
+  const iframePath = htmlContent?.match(/href=["']([^"']*\/_player_x_\/[^"']+)["']/i)?.[1];
+  const iframeUrl = iframePath
+    ? absoluteUrl(`${YHDM_ORIGIN}/`, iframePath)
+    : playData
+      ? absoluteUrl(`${YHDM_ORIGIN}/`, `/_player_x_/${playData}`)
+      : "";
+
+  if (!iframeUrl) throw new Error("YHDM playback URL missing");
+
+  return {
+    kind: "iframe",
+    pageUrl,
+    iframeUrl
+  };
+}
+
+function yhdmPlaybackEndpoint(episodeUrl: string): string {
+  const parsed = new URL(episodeUrl);
+  const match = parsed.pathname.match(/\/vod-play\/(\d+)\/(ep[^/.]+)\.html/);
+  if (!match) throw new Error("YHDM episode URL missing playback id");
+  return `${YHDM_ORIGIN}/_get_plays/${match[1]}/${match[2]}`;
+}
+
+export async function resolveYhdmPlayback(episodeUrl: string, fetcher: FetchLike): Promise<VideoPlaybackResolution> {
+  return parseYhdmPlaybackData(await fetchJsonValue(fetcher, yhdmPlaybackEndpoint(episodeUrl)), episodeUrl);
+}
+
 function huaziSourceCode(payload: unknown, sourceOrder: number): string {
   const detail = huaziDetailFromPayload(payload);
   const source = asRecord(readArrayField(detail, "play_sources")[sourceOrder - 1]);
@@ -861,6 +960,21 @@ const rules: VideoSourceRule[] = [
     },
     async resolve(episodeUrl, fetcher) {
       return resolveHuaziPlayback(episodeUrl, fetcher);
+    }
+  },
+  {
+    id: "yhdm",
+    label: YHDM_SOURCE_LABEL,
+    origin: YHDM_ORIGIN,
+    async search(keyword, fetcher) {
+      const url = `${YHDM_ORIGIN}/search?q=${encodeURIComponent(keyword)}`;
+      return group("yhdm", YHDM_SOURCE_LABEL, parseYhdmSearchResults(await fetchText(fetcher, url)));
+    },
+    async loadEpisodes(detailUrl, fetcher) {
+      return parseYhdmEpisodes(await fetchText(fetcher, detailUrl));
+    },
+    async resolve(episodeUrl, fetcher) {
+      return resolveYhdmPlayback(episodeUrl, fetcher);
     }
   },
   {

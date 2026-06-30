@@ -10,6 +10,10 @@ import {
   parseHuaziEpisodes,
   parseHuaziPlayback,
   parseHuaziSearchResults,
+  parseYhdmEpisodes,
+  parseYhdmPlaybackData,
+  parseYhdmSearchResults,
+  resolveYhdmPlayback,
   searchVideoSources
 } from "./videoSources";
 
@@ -229,7 +233,82 @@ describe("videoSources", () => {
     );
   });
 
-  it("keeps Huazi before EACG and does not request the removed Gugu source", async () => {
+  it("parses YHDM search results, episodes, and iframe playback", async () => {
+    const searchHtml = `
+      <div id="search_list">
+        <ul class="list-unstyled">
+          <li>
+            <a href="/vod/2025004257.html" target="_self">
+              <img width="90" height="120" class="float-left mr-3" src="/cover2/2025004257.jpg" alt="非人哉 第三季"/>
+            </a>
+            <h6>
+              <a href="/vod/2025004257.html" target="_self" title="非人哉 第三季" class="font-2 font-weight-bolder text-truncate">非人哉 第三季</a>
+            </h6>
+            <div class="small text-truncate"> 别名：Non-Human </div>
+            <div class="small"> 年份：2025 </div>
+          </li>
+        </ul>
+      </div>
+    `;
+    const detailHtml = `
+      <a href="/vod-play/2025004257/ep2.html">第02集</a>
+      <a href="/vod-play/2025004257/ep1.html">第01集</a>
+    `;
+    const playbackPayload = {
+      video_plays: [
+        {
+          play_data: "https://cdn.example.test/20250722/index.m3u8",
+          src_site: "ikzy"
+        }
+      ],
+      html_content: "<a href='/_player_x_/https://cdn.example.test/20250722/index.m3u8'>IK</a>"
+    };
+    const requestedUrls: string[] = [];
+    const fetcher = async (url: RequestInfo | URL) => {
+      requestedUrls.push(String(url));
+      return new Response(JSON.stringify(playbackPayload), { status: 200 });
+    };
+
+    expect(parseYhdmSearchResults(searchHtml)).toEqual([
+      expect.objectContaining({
+        sourceId: "yhdm",
+        sourceLabel: "樱花动漫",
+        title: "非人哉 第三季",
+        detailUrl: "https://yhdm.one/vod/2025004257.html",
+        cover: "https://yhdm.one/cover2/2025004257.jpg",
+        description: "别名：Non-Human · 年份：2025"
+      })
+    ]);
+    expect(parseYhdmEpisodes(detailHtml)).toEqual([
+      expect.objectContaining({
+        title: "第02集",
+        sort: 2,
+        url: "https://yhdm.one/vod-play/2025004257/ep2.html"
+      }),
+      expect.objectContaining({
+        title: "第01集",
+        sort: 1,
+        url: "https://yhdm.one/vod-play/2025004257/ep1.html"
+      })
+    ]);
+    expect(parseYhdmPlaybackData(playbackPayload, "https://yhdm.one/vod-play/2025004257/ep1.html")).toEqual(
+      expect.objectContaining({
+        kind: "iframe",
+        pageUrl: "https://yhdm.one/vod-play/2025004257/ep1.html",
+        iframeUrl: "https://yhdm.one/_player_x_/https://cdn.example.test/20250722/index.m3u8"
+      })
+    );
+    await expect(
+      resolveYhdmPlayback("https://yhdm.one/vod-play/2025004257/ep1.html", fetcher as typeof fetch)
+    ).resolves.toEqual(
+      expect.objectContaining({
+        iframeUrl: "https://yhdm.one/_player_x_/https://cdn.example.test/20250722/index.m3u8"
+      })
+    );
+    expect(requestedUrls).toEqual(["https://yhdm.one/_get_plays/2025004257/ep1"]);
+  });
+
+  it("keeps Huazi and YHDM before EACG and does not request the removed Gugu source", async () => {
     const requestedUrls: string[] = [];
     const fetcher = async (url: RequestInfo | URL) => {
       requestedUrls.push(String(url));
@@ -238,9 +317,10 @@ describe("videoSources", () => {
 
     const groups = await searchVideoSources("杖与剑的魔剑谭 第二季", fetcher as typeof fetch);
 
-    expect(groups.map((group) => group.sourceId)).toEqual(["age", "enlienli", "huazi", "eacg"]);
+    expect(groups.map((group) => group.sourceId)).toEqual(["age", "enlienli", "huazi", "yhdm", "eacg"]);
     expect(requestedUrls.some((url) => url.includes("gugu3.com"))).toBe(false);
     expect(requestedUrls.some((url) => url.includes("huazidm.com"))).toBe(true);
+    expect(requestedUrls.some((url) => url.includes("yhdm.one"))).toBe(true);
   });
 
   it("uses the Kazumi Enlienli search URL shape", async () => {

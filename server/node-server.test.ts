@@ -23,6 +23,11 @@ describe("Node server adapter", () => {
         if (url.includes("enlienli.link")) {
           return htmlResponse('<a href="/vod/detail/id/2.html"><strong>Enlienli Result</strong></a>');
         }
+        if (url.includes("yhdm.one")) {
+          return htmlResponse(
+            '<div id="search_list"><li><h6><a href="/vod/4.html" title="YHDM Result">YHDM Result</a></h6></li></div>'
+          );
+        }
         if (url.includes("eacg1.com")) {
           return htmlResponse('<h1><a href="/voddetails-3.html">EACG Result</a></h1>');
         }
@@ -34,7 +39,7 @@ describe("Node server adapter", () => {
     const body = (await response.json()) as { data: Array<{ sourceId: string }> };
 
     expect(response.status).toBe(200);
-    expect(body.data.map((group) => group.sourceId)).toEqual(["age", "enlienli", "huazi", "eacg"]);
+    expect(body.data.map((group) => group.sourceId)).toEqual(["age", "enlienli", "huazi", "yhdm", "eacg"]);
   });
 
   it("routes invite-backed registration requests", async () => {

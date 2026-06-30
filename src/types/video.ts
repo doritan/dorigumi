@@ -1,4 +1,4 @@
-export type VideoSourceId = "age" | "enlienli" | "huazi" | "eacg";
+export type VideoSourceId = "age" | "enlienli" | "huazi" | "yhdm" | "eacg";
 
 export type VideoSourceResult = {
   id: string;
