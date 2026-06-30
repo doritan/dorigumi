@@ -12,7 +12,7 @@ describe("Node server adapter", () => {
     vi.unstubAllGlobals();
   });
 
-  it("routes video source API requests in the same source order as Pages Functions", async () => {
+  it("routes video source API requests in the same source order as Pages Functions without EACG", async () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(async (input: RequestInfo | URL) => {
@@ -28,9 +28,6 @@ describe("Node server adapter", () => {
             '<div id="search_list"><li><h6><a href="/vod/4.html" title="YHDM Result">YHDM Result</a></h6></li></div>'
           );
         }
-        if (url.includes("eacg1.com")) {
-          return htmlResponse('<h1><a href="/voddetails-3.html">EACG Result</a></h1>');
-        }
         return htmlResponse("");
       })
     );
@@ -39,7 +36,7 @@ describe("Node server adapter", () => {
     const body = (await response.json()) as { data: Array<{ sourceId: string }> };
 
     expect(response.status).toBe(200);
-    expect(body.data.map((group) => group.sourceId)).toEqual(["age", "enlienli", "huazi", "yhdm", "eacg"]);
+    expect(body.data.map((group) => group.sourceId)).toEqual(["age", "enlienli", "huazi", "yhdm"]);
   });
 
   it("routes invite-backed registration requests", async () => {

@@ -22492,7 +22492,6 @@ var HUAZI_ORIGIN = "https://www.huazidm.com";
 var HUAZI_SOURCE_LABEL = "花子动漫";
 var YHDM_ORIGIN = "https://yhdm.one";
 var YHDM_SOURCE_LABEL = "樱花动漫";
-var EACG_ORIGIN = "https://eacg1.com";
 function sourceIdFromUrl(url) {
 	return encodeURIComponent(url);
 }
@@ -22513,21 +22512,13 @@ async function fetchText(fetcher, url) {
 	if (!response.ok) throw new Error(`Video source request failed: ${response.status}`);
 	return response.text();
 }
-async function fetchTextWithJinaFallback(fetcher, url) {
-	try {
-		return await fetchText(fetcher, url);
-	} catch {
-		return fetchText(fetcher, `https://r.jina.ai/${url}`);
-	}
-}
 function absoluteUrl(base, href) {
 	const url = new URL(htmlDecode(href), base);
 	if ([
 		"www.agedm.io",
 		"enlienli.link",
 		"www.huazidm.com",
-		"yhdm.one",
-		"eacg1.com"
+		"yhdm.one"
 	].includes(url.hostname)) url.protocol = "https:";
 	return url.toString();
 }
@@ -22575,9 +22566,6 @@ function parseEpisodeSort(title, fallback) {
 	if (!match) return fallback;
 	const parsed = Number(match[1]);
 	return Number.isFinite(parsed) ? parsed : fallback;
-}
-function decodeBase64(value) {
-	return atob(value);
 }
 function asRecord(value) {
 	return value && typeof value === "object" && !Array.isArray(value) ? value : null;
@@ -22949,75 +22937,6 @@ function parseEnlienliPlayback(html, pageUrl) {
 		headers: { referer: "https://enlienli.link/" }
 	};
 }
-function parseEacgSearchResults(html) {
-	const results = [];
-	const regex = /<h1[^>]*>\s*<a[^>]+href="([^"]+)"[^>]*>([\s\S]*?)<\/a>\s*<\/h1>/g;
-	const markdownRegex = /\[([^\]]+)\]\((https?:\/\/eacg1\.com\/voddetails-\d+\.html|\/voddetails-\d+\.html)\)/g;
-	let match;
-	function pushResult(titleSource, href) {
-		const title = stripTags(titleSource);
-		const detailUrl = absoluteUrl(`${EACG_ORIGIN}/`, href);
-		if (!title) return;
-		results.push({
-			id: sourceIdFromUrl(detailUrl),
-			sourceId: "eacg",
-			sourceLabel: "E-ACG",
-			title,
-			detailUrl
-		});
-	}
-	while (match = regex.exec(html)) pushResult(match[2], match[1]);
-	while (match = markdownRegex.exec(html)) pushResult(match[1], match[2]);
-	return uniqueByUrl(results);
-}
-function parseEacgEpisodes(html) {
-	const episodes = [];
-	const regex = /<a[^>]+href="([^"]*\/Comicplay\/[^"]+)"[^>]*>([\s\S]*?)<\/a>/g;
-	const markdownRegex = /\[([^\]]+)\]\((https?:\/\/eacg1\.com\/Comicplay\/\d+-\d+-\d+\.html|\/Comicplay\/\d+-\d+-\d+\.html)\)/g;
-	let match;
-	let fallbackSort = 1;
-	function pushEpisode(titleSource, href) {
-		const title = stripTags(titleSource);
-		const pathParts = href.match(/Comicplay\/\d+-(\d+)-(\d+)\.html/);
-		const sourceOrder = pathParts ? Number(pathParts[1]) : void 0;
-		const sort = parseEpisodeSort(title, pathParts ? Number(pathParts[2]) : fallbackSort);
-		if (!title) return;
-		episodes.push({
-			title,
-			sort,
-			sourceOrder,
-			url: absoluteUrl(`${EACG_ORIGIN}/`, href)
-		});
-		fallbackSort += 1;
-	}
-	while (match = regex.exec(html)) pushEpisode(match[2], match[1]);
-	while (match = markdownRegex.exec(html)) pushEpisode(match[1], match[2]);
-	return uniqueEpisodesByUrl(episodes);
-}
-function parseEacgPlayback(html, pageUrl) {
-	const encoded = html.match(/data-play="([^"]+)"/)?.[1];
-	if (!encoded) {
-		if (html.includes("Markdown Content:")) return {
-			kind: "iframe",
-			pageUrl,
-			iframeUrl: pageUrl
-		};
-		throw new Error("EACG playback data not found");
-	}
-	const videoUrl = decodeBase64(encoded).match(/https?:\/\/[^\s"'<>]+/)?.[0];
-	if (!videoUrl) return {
-		kind: "iframe",
-		pageUrl,
-		iframeUrl: pageUrl
-	};
-	return {
-		kind: "video",
-		pageUrl,
-		videoUrl,
-		iframeUrl: pageUrl,
-		headers: { referer: "https://eacg1.com/" }
-	};
-}
 function huaziDetailFromPayload(payload) {
 	const record = asRecord(normalizeHuaziData(payload));
 	return asRecord(record?.detail) ?? record;
@@ -23268,20 +23187,6 @@ var rules = [
 		},
 		async resolve(episodeUrl, fetcher) {
 			return resolveYhdmPlayback(episodeUrl, fetcher);
-		}
-	},
-	{
-		id: "eacg",
-		label: "E-ACG",
-		origin: EACG_ORIGIN,
-		async search(keyword, fetcher) {
-			return group("eacg", "E-ACG", parseEacgSearchResults(await fetchTextWithJinaFallback(fetcher, `${EACG_ORIGIN}/vodsearch/${encodeURIComponent(keyword)}-------------.html`)));
-		},
-		async loadEpisodes(detailUrl, fetcher) {
-			return parseEacgEpisodes(await fetchTextWithJinaFallback(fetcher, detailUrl));
-		},
-		async resolve(episodeUrl, fetcher) {
-			return parseEacgPlayback(await fetchTextWithJinaFallback(fetcher, episodeUrl), episodeUrl);
 		}
 	}
 ];

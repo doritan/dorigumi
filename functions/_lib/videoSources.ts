@@ -38,7 +38,6 @@ const HUAZI_ORIGIN = "https://www.huazidm.com";
 const HUAZI_SOURCE_LABEL = "花子动漫";
 const YHDM_ORIGIN = "https://yhdm.one";
 const YHDM_SOURCE_LABEL = "樱花动漫";
-const EACG_ORIGIN = "https://eacg1.com";
 
 function sourceIdFromUrl(url: string): string {
   return encodeURIComponent(url);
@@ -69,17 +68,9 @@ async function fetchText(fetcher: FetchLike, url: string): Promise<string> {
   return response.text();
 }
 
-async function fetchTextWithJinaFallback(fetcher: FetchLike, url: string): Promise<string> {
-  try {
-    return await fetchText(fetcher, url);
-  } catch {
-    return fetchText(fetcher, `https://r.jina.ai/${url}`);
-  }
-}
-
 function absoluteUrl(base: string, href: string): string {
   const url = new URL(htmlDecode(href), base);
-  if (["www.agedm.io", "enlienli.link", "www.huazidm.com", "yhdm.one", "eacg1.com"].includes(url.hostname)) {
+  if (["www.agedm.io", "enlienli.link", "www.huazidm.com", "yhdm.one"].includes(url.hostname)) {
     url.protocol = "https:";
   }
   return url.toString();
@@ -147,10 +138,6 @@ function parseEpisodeSort(title: string, fallback: number): number {
   if (!match) return fallback;
   const parsed = Number(match[1]);
   return Number.isFinite(parsed) ? parsed : fallback;
-}
-
-function decodeBase64(value: string): string {
-  return atob(value);
 }
 
 function asRecord(value: unknown): JsonRecord | null {
@@ -604,102 +591,6 @@ export function parseEnlienliPlayback(html: string, pageUrl: string): VideoPlayb
   };
 }
 
-export function parseEacgSearchResults(html: string): VideoSourceResult[] {
-  const results: VideoSourceResult[] = [];
-  const regex = /<h1[^>]*>\s*<a[^>]+href="([^"]+)"[^>]*>([\s\S]*?)<\/a>\s*<\/h1>/g;
-  const markdownRegex = /\[([^\]]+)\]\((https?:\/\/eacg1\.com\/voddetails-\d+\.html|\/voddetails-\d+\.html)\)/g;
-  let match: RegExpExecArray | null;
-
-  function pushResult(titleSource: string, href: string) {
-    const title = stripTags(titleSource);
-    const detailUrl = absoluteUrl(`${EACG_ORIGIN}/`, href);
-    if (!title) return;
-    results.push({
-      id: sourceIdFromUrl(detailUrl),
-      sourceId: "eacg",
-      sourceLabel: "E-ACG",
-      title,
-      detailUrl
-    });
-  }
-
-  while ((match = regex.exec(html))) {
-    pushResult(match[2], match[1]);
-  }
-
-  while ((match = markdownRegex.exec(html))) {
-    pushResult(match[1], match[2]);
-  }
-
-  return uniqueByUrl(results);
-}
-
-function parseEacgEpisodes(html: string): VideoEpisodeSource[] {
-  const episodes: VideoEpisodeSource[] = [];
-  const regex = /<a[^>]+href="([^"]*\/Comicplay\/[^"]+)"[^>]*>([\s\S]*?)<\/a>/g;
-  const markdownRegex = /\[([^\]]+)\]\((https?:\/\/eacg1\.com\/Comicplay\/\d+-\d+-\d+\.html|\/Comicplay\/\d+-\d+-\d+\.html)\)/g;
-  let match: RegExpExecArray | null;
-  let fallbackSort = 1;
-
-  function pushEpisode(titleSource: string, href: string) {
-    const title = stripTags(titleSource);
-    const pathParts = href.match(/Comicplay\/\d+-(\d+)-(\d+)\.html/);
-    const sourceOrder = pathParts ? Number(pathParts[1]) : undefined;
-    const sort = parseEpisodeSort(title, pathParts ? Number(pathParts[2]) : fallbackSort);
-    if (!title) return;
-    episodes.push({
-      title,
-      sort,
-      sourceOrder,
-      url: absoluteUrl(`${EACG_ORIGIN}/`, href)
-    });
-    fallbackSort += 1;
-  }
-
-  while ((match = regex.exec(html))) {
-    pushEpisode(match[2], match[1]);
-  }
-
-  while ((match = markdownRegex.exec(html))) {
-    pushEpisode(match[1], match[2]);
-  }
-
-  return uniqueEpisodesByUrl(episodes);
-}
-
-export function parseEacgPlayback(html: string, pageUrl: string): VideoPlaybackResolution {
-  const encoded = html.match(/data-play="([^"]+)"/)?.[1];
-  if (!encoded) {
-    if (html.includes("Markdown Content:")) {
-      return {
-        kind: "iframe",
-        pageUrl,
-        iframeUrl: pageUrl
-      };
-    }
-    throw new Error("EACG playback data not found");
-  }
-  const decoded = decodeBase64(encoded);
-  const videoUrl = decoded.match(/https?:\/\/[^\s"'<>]+/)?.[0];
-  if (!videoUrl) {
-    return {
-      kind: "iframe",
-      pageUrl,
-      iframeUrl: pageUrl
-    };
-  }
-
-  return {
-    kind: "video",
-    pageUrl,
-    videoUrl,
-    iframeUrl: pageUrl,
-    headers: {
-      referer: "https://eacg1.com/"
-    }
-  };
-}
-
 function huaziDetailFromPayload(payload: unknown): JsonRecord | null {
   const normalized = normalizeHuaziData(payload);
   const record = asRecord(normalized);
@@ -1023,21 +914,6 @@ const rules: VideoSourceRule[] = [
     },
     async resolve(episodeUrl, fetcher) {
       return resolveYhdmPlayback(episodeUrl, fetcher);
-    }
-  },
-  {
-    id: "eacg",
-    label: "E-ACG",
-    origin: EACG_ORIGIN,
-    async search(keyword, fetcher) {
-      const url = `${EACG_ORIGIN}/vodsearch/${encodeURIComponent(keyword)}-------------.html`;
-      return group("eacg", "E-ACG", parseEacgSearchResults(await fetchTextWithJinaFallback(fetcher, url)));
-    },
-    async loadEpisodes(detailUrl, fetcher) {
-      return parseEacgEpisodes(await fetchTextWithJinaFallback(fetcher, detailUrl));
-    },
-    async resolve(episodeUrl, fetcher) {
-      return parseEacgPlayback(await fetchTextWithJinaFallback(fetcher, episodeUrl), episodeUrl);
     }
   }
 ];

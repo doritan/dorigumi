@@ -2,8 +2,6 @@ import { describe, expect, it } from "vitest";
 import {
   parseAgeEpisodes,
   parseAgeSearchResults,
-  parseEacgPlayback,
-  parseEacgSearchResults,
   parseEnlienliEpisodes,
   parseEnlienliPlayback,
   parseEnlienliSearchResults,
@@ -62,123 +60,33 @@ describe("videoSources", () => {
     ]);
   });
 
-  it("parses EACG search results and decodes data-play video URLs", () => {
-    const searchHtml = `
-      <h1 class="fed-part-eone fed-font-xvi"><a href="/voddetails-86713.html"><span>杖与剑</span>的魔剑谭第二季</a></h1>
-    `;
-    const playbackHtml = `
-      <iframe id="fed-play-iframe" data-play="SFpaaHR0cHM6Ly92aXAuZHl0dC10dnMuY29tL2luZGV4Lm0zdTg="></iframe>
-    `;
-
-    expect(parseEacgSearchResults(searchHtml)).toEqual([
-      expect.objectContaining({
-        title: "杖与剑的魔剑谭第二季",
-        detailUrl: "https://eacg1.com/voddetails-86713.html"
-      })
-    ]);
-    expect(parseEacgPlayback(playbackHtml, "https://eacg1.com/Comicplay/86713-1-1.html")).toEqual(
-      expect.objectContaining({
-        kind: "video",
-        videoUrl: "https://vip.dytt-tvs.com/index.m3u8"
-      })
-    );
-  });
-
-  it("falls back to Jina Reader when EACG search is blocked by the upstream", async () => {
+  it("does not expose the removed EACG source in video source search", async () => {
     const requestedUrls: string[] = [];
     const fetcher = async (url: RequestInfo | URL) => {
       const requestedUrl = String(url);
       requestedUrls.push(requestedUrl);
-      if (requestedUrl.startsWith("https://eacg1.com/")) {
-        return new Response("blocked", { status: 403 });
-      }
-      if (requestedUrl.startsWith("https://r.jina.ai/https://eacg1.com/")) {
-        return new Response(
-          `
-          Title: 齐木楠雄的灾难第二季_搜索结果
-
-          Markdown Content:
-          ## [齐木楠雄的灾难第二季](https://eacg1.com/voddetails-151.html)
-        `,
-          { status: 200 }
-        );
-      }
       return new Response("", { status: 200 });
     };
 
     const groups = await searchVideoSources("齐木楠雄的灾难第二季", fetcher as typeof fetch);
-    const eacgGroup = groups.find((group) => group.sourceId === "eacg");
 
-    expect(eacgGroup).toEqual(
-      expect.objectContaining({
-        status: "ready",
-        results: [
-          expect.objectContaining({
-            title: "齐木楠雄的灾难第二季",
-            detailUrl: "https://eacg1.com/voddetails-151.html"
-          })
-        ]
-      })
-    );
-    expect(requestedUrls).toContain(
-      "https://r.jina.ai/https://eacg1.com/vodsearch/%E9%BD%90%E6%9C%A8%E6%A5%A0%E9%9B%84%E7%9A%84%E7%81%BE%E9%9A%BE%E7%AC%AC%E4%BA%8C%E5%AD%A3-------------.html"
-    );
+    expect(groups.map((group) => group.sourceId)).toEqual(["age", "enlienli", "huazi", "yhdm"]);
+    expect(requestedUrls.some((url) => url.includes("eacg1.com"))).toBe(false);
+    expect(requestedUrls.some((url) => url.includes("r.jina.ai"))).toBe(false);
   });
 
-  it("loads EACG episodes from the Jina Reader fallback when direct detail requests are blocked", async () => {
+  it("rejects removed EACG source episode and playback requests", async () => {
+    const removedSourceId = "eacg" as unknown as Parameters<typeof loadVideoEpisodes>[0];
     const fetcher = async (url: RequestInfo | URL) => {
-      const requestedUrl = String(url);
-      if (requestedUrl.startsWith("https://eacg1.com/")) {
-        return new Response("blocked", { status: 403 });
-      }
-      return new Response(
-        `
-        Markdown Content:
-        *   [第01集](https://eacg1.com/Comicplay/151-1-1.html)
-        *   [第02集](https://eacg1.com/Comicplay/151-1-2.html)
-      `,
-        { status: 200 }
-      );
+      return new Response(String(url), { status: 200 });
     };
 
-    await expect(loadVideoEpisodes("eacg", "https://eacg1.com/voddetails-151.html", fetcher as typeof fetch)).resolves.toEqual([
-      expect.objectContaining({
-        title: "第01集",
-        sort: 1,
-        sourceOrder: 1,
-        url: "https://eacg1.com/Comicplay/151-1-1.html"
-      }),
-      expect.objectContaining({
-        title: "第02集",
-        sort: 2,
-        sourceOrder: 1,
-        url: "https://eacg1.com/Comicplay/151-1-2.html"
-      })
-    ]);
-  });
-
-  it("uses the EACG page iframe when the Jina Reader fallback cannot expose data-play", async () => {
-    const fetcher = async (url: RequestInfo | URL) => {
-      const requestedUrl = String(url);
-      if (requestedUrl.startsWith("https://eacg1.com/")) {
-        return new Response("blocked", { status: 403 });
-      }
-      return new Response(
-        `
-        Title: 齐木楠雄的灾难第二季第01集在线播放
-
-        Markdown Content:
-        *   [下集](https://eacg1.com/Comicplay/151-1-2.html)
-      `,
-        { status: 200 }
-      );
-    };
-
-    await expect(resolveVideoEpisode("eacg", "https://eacg1.com/Comicplay/151-1-1.html", fetcher as typeof fetch)).resolves.toEqual({
-      kind: "iframe",
-      pageUrl: "https://eacg1.com/Comicplay/151-1-1.html",
-      iframeUrl: "https://eacg1.com/Comicplay/151-1-1.html"
-    });
+    await expect(loadVideoEpisodes(removedSourceId, "https://eacg1.com/voddetails-151.html", fetcher as typeof fetch)).rejects.toThrow(
+      "Unknown video source"
+    );
+    await expect(resolveVideoEpisode(removedSourceId, "https://eacg1.com/Comicplay/151-1-1.html", fetcher as typeof fetch)).rejects.toThrow(
+      "Unknown video source"
+    );
   });
 
   it("parses Enlienli search results, episodes, and direct player URLs", () => {
@@ -408,7 +316,7 @@ describe("videoSources", () => {
     expect(requestedUrls).toEqual(["https://yhdm.one/_get_plays/2025004257/ep1"]);
   });
 
-  it("keeps Huazi and YHDM before EACG and does not request the removed Gugu source", async () => {
+  it("keeps Huazi and YHDM in source order and does not request removed sources", async () => {
     const requestedUrls: string[] = [];
     const fetcher = async (url: RequestInfo | URL) => {
       requestedUrls.push(String(url));
@@ -417,8 +325,9 @@ describe("videoSources", () => {
 
     const groups = await searchVideoSources("杖与剑的魔剑谭 第二季", fetcher as typeof fetch);
 
-    expect(groups.map((group) => group.sourceId)).toEqual(["age", "enlienli", "huazi", "yhdm", "eacg"]);
+    expect(groups.map((group) => group.sourceId)).toEqual(["age", "enlienli", "huazi", "yhdm"]);
     expect(requestedUrls.some((url) => url.includes("gugu3.com"))).toBe(false);
+    expect(requestedUrls.some((url) => url.includes("eacg1.com"))).toBe(false);
     expect(requestedUrls.some((url) => url.includes("huazidm.com"))).toBe(true);
     expect(requestedUrls.some((url) => url.includes("yhdm.one"))).toBe(true);
   });
