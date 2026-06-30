@@ -1,6 +1,5 @@
 import type { AppSupabaseClient } from "../supabase/client";
 import {
-  isInviteCodeValid,
   normalizeUsername,
   usernameToAuthEmail,
   validatePassword,
@@ -39,11 +38,24 @@ function assertPasswordsMatch(password: string, confirmPassword: string): void {
 
 function assertValidInviteCode(inviteCode: string): string {
   const normalizedInviteCode = inviteCode.trim();
-  if (!isInviteCodeValid(normalizedInviteCode)) {
+  if (!normalizedInviteCode) {
     throw new Error("邀请码不正确");
   }
 
   return normalizedInviteCode;
+}
+
+async function readApiErrorMessage(response: Response, fallback: string): Promise<string> {
+  try {
+    const body = (await response.json()) as { error?: { message?: unknown } };
+    if (typeof body.error?.message === "string" && body.error.message) {
+      return body.error.message;
+    }
+  } catch {
+    // Use fallback below when the API does not return the expected JSON shape.
+  }
+
+  return fallback;
 }
 
 export async function loginWithUsername(client: AppSupabaseClient, input: LoginInput) {
@@ -66,27 +78,32 @@ export async function registerWithUsername(client: AppSupabaseClient, input: Reg
   const username = assertValidUsername(input.username);
   assertValidPassword(input.password);
   assertPasswordsMatch(input.password, input.confirmPassword);
-  assertValidInviteCode(input.inviteCode);
+  const inviteCode = assertValidInviteCode(input.inviteCode);
 
-  const { data, error } = await client.auth.signUp({
+  const response = await fetch("/api/auth/register", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      username,
+      password: input.password,
+      inviteCode
+    })
+  });
+
+  if (!response.ok) {
+    throw new Error(await readApiErrorMessage(response, "注册失败，请稍后重试"));
+  }
+
+  const { data, error } = await client.auth.signInWithPassword({
     email: usernameToAuthEmail(username),
     password: input.password
   });
 
-  if (error || !data.user) {
-    throw new Error("注册失败，请稍后重试");
+  if (error || (!data.user && !data.session?.user)) {
+    throw new Error("注册成功，但自动登录失败，请手动登录");
   }
 
-  const { error: profileError } = await client.from("profiles").insert({
-    user_id: data.user.id,
-    username
-  });
-
-  if (profileError) {
-    throw new Error("用户名已被使用");
-  }
-
-  return data.user;
+  return data.user ?? data.session?.user ?? null;
 }
 
 export async function resetPasswordWithInvite(input: ResetPasswordInput): Promise<void> {
@@ -106,6 +123,6 @@ export async function resetPasswordWithInvite(input: ResetPasswordInput): Promis
   });
 
   if (!response.ok) {
-    throw new Error("重置失败，请检查信息后重试");
+    throw new Error(await readApiErrorMessage(response, "重置失败，请检查信息后重试"));
   }
 }

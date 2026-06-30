@@ -1,5 +1,4 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { INVITE_CODE } from "./credentials";
 import {
   loginWithUsername,
   registerWithUsername,
@@ -9,20 +8,17 @@ import type { AppSupabaseClient } from "../supabase/client";
 
 function createAuthClientMock() {
   const signInWithPassword = vi.fn();
-  const signUp = vi.fn();
   const insert = vi.fn();
   const from = vi.fn(() => ({ insert }));
 
   return {
     client: {
       auth: {
-        signInWithPassword,
-        signUp
+        signInWithPassword
       },
       from
     } as unknown as AppSupabaseClient,
     signInWithPassword,
-    signUp,
     from,
     insert
   };
@@ -48,30 +44,57 @@ describe("authService", () => {
     });
   });
 
-  it("register validates inputs, signs up, and inserts the profile username", async () => {
-    const { client, signUp, from, insert } = createAuthClientMock();
-    signUp.mockResolvedValue({
-      data: { user: { id: "user-123" } },
+  it("register posts to the invite-backed API and signs in with the created account", async () => {
+    const { client, signInWithPassword, from, insert } = createAuthClientMock();
+    const fetchMock = vi.fn().mockResolvedValue(new Response(null, { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+    signInWithPassword.mockResolvedValue({
+      data: { user: { id: "user-123" }, session: null },
       error: null
     });
-    insert.mockResolvedValue({ error: null });
 
-    await registerWithUsername(client, {
+    const user = await registerWithUsername(client, {
       username: "  Test_User-01  ",
       password: "password123",
       confirmPassword: "password123",
-      inviteCode: ` ${INVITE_CODE} `
+      inviteCode: " invite-code-123 "
     });
 
-    expect(signUp).toHaveBeenCalledWith({
+    expect(user).toEqual({ id: "user-123" });
+    expect(fetchMock).toHaveBeenCalledWith("/api/auth/register", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        username: "test_user-01",
+        password: "password123",
+        inviteCode: "invite-code-123"
+      })
+    });
+    expect(signInWithPassword).toHaveBeenCalledWith({
       email: "test_user-01@dorigumi.local",
       password: "password123"
     });
-    expect(from).toHaveBeenCalledWith("profiles");
-    expect(insert).toHaveBeenCalledWith({
-      user_id: "user-123",
-      username: "test_user-01"
-    });
+    expect(from).not.toHaveBeenCalled();
+    expect(insert).not.toHaveBeenCalled();
+  });
+
+  it("register surfaces invite API errors before signing in", async () => {
+    const { client, signInWithPassword } = createAuthClientMock();
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ error: { message: "邀请码已被使用" } }), { status: 400 })
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(
+      registerWithUsername(client, {
+        username: "valid_user",
+        password: "password123",
+        confirmPassword: "password123",
+        inviteCode: "used-invite-code"
+      })
+    ).rejects.toThrow("邀请码已被使用");
+
+    expect(signInWithPassword).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -79,32 +102,35 @@ describe("authService", () => {
       username: "ab",
       password: "password123",
       confirmPassword: "password123",
-      inviteCode: INVITE_CODE
+      inviteCode: "invite-code"
     },
     {
       username: "valid_user",
       password: "short",
       confirmPassword: "short",
-      inviteCode: INVITE_CODE
+      inviteCode: "invite-code"
     },
     {
       username: "valid_user",
       password: "password123",
       confirmPassword: "different123",
-      inviteCode: INVITE_CODE
+      inviteCode: "invite-code"
     },
     {
       username: "valid_user",
       password: "password123",
       confirmPassword: "password123",
-      inviteCode: "wrong"
+      inviteCode: "   "
     }
-  ])("invalid registration rejects before Supabase calls %#", async (input) => {
-    const { client, signUp, from, insert } = createAuthClientMock();
+  ])("invalid registration rejects before API calls %#", async (input) => {
+    const { client, signInWithPassword, from, insert } = createAuthClientMock();
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
 
     await expect(registerWithUsername(client, input)).rejects.toThrow();
 
-    expect(signUp).not.toHaveBeenCalled();
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(signInWithPassword).not.toHaveBeenCalled();
     expect(from).not.toHaveBeenCalled();
     expect(insert).not.toHaveBeenCalled();
   });
@@ -115,7 +141,7 @@ describe("authService", () => {
 
     await resetPasswordWithInvite({
       username: "  Test_User-01  ",
-      inviteCode: ` ${INVITE_CODE} `,
+      inviteCode: " invite-code-123 ",
       password: "password123",
       confirmPassword: "password123"
     });
@@ -125,10 +151,26 @@ describe("authService", () => {
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
         username: "test_user-01",
-        inviteCode: INVITE_CODE,
+        inviteCode: "invite-code-123",
         password: "password123"
       })
     });
+  });
+
+  it("reset surfaces invite API errors", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ error: { message: "邀请码已过期，请联系管理员重新获取" } }), { status: 400 })
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(
+      resetPasswordWithInvite({
+        username: "valid_user",
+        inviteCode: "expired-invite-code",
+        password: "password123",
+        confirmPassword: "password123"
+      })
+    ).rejects.toThrow("邀请码已过期，请联系管理员重新获取");
   });
 
   it("reset rejects before fetch when password confirmation does not match", async () => {
@@ -138,7 +180,7 @@ describe("authService", () => {
     await expect(
       resetPasswordWithInvite({
         username: "valid_user",
-        inviteCode: INVITE_CODE,
+        inviteCode: "invite-code",
         password: "password123",
         confirmPassword: "different123"
       })
