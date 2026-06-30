@@ -3,7 +3,7 @@ export const AUTH_EMAIL_DOMAIN = "dorigumi.local";
 
 type ValidationResult = { ok: true } | { ok: false; message: string };
 
-const USERNAME_PATTERN = /^[\p{Script=Han}A-Za-z0-9_-]+$/u;
+const USERNAME_PATTERN = /^[A-Za-z0-9_-]+$/;
 
 export function normalizeUsername(username: string): string {
   return username.trim().toLowerCase();
@@ -15,7 +15,7 @@ export function validateUsername(username: string): ValidationResult {
     return { ok: false, message: "用户名需要 3 到 24 个字符" };
   }
   if (!USERNAME_PATTERN.test(normalized)) {
-    return { ok: false, message: "用户名只能包含中文、英文、数字、下划线和短横线" };
+    return { ok: false, message: "用户名只能包含英文、数字、下划线和短横线" };
   }
   return { ok: true };
 }

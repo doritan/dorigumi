@@ -213,6 +213,7 @@ export function UserPage() {
       </div>
 
       <form className="account-form" onSubmit={submit}>
+        <p className="account-requirements">用户名仅支持英文、数字、下划线和短横线；密码至少 8 位</p>
         <Field id={`${activeTab}-username`} label="用户名" autoComplete="username" value={username} onChange={setUsername} />
         <Field
           id={`${activeTab}-password`}

@@ -66,6 +66,12 @@ describe("UserPage", () => {
     });
   });
 
+  it("shows username and password requirements in the auth form", () => {
+    renderUserPage();
+
+    expect(screen.getByText("用户名仅支持英文、数字、下划线和短横线；密码至少 8 位")).toBeInTheDocument();
+  });
+
   it("prevents registration with mismatched passwords", async () => {
     const auth = renderUserPage();
 

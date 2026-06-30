@@ -14,21 +14,25 @@ describe("auth credentials", () => {
     expect(usernameToAuthEmail("  Test_User-01  ")).toBe("test_user-01@dorigumi.local");
   });
 
-  it("accepts Chinese, Latin letters, numbers, underscores, and hyphens", () => {
-    expect(validateUsername("芙莉莲_01").ok).toBe(true);
+  it("accepts English letters, numbers, underscores, and hyphens", () => {
     expect(validateUsername("frieren-01").ok).toBe(true);
+    expect(validateUsername("test_user01").ok).toBe(true);
   });
 
   it("rejects usernames that are too short, too long, or contain unsupported characters", () => {
     expect(validateUsername("ab")).toEqual({ ok: false, message: "用户名需要 3 到 24 个字符" });
     expect(validateUsername("a".repeat(25))).toEqual({ ok: false, message: "用户名需要 3 到 24 个字符" });
+    expect(validateUsername("芙莉莲_01")).toEqual({
+      ok: false,
+      message: "用户名只能包含英文、数字、下划线和短横线"
+    });
     expect(validateUsername("bad name")).toEqual({
       ok: false,
-      message: "用户名只能包含中文、英文、数字、下划线和短横线"
+      message: "用户名只能包含英文、数字、下划线和短横线"
     });
     expect(validateUsername("bad@example")).toEqual({
       ok: false,
-      message: "用户名只能包含中文、英文、数字、下划线和短横线"
+      message: "用户名只能包含英文、数字、下划线和短横线"
     });
   });
 
