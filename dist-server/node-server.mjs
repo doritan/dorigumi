@@ -22836,6 +22836,10 @@ function startServer() {
 		console.log(`Dorigumi server listening on http://${host}:${port}`);
 	});
 }
-if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) startServer();
+function isMainModule() {
+	if (process.env.DORIGUMI_START_SERVER === "true") return true;
+	return Boolean(process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1]));
+}
+if (isMainModule()) startServer();
 //#endregion
-export { handleRequest };
+export { handleRequest, startServer };

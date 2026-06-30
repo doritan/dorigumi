@@ -200,7 +200,7 @@ async function writeNodeResponse(response: Response, output: ServerResponse): Pr
   output.end(Buffer.from(await response.arrayBuffer()));
 }
 
-function startServer() {
+export function startServer() {
   const port = Number(process.env.PORT ?? 3000);
   const host = process.env.HOST ?? "0.0.0.0";
 
@@ -218,6 +218,11 @@ function startServer() {
   });
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) {
+function isMainModule() {
+  if (process.env.DORIGUMI_START_SERVER === "true") return true;
+  return Boolean(process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1]));
+}
+
+if (isMainModule()) {
   startServer();
 }

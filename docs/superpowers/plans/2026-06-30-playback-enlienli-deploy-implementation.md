@@ -67,5 +67,5 @@
   `.\node_modules\.bin\vite.CMD build` and `.\node_modules\.bin\vite.CMD build --config vite.server.config.ts` passed.
 - [x] **Step 3: Local server smoke test**
   Built server returned 200 for `/` and JSON 404 for an unknown `/api/*` route.
-- [ ] **Step 4: Deploy to Ubuntu**
-  Blocked before any remote write. `ssh -o BatchMode=yes -o ConnectTimeout=8 ubuntu@43.160.200.196 uname -a` returned `Permission denied (publickey,password)`.
+- [x] **Step 4: Deploy to Ubuntu**
+  Deployed release `20260630174206` to `ubuntu@43.160.200.196` under `/home/ubuntu/dorigumi/current`. Node.js 22 and Nginx are installed. `dorigumi.service` is enabled through systemd, and Nginx proxies port 80 to `127.0.0.1:3000`.
