@@ -36,4 +36,34 @@ describe("Node server adapter", () => {
     expect(response.status).toBe(200);
     expect(body.data.map((group) => group.sourceId)).toEqual(["age", "enlienli", "huazi", "eacg"]);
   });
+
+  it("routes invite-backed registration requests", async () => {
+    const response = await handleRequest(
+      new Request("http://dorigumi.test/api/auth/register", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          username: "valid_user",
+          password: "password123",
+          inviteCode: "1145141919810"
+        })
+      })
+    );
+    const body = (await response.json()) as { error: { message: string } };
+
+    expect(response.status).toBe(400);
+    expect(body.error.message).toBe("邀请码不正确");
+  });
+
+  it("routes admin invite code generation requests", async () => {
+    const response = await handleRequest(
+      new Request("http://dorigumi.test/api/auth/invite-codes", {
+        method: "POST"
+      })
+    );
+    const body = (await response.json()) as { error: { message: string } };
+
+    expect(response.status).toBe(401);
+    expect(body.error.message).toBe("请先登录");
+  });
 });

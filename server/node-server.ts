@@ -3,6 +3,8 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import { extname, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { onRequestPost as inviteCodesRoute } from "../functions/api/auth/invite-codes";
+import { onRequestPost as registerRoute } from "../functions/api/auth/register";
 import { onRequestPost as resetPasswordRoute } from "../functions/api/auth/reset-password";
 import { onRequestGet as recommendationsRoute } from "../functions/api/recommendations";
 import { onRequestGet as scheduleRoute } from "../functions/api/schedule";
@@ -76,6 +78,12 @@ async function dispatchApi(request: Request, env: NodeEnv): Promise<Response> {
   }
   if (method === "POST" && path === "/api/auth/reset-password") {
     return asRouteHandler(resetPasswordRoute)(routeContext(request, env));
+  }
+  if (method === "POST" && path === "/api/auth/register") {
+    return asRouteHandler(registerRoute)(routeContext(request, env));
+  }
+  if (method === "POST" && path === "/api/auth/invite-codes") {
+    return asRouteHandler(inviteCodesRoute)(routeContext(request, env));
   }
   if (method === "GET" && path === "/api/video-sources") {
     return asRouteHandler(videoSourcesRoute)(routeContext(request, env));
