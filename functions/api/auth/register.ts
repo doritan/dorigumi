@@ -117,6 +117,7 @@ export const onRequestPost: PagesFunction<SupabaseAdminEnv> = async ({ request, 
     .select("id");
 
   if (consumeError || !Array.isArray(consumeRows) || consumeRows.length !== 1) {
+    await admin.from("profiles").delete().eq("user_id", userId);
     await admin.auth.admin.deleteUser(userId);
     return apiError("邀请码已被使用", 400);
   }

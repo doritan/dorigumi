@@ -42,6 +42,8 @@ function mockAdminClient(options: {
   const inviteSelect = vi.fn(() => ({ eq: inviteEq }));
 
   const profileInsert = vi.fn().mockResolvedValue({ error: options.profileInsertError ?? null });
+  const profileDeleteEq = vi.fn().mockResolvedValue({ error: null });
+  const profileDelete = vi.fn(() => ({ eq: profileDeleteEq }));
 
   const consumeSelect = vi.fn().mockResolvedValue({
     data: options.consumeRows ?? [{ id: "invite-1" }],
@@ -56,7 +58,7 @@ function mockAdminClient(options: {
     if (table === "invite_codes") {
       return { select: inviteSelect, update: consumeUpdate };
     }
-    return { insert: profileInsert };
+    return { insert: profileInsert, delete: profileDelete };
   });
 
   const createUser = vi.fn().mockResolvedValue({
@@ -79,6 +81,8 @@ function mockAdminClient(options: {
     from,
     inviteEq,
     profileInsert,
+    profileDelete,
+    profileDeleteEq,
     createUser,
     deleteUser,
     consumeUpdate,
@@ -213,6 +217,32 @@ describe("register API route", () => {
 
     expect(response.status).toBe(400);
     expect(await readError(response)).toBe("用户名已被使用");
+    expect(admin.deleteUser).toHaveBeenCalledWith("user-123");
+  });
+
+  it("deletes the inserted profile and auth user when invite consumption fails", async () => {
+    const code = randomInviteCode();
+    const admin = mockAdminClient({
+      invite: {
+        code_hash: await hashInviteCode(code),
+        expires_at: "2999-01-01T00:00:00.000Z",
+        used_at: null
+      },
+      consumeRows: []
+    });
+
+    const response = await onRequestPost(
+      makeContext({
+        username: "valid_user",
+        password: "password123",
+        inviteCode: code
+      })
+    );
+
+    expect(response.status).toBe(400);
+    expect(await readError(response)).toBe("邀请码已被使用");
+    expect(admin.profileDelete).toHaveBeenCalledOnce();
+    expect(admin.profileDeleteEq).toHaveBeenCalledWith("user_id", "user-123");
     expect(admin.deleteUser).toHaveBeenCalledWith("user-123");
   });
 });
