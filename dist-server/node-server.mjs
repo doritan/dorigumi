@@ -22492,6 +22492,7 @@ var HUAZI_ORIGIN = "https://www.huazidm.com";
 var HUAZI_SOURCE_LABEL = "花子动漫";
 var YHDM_ORIGIN = "https://yhdm.one";
 var YHDM_SOURCE_LABEL = "樱花动漫";
+var EACG_ORIGIN = "https://eacg1.com";
 function sourceIdFromUrl(url) {
 	return encodeURIComponent(url);
 }
@@ -22511,6 +22512,13 @@ async function fetchText(fetcher, url) {
 	});
 	if (!response.ok) throw new Error(`Video source request failed: ${response.status}`);
 	return response.text();
+}
+async function fetchTextWithJinaFallback(fetcher, url) {
+	try {
+		return await fetchText(fetcher, url);
+	} catch {
+		return fetchText(fetcher, `https://r.jina.ai/${url}`);
+	}
 }
 function absoluteUrl(base, href) {
 	const url = new URL(htmlDecode(href), base);
@@ -22944,11 +22952,12 @@ function parseEnlienliPlayback(html, pageUrl) {
 function parseEacgSearchResults(html) {
 	const results = [];
 	const regex = /<h1[^>]*>\s*<a[^>]+href="([^"]+)"[^>]*>([\s\S]*?)<\/a>\s*<\/h1>/g;
+	const markdownRegex = /\[([^\]]+)\]\((https?:\/\/eacg1\.com\/voddetails-\d+\.html|\/voddetails-\d+\.html)\)/g;
 	let match;
-	while (match = regex.exec(html)) {
-		const title = stripTags(match[2]);
-		const detailUrl = absoluteUrl("https://eacg1.com/", match[1]);
-		if (!title) continue;
+	function pushResult(titleSource, href) {
+		const title = stripTags(titleSource);
+		const detailUrl = absoluteUrl(`${EACG_ORIGIN}/`, href);
+		if (!title) return;
 		results.push({
 			id: sourceIdFromUrl(detailUrl),
 			sourceId: "eacg",
@@ -22957,32 +22966,44 @@ function parseEacgSearchResults(html) {
 			detailUrl
 		});
 	}
+	while (match = regex.exec(html)) pushResult(match[2], match[1]);
+	while (match = markdownRegex.exec(html)) pushResult(match[1], match[2]);
 	return uniqueByUrl(results);
 }
 function parseEacgEpisodes(html) {
 	const episodes = [];
 	const regex = /<a[^>]+href="([^"]*\/Comicplay\/[^"]+)"[^>]*>([\s\S]*?)<\/a>/g;
+	const markdownRegex = /\[([^\]]+)\]\((https?:\/\/eacg1\.com\/Comicplay\/\d+-\d+-\d+\.html|\/Comicplay\/\d+-\d+-\d+\.html)\)/g;
 	let match;
 	let fallbackSort = 1;
-	while (match = regex.exec(html)) {
-		const title = stripTags(match[2]);
-		const pathParts = match[1].match(/Comicplay\/\d+-(\d+)-(\d+)\.html/);
+	function pushEpisode(titleSource, href) {
+		const title = stripTags(titleSource);
+		const pathParts = href.match(/Comicplay\/\d+-(\d+)-(\d+)\.html/);
 		const sourceOrder = pathParts ? Number(pathParts[1]) : void 0;
 		const sort = parseEpisodeSort(title, pathParts ? Number(pathParts[2]) : fallbackSort);
-		if (!title) continue;
+		if (!title) return;
 		episodes.push({
 			title,
 			sort,
 			sourceOrder,
-			url: absoluteUrl("https://eacg1.com/", match[1])
+			url: absoluteUrl(`${EACG_ORIGIN}/`, href)
 		});
 		fallbackSort += 1;
 	}
+	while (match = regex.exec(html)) pushEpisode(match[2], match[1]);
+	while (match = markdownRegex.exec(html)) pushEpisode(match[1], match[2]);
 	return uniqueEpisodesByUrl(episodes);
 }
 function parseEacgPlayback(html, pageUrl) {
 	const encoded = html.match(/data-play="([^"]+)"/)?.[1];
-	if (!encoded) throw new Error("EACG playback data not found");
+	if (!encoded) {
+		if (html.includes("Markdown Content:")) return {
+			kind: "iframe",
+			pageUrl,
+			iframeUrl: pageUrl
+		};
+		throw new Error("EACG playback data not found");
+	}
 	const videoUrl = decodeBase64(encoded).match(/https?:\/\/[^\s"'<>]+/)?.[0];
 	if (!videoUrl) return {
 		kind: "iframe",
@@ -23245,15 +23266,15 @@ var rules = [
 	{
 		id: "eacg",
 		label: "E-ACG",
-		origin: "https://eacg1.com",
+		origin: EACG_ORIGIN,
 		async search(keyword, fetcher) {
-			return group("eacg", "E-ACG", parseEacgSearchResults(await fetchText(fetcher, `https://eacg1.com/vodsearch/${encodeURIComponent(keyword)}-------------.html`)));
+			return group("eacg", "E-ACG", parseEacgSearchResults(await fetchTextWithJinaFallback(fetcher, `${EACG_ORIGIN}/vodsearch/${encodeURIComponent(keyword)}-------------.html`)));
 		},
 		async loadEpisodes(detailUrl, fetcher) {
-			return parseEacgEpisodes(await fetchText(fetcher, detailUrl));
+			return parseEacgEpisodes(await fetchTextWithJinaFallback(fetcher, detailUrl));
 		},
 		async resolve(episodeUrl, fetcher) {
-			return parseEacgPlayback(await fetchText(fetcher, episodeUrl), episodeUrl);
+			return parseEacgPlayback(await fetchTextWithJinaFallback(fetcher, episodeUrl), episodeUrl);
 		}
 	}
 ];

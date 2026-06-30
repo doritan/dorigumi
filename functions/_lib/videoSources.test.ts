@@ -13,6 +13,8 @@ import {
   parseYhdmEpisodes,
   parseYhdmPlaybackData,
   parseYhdmSearchResults,
+  loadVideoEpisodes,
+  resolveVideoEpisode,
   resolveYhdmPlayback,
   searchVideoSources
 } from "./videoSources";
@@ -80,6 +82,103 @@ describe("videoSources", () => {
         videoUrl: "https://vip.dytt-tvs.com/index.m3u8"
       })
     );
+  });
+
+  it("falls back to Jina Reader when EACG search is blocked by the upstream", async () => {
+    const requestedUrls: string[] = [];
+    const fetcher = async (url: RequestInfo | URL) => {
+      const requestedUrl = String(url);
+      requestedUrls.push(requestedUrl);
+      if (requestedUrl.startsWith("https://eacg1.com/")) {
+        return new Response("blocked", { status: 403 });
+      }
+      if (requestedUrl.startsWith("https://r.jina.ai/https://eacg1.com/")) {
+        return new Response(
+          `
+          Title: 齐木楠雄的灾难第二季_搜索结果
+
+          Markdown Content:
+          ## [齐木楠雄的灾难第二季](https://eacg1.com/voddetails-151.html)
+        `,
+          { status: 200 }
+        );
+      }
+      return new Response("", { status: 200 });
+    };
+
+    const groups = await searchVideoSources("齐木楠雄的灾难第二季", fetcher as typeof fetch);
+    const eacgGroup = groups.find((group) => group.sourceId === "eacg");
+
+    expect(eacgGroup).toEqual(
+      expect.objectContaining({
+        status: "ready",
+        results: [
+          expect.objectContaining({
+            title: "齐木楠雄的灾难第二季",
+            detailUrl: "https://eacg1.com/voddetails-151.html"
+          })
+        ]
+      })
+    );
+    expect(requestedUrls).toContain(
+      "https://r.jina.ai/https://eacg1.com/vodsearch/%E9%BD%90%E6%9C%A8%E6%A5%A0%E9%9B%84%E7%9A%84%E7%81%BE%E9%9A%BE%E7%AC%AC%E4%BA%8C%E5%AD%A3-------------.html"
+    );
+  });
+
+  it("loads EACG episodes from the Jina Reader fallback when direct detail requests are blocked", async () => {
+    const fetcher = async (url: RequestInfo | URL) => {
+      const requestedUrl = String(url);
+      if (requestedUrl.startsWith("https://eacg1.com/")) {
+        return new Response("blocked", { status: 403 });
+      }
+      return new Response(
+        `
+        Markdown Content:
+        *   [第01集](https://eacg1.com/Comicplay/151-1-1.html)
+        *   [第02集](https://eacg1.com/Comicplay/151-1-2.html)
+      `,
+        { status: 200 }
+      );
+    };
+
+    await expect(loadVideoEpisodes("eacg", "https://eacg1.com/voddetails-151.html", fetcher as typeof fetch)).resolves.toEqual([
+      expect.objectContaining({
+        title: "第01集",
+        sort: 1,
+        sourceOrder: 1,
+        url: "https://eacg1.com/Comicplay/151-1-1.html"
+      }),
+      expect.objectContaining({
+        title: "第02集",
+        sort: 2,
+        sourceOrder: 1,
+        url: "https://eacg1.com/Comicplay/151-1-2.html"
+      })
+    ]);
+  });
+
+  it("uses the EACG page iframe when the Jina Reader fallback cannot expose data-play", async () => {
+    const fetcher = async (url: RequestInfo | URL) => {
+      const requestedUrl = String(url);
+      if (requestedUrl.startsWith("https://eacg1.com/")) {
+        return new Response("blocked", { status: 403 });
+      }
+      return new Response(
+        `
+        Title: 齐木楠雄的灾难第二季第01集在线播放
+
+        Markdown Content:
+        *   [下集](https://eacg1.com/Comicplay/151-1-2.html)
+      `,
+        { status: 200 }
+      );
+    };
+
+    await expect(resolveVideoEpisode("eacg", "https://eacg1.com/Comicplay/151-1-1.html", fetcher as typeof fetch)).resolves.toEqual({
+      kind: "iframe",
+      pageUrl: "https://eacg1.com/Comicplay/151-1-1.html",
+      iframeUrl: "https://eacg1.com/Comicplay/151-1-1.html"
+    });
   });
 
   it("parses Enlienli search results, episodes, and direct player URLs", () => {
