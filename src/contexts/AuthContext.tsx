@@ -92,8 +92,36 @@ async function resolveAuthState(client: AppSupabaseClient, nextUser: User | null
   };
 }
 
+function createAnonymousSupabaseClient(): AppSupabaseClient {
+  return {
+    auth: {
+      getSession: async () => ({ data: { session: null }, error: null }),
+      getUser: async () => ({ data: { user: null }, error: null }),
+      onAuthStateChange: () => ({
+        data: {
+          subscription: {
+            unsubscribe: () => undefined
+          }
+        }
+      }),
+      signOut: async () => ({ error: null })
+    },
+    from: () => {
+      throw new Error("Supabase 环境变量未配置");
+    }
+  } as unknown as AppSupabaseClient;
+}
+
+function createInitialSupabaseClient(): AppSupabaseClient {
+  try {
+    return createBrowserSupabaseClient(true);
+  } catch {
+    return createAnonymousSupabaseClient();
+  }
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [client, setClient] = useState(() => createBrowserSupabaseClient(true));
+  const [client, setClient] = useState(createInitialSupabaseClient);
   const [status, setStatus] = useState<AuthStatus>("loading");
   const [user, setUser] = useState<User | null>(null);
   const [profile, setProfile] = useState<Profile | null>(null);

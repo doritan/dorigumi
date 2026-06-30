@@ -105,6 +105,24 @@ describe("AuthProvider", () => {
     expect(supabase.from).not.toHaveBeenCalled();
   });
 
+  it("keeps rendering as anonymous when Supabase client configuration is unavailable", async () => {
+    createBrowserSupabaseClientMock.mockImplementation(() => {
+      throw new Error("Supabase environment variables are not configured");
+    });
+
+    render(
+      <AuthProvider>
+        <AuthProbe />
+      </AuthProvider>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId("status")).toHaveTextContent("anonymous");
+    });
+    expect(screen.getByTestId("user")).toHaveTextContent("no user");
+    expect(screen.getByTestId("profile")).toHaveTextContent("no profile");
+  });
+
   it("signOut calls Supabase auth.signOut and sets anonymous state", async () => {
     const user = { id: "user-123" } as User;
     const supabase = createSupabaseClientMock({
