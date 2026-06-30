@@ -262,18 +262,14 @@ export function WatchPage() {
         ) : null}
 
         {playbackState.status === "success" && playbackState.data.kind === "iframe" ? (
-          <>
-            <iframe
-              className="watch-iframe"
-              src={playbackState.data.iframeUrl}
-              title={`${anime.title} ${episodeLabel(currentEpisode)}`}
-              allow="autoplay; fullscreen; picture-in-picture"
-              allowFullScreen
-            />
-            <p className="watch-player-note">
-              如果播放器显示“请勿错误调用”等站点提示，请切换 Enlienli 或 E-ACG 视频源。
-            </p>
-          </>
+          <iframe
+            className="watch-iframe"
+            src={playbackState.data.iframeUrl}
+            title={`${anime.title} ${episodeLabel(currentEpisode)}`}
+            allow="autoplay; fullscreen; picture-in-picture"
+            referrerPolicy="no-referrer"
+            allowFullScreen
+          />
         ) : null}
       </section>
 

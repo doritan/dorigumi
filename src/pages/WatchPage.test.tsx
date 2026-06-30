@@ -82,7 +82,7 @@ describe("WatchPage", () => {
     expect(getSubjectMock).not.toHaveBeenCalled();
   });
 
-  it("shows a detail back button and guidance for iframe playback sources", async () => {
+  it("shows a detail back button and iframe playback without source-switch guidance", async () => {
     useAuthMock.mockReturnValue({
       status: "authenticated",
       user: { id: "user-1" },
@@ -124,8 +124,9 @@ describe("WatchPage", () => {
     );
 
     expect(await screen.findByRole("button", { name: "返回详情" })).toBeInTheDocument();
-    await waitFor(() => expect(screen.getByTitle("测试番剧 1. 第一集")).toBeInTheDocument());
-    expect(screen.getByText(/请勿错误调用/)).toBeInTheDocument();
-    expect(screen.getByText(/Enlienli 或 E-ACG/)).toBeInTheDocument();
+    const iframe = await screen.findByTitle("测试番剧 1. 第一集");
+    expect(iframe).toHaveAttribute("referrerpolicy", "no-referrer");
+    expect(screen.queryByText(/请勿错误调用/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Enlienli 或 E-ACG/)).not.toBeInTheDocument();
   });
 });

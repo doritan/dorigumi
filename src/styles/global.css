@@ -1148,21 +1148,6 @@ a {
   text-align: center;
 }
 
-.watch-player-note {
-  position: absolute;
-  left: 10px;
-  right: 10px;
-  bottom: 10px;
-  margin: 0;
-  padding: 8px 10px;
-  border: 1px solid rgba(255, 200, 87, 0.34);
-  border-radius: var(--radius);
-  background: rgba(0, 0, 0, 0.72);
-  color: var(--warning);
-  font-size: 13px;
-  line-height: 1.35;
-}
-
 .watch-detail {
   display: grid;
   gap: 14px;
