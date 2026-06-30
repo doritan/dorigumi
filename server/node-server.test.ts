@@ -34,6 +34,6 @@ describe("Node server adapter", () => {
     const body = (await response.json()) as { data: Array<{ sourceId: string }> };
 
     expect(response.status).toBe(200);
-    expect(body.data.map((group) => group.sourceId)).toEqual(["age", "enlienli", "eacg"]);
+    expect(body.data.map((group) => group.sourceId)).toEqual(["age", "enlienli", "huazi", "eacg"]);
   });
 });

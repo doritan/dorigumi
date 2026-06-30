@@ -108,9 +108,13 @@ a {
 .icon-button {
   width: 42px;
   height: 42px;
+  padding: 0;
+  flex: 0 0 42px;
+  aspect-ratio: 1 / 1;
   display: inline-grid;
   place-items: center;
   border-radius: 50%;
+  overflow: hidden;
 }
 
 .profile-avatar {
@@ -1024,9 +1028,25 @@ a {
   white-space: nowrap;
 }
 
-.source-tabs button span {
+.source-tab-label {
+  min-width: 0;
+  display: grid;
+  gap: 3px;
+}
+
+.source-tab-label span {
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.source-tab-badge {
+  width: fit-content;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+  color: var(--brand);
+  font-size: 11px;
+  line-height: 1.3;
 }
 
 .source-tabs button strong {
@@ -1052,9 +1072,24 @@ a {
   color: #001113;
 }
 
+.source-tabs button.active .source-tab-badge {
+  background: rgba(0, 17, 19, 0.16);
+  color: #001113;
+}
+
 .source-results {
   display: grid;
   gap: 8px;
+}
+
+.source-recommendation {
+  margin: 0;
+  padding: 9px 11px;
+  border: 1px solid rgba(63, 227, 202, 0.28);
+  border-radius: var(--radius);
+  background: rgba(63, 227, 202, 0.08);
+  color: var(--text);
+  font-size: 13px;
 }
 
 .source-results button {

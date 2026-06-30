@@ -9,6 +9,13 @@ function cssRule(selector: string): string {
   return new RegExp(`${escapedSelector}\\s*\\{([^}]*)\\}`).exec(css)?.[1] ?? "";
 }
 
+function cssRules(selector: string): string {
+  const escapedSelector = selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return [...css.matchAll(new RegExp(`${escapedSelector}\\s*\\{([^}]*)\\}`, "g"))]
+    .map((match) => match[1])
+    .join("\n");
+}
+
 describe("global styles", () => {
   it("matches the page chrome background to the logo black", () => {
     expect(cssRule(":root")).toContain("--bg: #000000");
@@ -28,6 +35,19 @@ describe("global styles", () => {
     expect(cssRule(".top-bar")).toContain("z-index: 50");
     expect(cssRule(".subject-overlay")).toContain("top: calc(74px + env(safe-area-inset-top))");
     expect(cssRule(".subject-overlay")).not.toContain("inset: 0");
+  });
+
+  it("keeps the profile avatar crop area square", () => {
+    const buttonRule = cssRules(".icon-button");
+    const avatarRule = cssRule(".profile-avatar");
+
+    expect(buttonRule).toContain("padding: 0");
+    expect(buttonRule).toContain("aspect-ratio: 1 / 1");
+    expect(buttonRule).toContain("flex: 0 0 42px");
+    expect(buttonRule).toContain("overflow: hidden");
+    expect(avatarRule).toContain("width: 100%");
+    expect(avatarRule).toContain("height: 100%");
+    expect(avatarRule).toContain("object-fit: cover");
   });
 
   it("defines account tabs as a flex row", () => {

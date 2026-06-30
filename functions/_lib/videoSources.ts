@@ -7,6 +7,17 @@ import type {
 } from "../../src/types/video";
 
 type FetchLike = typeof fetch;
+type JsonRecord = Record<string, unknown>;
+type HuaziEncryptedPayload = {
+  iv: string;
+  data: string;
+  tag: string;
+};
+type HuaziApiEnvelope = {
+  code?: number;
+  msg?: string;
+  data?: unknown;
+};
 
 type VideoSourceRule = {
   id: VideoSourceId;
@@ -23,6 +34,8 @@ const REQUEST_HEADERS = {
   "user-agent":
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36"
 };
+const HUAZI_ORIGIN = "https://www.huazidm.com";
+const HUAZI_SOURCE_LABEL = "花子动漫";
 
 function sourceIdFromUrl(url: string): string {
   return encodeURIComponent(url);
@@ -55,7 +68,7 @@ async function fetchText(fetcher: FetchLike, url: string): Promise<string> {
 
 function absoluteUrl(base: string, href: string): string {
   const url = new URL(htmlDecode(href), base);
-  if (["www.agedm.io", "enlienli.link", "eacg1.com"].includes(url.hostname)) {
+  if (["www.agedm.io", "enlienli.link", "www.huazidm.com", "eacg1.com"].includes(url.hostname)) {
     url.protocol = "https:";
   }
   return url.toString();
@@ -65,6 +78,7 @@ function htmlDecode(value: string): string {
   return value
     .replace(/\\\//g, "/")
     .replace(/&amp;/g, "&")
+    .replace(/&nbsp;/g, " ")
     .replace(/&quot;/g, '"')
     .replace(/&#39;/g, "'")
     .replace(/&lt;/g, "<")
@@ -126,6 +140,309 @@ function parseEpisodeSort(title: string, fallback: number): number {
 
 function decodeBase64(value: string): string {
   return atob(value);
+}
+
+function asRecord(value: unknown): JsonRecord | null {
+  return value && typeof value === "object" && !Array.isArray(value) ? (value as JsonRecord) : null;
+}
+
+function readStringField(record: JsonRecord | null, ...fields: string[]): string | undefined {
+  if (!record) return undefined;
+  for (const field of fields) {
+    const value = record[field];
+    if (typeof value === "string" && value.trim()) return value.trim();
+    if (typeof value === "number" && Number.isFinite(value)) return String(value);
+  }
+  return undefined;
+}
+
+function readNumberField(record: JsonRecord | null, ...fields: string[]): number | undefined {
+  if (!record) return undefined;
+  for (const field of fields) {
+    const value = record[field];
+    const parsed = typeof value === "number" ? value : typeof value === "string" ? Number(value) : NaN;
+    if (Number.isFinite(parsed)) return parsed;
+  }
+  return undefined;
+}
+
+function readArrayField(record: JsonRecord | null, ...fields: string[]): unknown[] {
+  if (!record) return [];
+  for (const field of fields) {
+    const value = record[field];
+    if (Array.isArray(value)) return value;
+  }
+  return [];
+}
+
+function readStringMap(value: unknown): Record<string, string> | undefined {
+  const record = asRecord(value);
+  if (!record) return undefined;
+  const entries = Object.entries(record)
+    .filter((entry): entry is [string, string] => typeof entry[1] === "string")
+    .filter(([, entryValue]) => entryValue.trim().length > 0);
+  return entries.length ? Object.fromEntries(entries) : undefined;
+}
+
+function bytesToBase64Url(source: ArrayBuffer | Uint8Array): string {
+  const bytes = source instanceof Uint8Array ? source : new Uint8Array(source);
+  if (typeof btoa === "function") {
+    let binary = "";
+    bytes.forEach((byte) => {
+      binary += String.fromCharCode(byte);
+    });
+    return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+  }
+  return Buffer.from(bytes).toString("base64url");
+}
+
+function base64UrlToBytes(value: string): Uint8Array {
+  const normalized = value.replace(/-/g, "+").replace(/_/g, "/");
+  const padded = normalized + "=".repeat((4 - (normalized.length % 4 || 4)) % 4);
+
+  if (typeof atob === "function") {
+    const binary = atob(padded);
+    const bytes = new Uint8Array(binary.length);
+    for (let index = 0; index < binary.length; index += 1) {
+      bytes[index] = binary.charCodeAt(index);
+    }
+    return bytes;
+  }
+
+  return new Uint8Array(Buffer.from(padded, "base64"));
+}
+
+function byteArrayBuffer(bytes: Uint8Array): ArrayBuffer {
+  return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
+}
+
+function pemToArrayBuffer(pem: string): ArrayBuffer {
+  return byteArrayBuffer(
+    base64UrlToBytes(pem.replace("-----BEGIN PUBLIC KEY-----", "").replace("-----END PUBLIC KEY-----", "").replace(/\s+/g, ""))
+  );
+}
+
+function huaziNonce(): string {
+  return Math.random().toString(36).slice(2) + Date.now().toString(36);
+}
+
+function huaziClientId(): string {
+  const cryptoApi = globalThis.crypto;
+  if (typeof cryptoApi?.randomUUID === "function") {
+    return cryptoApi.randomUUID().replace(/-/g, "");
+  }
+  const bytes = cryptoApi.getRandomValues(new Uint8Array(16));
+  return Array.from(bytes)
+    .map((byte) => byte.toString(16).padStart(2, "0"))
+    .join("");
+}
+
+function assertWebCrypto(): Crypto {
+  if (!globalThis.crypto?.subtle) {
+    throw new Error("WebCrypto is required for Huazi video source requests");
+  }
+  return globalThis.crypto;
+}
+
+function normalizeHuaziRecordAliases(record: JsonRecord): JsonRecord {
+  const mapped: JsonRecord = { ...record };
+  const aliases: Array<[string, string]> = [
+    ["id", "vod_id"],
+    ["category_id", "type_id"],
+    ["parent_category_id", "type_id_1"],
+    ["name", "vod_name"],
+    ["subtitle", "vod_sub"],
+    ["poster", "vod_pic"],
+    ["poster_thumb", "vod_pic_thumb"],
+    ["poster_slide", "vod_pic_slide"],
+    ["remark", "vod_remarks"],
+    ["state", "vod_state"],
+    ["year", "vod_year"],
+    ["serial", "vod_serial"],
+    ["score", "vod_score"],
+    ["genre", "vod_class"],
+    ["area", "vod_area"],
+    ["lang", "vod_lang"],
+    ["version", "vod_version"],
+    ["actor", "vod_actor"],
+    ["director", "vod_director"]
+  ];
+
+  aliases.forEach(([from, to]) => {
+    if (from in record && !(to in mapped)) {
+      mapped[to] = record[from];
+    }
+  });
+
+  return mapped;
+}
+
+function normalizeHuaziData(value: unknown): unknown {
+  if (Array.isArray(value)) {
+    return value.map((item) => normalizeHuaziData(item));
+  }
+
+  const record = asRecord(value);
+  if (!record) return value;
+
+  const normalized: JsonRecord = {};
+  Object.entries(record).forEach(([key, entryValue]) => {
+    normalized[key] = normalizeHuaziData(entryValue);
+  });
+  return normalizeHuaziRecordAliases(normalized);
+}
+
+async function fetchJson(fetcher: FetchLike, url: string, init?: RequestInit): Promise<HuaziApiEnvelope> {
+  const response = await fetcher(url, init);
+  if (!response.ok) throw new Error(`Video source request failed: ${response.status}`);
+  return response.json() as Promise<HuaziApiEnvelope>;
+}
+
+class HuaziEncryptedClient {
+  private aesKey: CryptoKey | null = null;
+  private boot: JsonRecord | null = null;
+  private rawAesKey: ArrayBuffer | null = null;
+  private sessionId = "";
+  private readonly clientId = huaziClientId();
+
+  constructor(private readonly fetcher: FetchLike) {}
+
+  async post(path: string, payload: JsonRecord): Promise<unknown> {
+    const decrypted = await this.request(`${HUAZI_ORIGIN}${path}`, payload);
+    return normalizeHuaziData(decrypted);
+  }
+
+  private async ensureSession(): Promise<void> {
+    if (this.aesKey && this.rawAesKey && this.sessionId) {
+      return;
+    }
+
+    const cryptoApi = assertWebCrypto();
+
+    if (!this.boot) {
+      const config = await fetchJson(this.fetcher, `${HUAZI_ORIGIN}/api/public/config`, {
+        headers: {
+          accept: "application/json"
+        },
+        redirect: "follow"
+      });
+      const configData = asRecord(config.data);
+      if (config.code !== 1 || !configData) throw new Error(config.msg || "Huazi config request failed");
+      this.boot = configData;
+    }
+
+    const publicKey = readStringField(this.boot, "public_key");
+    if (!publicKey) throw new Error("Huazi public key missing");
+
+    this.aesKey = await cryptoApi.subtle.generateKey({ name: "AES-GCM", length: 256 }, true, ["encrypt", "decrypt"]);
+    this.rawAesKey = await cryptoApi.subtle.exportKey("raw", this.aesKey);
+    const rsaKey = await cryptoApi.subtle.importKey(
+      "spki",
+      pemToArrayBuffer(publicKey),
+      { name: "RSA-OAEP", hash: "SHA-1" },
+      false,
+      ["encrypt"]
+    );
+    const encryptedKey = await cryptoApi.subtle.encrypt({ name: "RSA-OAEP" }, rsaKey, this.rawAesKey);
+    const handshake = await fetchJson(this.fetcher, `${HUAZI_ORIGIN}/api/public/handshake`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json"
+      },
+      body: JSON.stringify({
+        client_id: this.clientId,
+        encrypted_key: bytesToBase64Url(encryptedKey),
+        fingerprint: REQUEST_HEADERS["user-agent"]
+      }),
+      redirect: "follow"
+    });
+    const session = asRecord(handshake.data);
+    this.sessionId = readStringField(session, "session_id") ?? "";
+    if (handshake.code !== 1 || !this.sessionId) throw new Error(handshake.msg || "Huazi handshake failed");
+  }
+
+  private async encryptPayload(payload: JsonRecord): Promise<HuaziEncryptedPayload> {
+    await this.ensureSession();
+    if (!this.aesKey) throw new Error("Huazi AES key missing");
+
+    const cryptoApi = assertWebCrypto();
+    const iv = cryptoApi.getRandomValues(new Uint8Array(12));
+    const encoded = new TextEncoder().encode(JSON.stringify(payload));
+    const encrypted = await cryptoApi.subtle.encrypt({ name: "AES-GCM", iv }, this.aesKey, encoded);
+    const data = new Uint8Array(encrypted.slice(0, encrypted.byteLength - 16));
+    const tag = new Uint8Array(encrypted.slice(encrypted.byteLength - 16));
+
+    return {
+      iv: bytesToBase64Url(iv),
+      data: bytesToBase64Url(data),
+      tag: bytesToBase64Url(tag)
+    };
+  }
+
+  private async decryptPayload(payload: HuaziEncryptedPayload): Promise<unknown> {
+    await this.ensureSession();
+    if (!this.aesKey) throw new Error("Huazi AES key missing");
+
+    const iv = byteArrayBuffer(base64UrlToBytes(payload.iv));
+    const data = base64UrlToBytes(payload.data);
+    const tag = base64UrlToBytes(payload.tag);
+    const packed = new Uint8Array(data.length + tag.length);
+    packed.set(data, 0);
+    packed.set(tag, data.length);
+    const decrypted = await assertWebCrypto().subtle.decrypt({ name: "AES-GCM", iv }, this.aesKey, packed);
+    return JSON.parse(new TextDecoder().decode(decrypted)) as unknown;
+  }
+
+  private async sign(data: string, timestamp: string, nonce: string): Promise<string> {
+    await this.ensureSession();
+    if (!this.rawAesKey) throw new Error("Huazi AES key missing");
+
+    const cryptoApi = assertWebCrypto();
+    const hmacKey = await cryptoApi.subtle.importKey(
+      "raw",
+      this.rawAesKey,
+      { name: "HMAC", hash: "SHA-256" },
+      false,
+      ["sign"]
+    );
+    const signature = await cryptoApi.subtle.sign("HMAC", hmacKey, new TextEncoder().encode(`${data}|${timestamp}|${nonce}`));
+    return Array.from(new Uint8Array(signature))
+      .map((byte) => byte.toString(16).padStart(2, "0"))
+      .join("");
+  }
+
+  private async request(url: string, payload: JsonRecord): Promise<unknown> {
+    await this.ensureSession();
+    const encrypted = await this.encryptPayload(payload);
+    const timestamp = String(Math.floor(Date.now() / 1000));
+    const nonce = huaziNonce();
+    const response = await fetchJson(this.fetcher, url, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "x-client-id": this.clientId,
+        "x-session-id": this.sessionId
+      },
+      body: JSON.stringify({
+        client_id: this.clientId,
+        session_id: this.sessionId,
+        ts: timestamp,
+        nonce,
+        sign: await this.sign(encrypted.data, timestamp, nonce),
+        payload: encrypted
+      }),
+      redirect: "follow"
+    });
+
+    if (response.code !== 1) throw new Error(response.msg || "Huazi request failed");
+    const data = asRecord(response.data);
+    const encryptedPayload = asRecord(data?.payload);
+    const iv = readStringField(encryptedPayload, "iv");
+    const encryptedData = readStringField(encryptedPayload, "data");
+    const tag = readStringField(encryptedPayload, "tag");
+    if (!iv || !encryptedData || !tag) throw new Error("Huazi encrypted response missing");
+    return this.decryptPayload({ iv, data: encryptedData, tag });
+  }
 }
 
 function parsePlayerPayload(html: string): { url?: string } | null {
@@ -336,6 +653,163 @@ export function parseEacgPlayback(html: string, pageUrl: string): VideoPlaybackR
   };
 }
 
+function huaziDetailFromPayload(payload: unknown): JsonRecord | null {
+  const normalized = normalizeHuaziData(payload);
+  const record = asRecord(normalized);
+  return asRecord(record?.detail) ?? record;
+}
+
+function huaziVodIdFromUrl(url: string): number {
+  const parsed = new URL(url);
+  const match = parsed.pathname.match(/\/[vw]\/(\d+)/);
+  const vodId = match ? Number(match[1]) : NaN;
+  if (!Number.isFinite(vodId)) throw new Error("Huazi video id missing");
+  return vodId;
+}
+
+function huaziEpisodeUrl(vodId: number, sourceOrder: number, episodeIndex: number): string {
+  return `${HUAZI_ORIGIN}/w/${vodId}#s=${sourceOrder}&ep=${episodeIndex}`;
+}
+
+function positiveInteger(value: string | null, fallback: number): number {
+  const parsed = Number(value);
+  if (!Number.isFinite(parsed) || parsed < 1) return fallback;
+  return Math.floor(parsed);
+}
+
+function parseHuaziEpisodeUrl(url: string): { vodId: number; sourceOrder: number; episodeIndex: number } {
+  const parsed = new URL(url);
+  const hashParams = new URLSearchParams(parsed.hash.replace(/^#/, ""));
+  return {
+    vodId: huaziVodIdFromUrl(url),
+    sourceOrder: positiveInteger(hashParams.get("s") ?? parsed.searchParams.get("s"), 1),
+    episodeIndex: positiveInteger(hashParams.get("ep") ?? parsed.searchParams.get("episode"), 1)
+  };
+}
+
+export function parseHuaziSearchResults(payload: unknown): VideoSourceResult[] {
+  const record = asRecord(normalizeHuaziData(payload));
+  const results: VideoSourceResult[] = [];
+
+  readArrayField(record, "list", "items").forEach((item) => {
+    const itemRecord = asRecord(normalizeHuaziData(item));
+    const vodId = readNumberField(itemRecord, "vod_id", "id");
+    const title = readStringField(itemRecord, "vod_name", "name");
+    if (!vodId || !title) return;
+
+    const detailUrl = `${HUAZI_ORIGIN}/v/${vodId}`;
+    const cover = readStringField(itemRecord, "vod_pic", "poster");
+    const description = readStringField(itemRecord, "vod_remarks", "vod_state", "vod_sub", "remark", "state", "subtitle");
+    results.push({
+      id: sourceIdFromUrl(detailUrl),
+      sourceId: "huazi",
+      sourceLabel: HUAZI_SOURCE_LABEL,
+      title,
+      detailUrl,
+      cover: cover ? absoluteUrl(`${HUAZI_ORIGIN}/`, cover) : undefined,
+      description
+    });
+  });
+
+  return uniqueByUrl(results).slice(0, 1);
+}
+
+export function parseHuaziEpisodes(payload: unknown): VideoEpisodeSource[] {
+  const detail = huaziDetailFromPayload(payload);
+  const vodId = readNumberField(detail, "vod_id", "id");
+  if (!vodId) return [];
+
+  const episodes: VideoEpisodeSource[] = [];
+  readArrayField(detail, "play_sources").forEach((source, sourceIndex) => {
+    const sourceRecord = asRecord(source);
+    const lineName = readStringField(sourceRecord, "name", "source_name");
+    const sourceOrder = sourceIndex + 1;
+
+    readArrayField(sourceRecord, "episodes").forEach((episode, episodeIndex) => {
+      const episodeRecord = asRecord(episode);
+      const fallback = episodeIndex + 1;
+      const title = readStringField(episodeRecord, "name", "episode_name", "title") ?? `第${fallback}集`;
+      episodes.push({
+        title,
+        sort: parseEpisodeSort(title, fallback),
+        url: huaziEpisodeUrl(vodId, sourceOrder, fallback),
+        lineName,
+        sourceOrder
+      });
+    });
+  });
+
+  return uniqueEpisodesByUrl(episodes);
+}
+
+export function parseHuaziPlayback(payload: unknown, pageUrl: string): VideoPlaybackResolution {
+  const record = asRecord(normalizeHuaziData(payload));
+  const playUrl = readStringField(record, "play_url", "video_url", "url");
+  if (!playUrl) throw new Error("Huazi playback URL missing");
+
+  const playbackType = (readStringField(record, "play_type", "type") ?? "").toLowerCase();
+  const decodedPlayUrl = htmlDecode(playUrl);
+  if (playbackType === "iframe" || playbackType === "html") {
+    return {
+      kind: "iframe",
+      pageUrl,
+      iframeUrl: decodedPlayUrl
+    };
+  }
+
+  const headers = readStringMap(record?.headers);
+  const referrer = readStringField(record, "referrer", "referer");
+  const mergedHeaders = headers ?? (referrer ? { referer: referrer } : undefined);
+  return {
+    kind: "video",
+    pageUrl,
+    videoUrl: decodedPlayUrl,
+    headers: mergedHeaders
+  };
+}
+
+function huaziSourceCode(payload: unknown, sourceOrder: number): string {
+  const detail = huaziDetailFromPayload(payload);
+  const source = asRecord(readArrayField(detail, "play_sources")[sourceOrder - 1]);
+  const sourceCode = readStringField(source, "code", "source_code");
+  if (!sourceCode) throw new Error("Huazi source code missing");
+  return sourceCode;
+}
+
+function huaziTicketRequired(payload: unknown): boolean {
+  const record = asRecord(normalizeHuaziData(payload));
+  const security = asRecord(record?.play_security);
+  const enabled = security?.play_ticket_check_enabled;
+  return enabled === true || enabled === 1 || enabled === "1" || enabled === "true";
+}
+
+async function resolveHuaziPlayback(episodeUrl: string, fetcher: FetchLike): Promise<VideoPlaybackResolution> {
+  const { vodId, sourceOrder, episodeIndex } = parseHuaziEpisodeUrl(episodeUrl);
+  const client = new HuaziEncryptedClient(fetcher);
+  const detail = await client.post("/api/site/detail", { vod_id: vodId });
+  const sourceCode = huaziSourceCode(detail, sourceOrder);
+  let playTicket = "";
+
+  if (huaziTicketRequired(detail)) {
+    const ticketPayload = asRecord(
+      await client.post("/api/site/play-ticket", {
+        vod_id: vodId,
+        source_code: sourceCode,
+        episode_index: episodeIndex
+      })
+    );
+    playTicket = readStringField(ticketPayload, "play_ticket") ?? "";
+  }
+
+  const playback = await client.post("/api/site/play-resolve", {
+    vod_id: vodId,
+    source_code: sourceCode,
+    episode_index: episodeIndex,
+    play_ticket: playTicket
+  });
+  return parseHuaziPlayback(playback, episodeUrl);
+}
+
 const rules: VideoSourceRule[] = [
   {
     id: "age",
@@ -365,6 +839,28 @@ const rules: VideoSourceRule[] = [
     },
     async resolve(episodeUrl, fetcher) {
       return parseEnlienliPlayback(await fetchText(fetcher, episodeUrl), episodeUrl);
+    }
+  },
+  {
+    id: "huazi",
+    label: HUAZI_SOURCE_LABEL,
+    origin: HUAZI_ORIGIN,
+    async search(keyword, fetcher) {
+      const client = new HuaziEncryptedClient(fetcher);
+      const payload = await client.post("/api/site/search", {
+        keyword,
+        page: 1,
+        limit: 18,
+        access_ticket: ""
+      });
+      return group("huazi", HUAZI_SOURCE_LABEL, parseHuaziSearchResults(payload));
+    },
+    async loadEpisodes(detailUrl, fetcher) {
+      const client = new HuaziEncryptedClient(fetcher);
+      return parseHuaziEpisodes(await client.post("/api/site/detail", { vod_id: huaziVodIdFromUrl(detailUrl) }));
+    },
+    async resolve(episodeUrl, fetcher) {
+      return resolveHuaziPlayback(episodeUrl, fetcher);
     }
   },
   {

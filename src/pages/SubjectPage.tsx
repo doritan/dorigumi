@@ -73,6 +73,11 @@ function updateScheduleLabel(airing: AiringInfo): string | null {
   return null;
 }
 
+function sourceRecommendation(sourceId: string): string | null {
+  if (sourceId === "huazi") return "国内用户推荐该网站";
+  return null;
+}
+
 export function SubjectPage() {
   const { id = "" } = useParams();
   const navigate = useNavigate();
@@ -451,6 +456,7 @@ export function SubjectPage() {
   const selectedEpisodeWatched = selectedEpisode ? userState.watchedEpisodeIds.has(selectedEpisode.id) : false;
   const selectedEpisodeCount = selectedEpisodeIds.size;
   const activeSourceGroup = sourceGroups.find((group) => group.sourceId === selectedSourceId) ?? sourceGroups[0] ?? null;
+  const activeSourceRecommendation = activeSourceGroup ? sourceRecommendation(activeSourceGroup.sourceId) : null;
 
   return (
     <main className={`page-stack subject-page${isSelectingEpisodes ? " selecting-episodes" : ""}`}>
@@ -659,23 +665,32 @@ export function SubjectPage() {
             {sourceStatus === "success" ? (
               <>
                 <div className="source-tabs" role="tablist" aria-label="视频源">
-                  {sourceGroups.map((group) => (
-                    <button
-                      type="button"
-                      role="tab"
-                      aria-selected={group.sourceId === activeSourceGroup?.sourceId}
-                      className={group.sourceId === activeSourceGroup?.sourceId ? "active" : undefined}
-                      key={group.sourceId}
-                      onClick={() => setSelectedSourceId(group.sourceId)}
-                    >
-                      <span>{group.sourceLabel}</span>
-                      <strong>{group.results.length}</strong>
-                    </button>
-                  ))}
+                  {sourceGroups.map((group) => {
+                    const recommendation = sourceRecommendation(group.sourceId);
+                    return (
+                      <button
+                        type="button"
+                        role="tab"
+                        aria-selected={group.sourceId === activeSourceGroup?.sourceId}
+                        className={group.sourceId === activeSourceGroup?.sourceId ? "active" : undefined}
+                        key={group.sourceId}
+                        onClick={() => setSelectedSourceId(group.sourceId)}
+                      >
+                        <span className="source-tab-label">
+                          <span>{group.sourceLabel}</span>
+                          {recommendation ? <small className="source-tab-badge">国内推荐</small> : null}
+                        </span>
+                        <strong>{group.results.length}</strong>
+                      </button>
+                    );
+                  })}
                 </div>
 
                 {activeSourceGroup ? (
                   <div className="source-results">
+                    {activeSourceRecommendation ? (
+                      <p className="source-recommendation">{activeSourceRecommendation}</p>
+                    ) : null}
                     {activeSourceGroup.results.length ? (
                       activeSourceGroup.results.map((resource) => (
                         <button type="button" key={resource.id} onClick={() => startPlaybackWithResource(resource)}>

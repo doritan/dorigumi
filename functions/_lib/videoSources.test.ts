@@ -7,6 +7,9 @@ import {
   parseEnlienliEpisodes,
   parseEnlienliPlayback,
   parseEnlienliSearchResults,
+  parseHuaziEpisodes,
+  parseHuaziPlayback,
+  parseHuaziSearchResults,
   searchVideoSources
 } from "./videoSources";
 
@@ -149,6 +152,95 @@ describe("videoSources", () => {
         cover: "https://img.example.test/cover.jpg"
       })
     ]);
+  });
+
+  it("parses Huazi API search, episode, and playback payloads", () => {
+    const searchPayload = {
+      list: [
+        {
+          id: 1201,
+          name: "孤独摇滚！",
+          poster: "/storage/poster.jpg",
+          remark: "全12集"
+        },
+        {
+          id: 9999,
+          name: "孤独的美食家",
+          poster: "/storage/unrelated.jpg",
+          remark: "无关结果"
+        }
+      ]
+    };
+    const detailPayload = {
+      detail: {
+        vod_id: 1201,
+        play_sources: [
+          {
+            code: "main",
+            name: "主线路",
+            episodes: [{ name: "第01集" }, { name: "第02集" }]
+          }
+        ]
+      }
+    };
+    const playbackPayload = {
+      play_url: "https://cdn.example.test/video/index.m3u8",
+      play_type: "m3u8",
+      headers: {
+        Referer: "https://www.huazidm.com/"
+      },
+      referrer: "https://www.huazidm.com/"
+    };
+
+    expect(parseHuaziSearchResults(searchPayload)).toEqual([
+      expect.objectContaining({
+        sourceId: "huazi",
+        sourceLabel: "花子动漫",
+        title: "孤独摇滚！",
+        detailUrl: "https://www.huazidm.com/v/1201",
+        cover: "https://www.huazidm.com/storage/poster.jpg",
+        description: "全12集"
+      })
+    ]);
+    expect(parseHuaziEpisodes(detailPayload)).toEqual([
+      expect.objectContaining({
+        title: "第01集",
+        sort: 1,
+        sourceOrder: 1,
+        lineName: "主线路",
+        url: "https://www.huazidm.com/w/1201#s=1&ep=1"
+      }),
+      expect.objectContaining({
+        title: "第02集",
+        sort: 2,
+        sourceOrder: 1,
+        lineName: "主线路",
+        url: "https://www.huazidm.com/w/1201#s=1&ep=2"
+      })
+    ]);
+    expect(parseHuaziPlayback(playbackPayload, "https://www.huazidm.com/w/1201#s=1&ep=1")).toEqual(
+      expect.objectContaining({
+        kind: "video",
+        videoUrl: "https://cdn.example.test/video/index.m3u8",
+        headers: {
+          Referer: "https://www.huazidm.com/"
+        }
+      })
+    );
+  });
+
+  it("keeps Huazi before EACG and does not request the removed Gugu source", async () => {
+    const requestedUrls: string[] = [];
+    const fetcher = async (url: RequestInfo | URL) => {
+      requestedUrls.push(String(url));
+      return new Response("", { status: 200 });
+    };
+
+    const groups = await searchVideoSources("杖与剑的魔剑谭 第二季", fetcher as typeof fetch);
+
+    expect(groups.map((group) => group.sourceId)).toEqual(["age", "enlienli", "huazi", "eacg"]);
+    expect(requestedUrls.some((url) => url.includes("gugu3.com"))).toBe(false);
+    expect(requestedUrls.some((url) => url.includes("huazidm.com"))).toBe(true);
   });
 
   it("uses the Kazumi Enlienli search URL shape", async () => {

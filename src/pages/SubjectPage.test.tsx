@@ -238,6 +238,47 @@ describe("SubjectPage", () => {
     expect(screen.getByText("Playback route")).toBeInTheDocument();
   });
 
+  it("labels Huazi as recommended for domestic users in the source picker", async () => {
+    getSubjectMock.mockResolvedValue(subjectFixture());
+    searchVideoResourcesMock.mockResolvedValue([
+      {
+        sourceId: "age",
+        sourceLabel: "AGE 动漫",
+        status: "empty",
+        results: []
+      },
+      {
+        sourceId: "huazi",
+        sourceLabel: "花子动漫",
+        status: "ready",
+        results: [
+          {
+            id: "huazi-resource",
+            sourceId: "huazi",
+            sourceLabel: "花子动漫",
+            title: "孤独摇滚！",
+            detailUrl: "https://www.huazidm.com/v/1201"
+          }
+        ]
+      }
+    ]);
+
+    render(
+      <MemoryRouter initialEntries={["/subject/42"]}>
+        <Routes>
+          <Route path="/subject/:id" element={<SubjectPage />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    expect(await screen.findByText("测试番剧")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "开始播放" }));
+
+    expect(await screen.findByText("孤独摇滚！")).toBeInTheDocument();
+    expect(screen.getAllByText("国内用户推荐该网站").length).toBeGreaterThan(0);
+  });
+
   it("opens follow status actions from the follow button", async () => {
     getSubjectMock.mockResolvedValue(subjectFixture());
 
