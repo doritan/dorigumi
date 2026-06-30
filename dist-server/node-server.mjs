@@ -21674,10 +21674,63 @@ function createSupabaseAdmin(env) {
 		autoRefreshToken: false
 	} });
 }
+var INVITE_CODE_PATTERN = /^[A-Za-z0-9_-]{24}$/;
+var INVITE_BYTES = 18;
+function bytesToBase64Url$1(bytes) {
+	const binary = Array.from(bytes, (byte) => String.fromCharCode(byte)).join("");
+	if (typeof btoa === "function") return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+	return Buffer.from(bytes).toString("base64url");
+}
+function randomInviteCode() {
+	const bytes = new Uint8Array(INVITE_BYTES);
+	crypto.getRandomValues(bytes);
+	return bytesToBase64Url$1(bytes);
+}
+function isInviteCodeFormatValid(inviteCode) {
+	return INVITE_CODE_PATTERN.test(inviteCode);
+}
+async function hashInviteCode(inviteCode) {
+	const bytes = new TextEncoder().encode(inviteCode.trim());
+	const digest = await crypto.subtle.digest("SHA-256", bytes);
+	return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+//#endregion
+//#region functions/api/auth/invite-codes.ts
+function bearerToken(request) {
+	const header = request.headers.get("authorization") ?? "";
+	return /^Bearer\s+(.+)$/i.exec(header)?.[1]?.trim() ?? "";
+}
+var onRequestPost$2 = async ({ request, env }) => {
+	const token = bearerToken(request);
+	if (!token) return apiError("请先登录", 401);
+	let admin;
+	try {
+		admin = createSupabaseAdmin(env);
+	} catch {
+		return apiError("邀请码生成失败，请稍后重试", 500);
+	}
+	const { data: userData, error: userError } = await admin.auth.getUser(token);
+	const userId = userData.user?.id;
+	if (userError || !userId) return apiError("请先登录", 401);
+	const { data: profileData, error: profileError } = await admin.from("profiles").select("is_admin").eq("user_id", userId).maybeSingle();
+	if (profileError || profileData?.is_admin !== true) return apiError("只有管理员可以生成邀请码", 403);
+	const code = randomInviteCode();
+	const expiresAt = new Date(Date.now() + 720 * 60 * 1e3).toISOString();
+	const { error: insertError } = await admin.from("invite_codes").insert({
+		code_hash: await hashInviteCode(code),
+		created_by_user_id: userId,
+		expires_at: expiresAt
+	});
+	if (insertError) return apiError("邀请码生成失败，请稍后重试", 500);
+	return json({ data: {
+		code,
+		expiresAt
+	} }, { headers: noStoreHeaders() });
+};
 //#endregion
 //#region src/lib/auth/credentials.ts
-var INVITE_CODE = "1145141919810";
-var USERNAME_PATTERN = /^[\p{Script=Han}A-Za-z0-9_-]+$/u;
+var AUTH_EMAIL_DOMAIN = "dorigumi.local";
+var USERNAME_PATTERN = /^[A-Za-z0-9_-]+$/;
 function normalizeUsername(username) {
 	return username.trim().toLowerCase();
 }
@@ -21689,7 +21742,7 @@ function validateUsername(username) {
 	};
 	if (!USERNAME_PATTERN.test(normalized)) return {
 		ok: false,
-		message: "用户名只能包含中文、英文、数字、下划线和短横线"
+		message: "用户名只能包含英文、数字、下划线和短横线"
 	};
 	return { ok: true };
 }
@@ -21700,9 +21753,81 @@ function validatePassword(password) {
 	};
 	return { ok: true };
 }
-function isInviteCodeValid(inviteCode) {
-	return inviteCode.trim() === INVITE_CODE;
+function usernameToAuthEmail(username) {
+	return `${normalizeUsername(username)}@${AUTH_EMAIL_DOMAIN}`;
 }
+//#endregion
+//#region functions/api/auth/register.ts
+function readString$1(body, key) {
+	const value = body[key];
+	return typeof value === "string" ? value : "";
+}
+async function readJsonBody$1(request) {
+	try {
+		const body = await request.json();
+		return body && typeof body === "object" && !Array.isArray(body) ? body : null;
+	} catch {
+		return null;
+	}
+}
+function inviteFailure(invite, now) {
+	if (!invite) return apiError("邀请码不正确", 400);
+	if (typeof invite.used_at === "string" && invite.used_at) return apiError("邀请码已被使用", 400);
+	if (typeof invite.expires_at !== "string" || new Date(invite.expires_at).getTime() <= now.getTime()) return apiError("邀请码已过期，请联系管理员重新获取", 400);
+	return null;
+}
+var onRequestPost$1 = async ({ request, env }) => {
+	const body = await readJsonBody$1(request);
+	if (!body) return apiError("请求格式不正确", 400);
+	const username = readString$1(body, "username");
+	const password = readString$1(body, "password");
+	const inviteCode = readString$1(body, "inviteCode").trim();
+	const usernameResult = validateUsername(username);
+	if (!usernameResult.ok) return apiError(usernameResult.message, 400);
+	const passwordResult = validatePassword(password);
+	if (!passwordResult.ok) return apiError(passwordResult.message, 400);
+	if (inviteCode === "1145141919810" || !isInviteCodeFormatValid(inviteCode)) return apiError("邀请码不正确", 400);
+	let admin;
+	try {
+		admin = createSupabaseAdmin(env);
+	} catch {
+		return apiError("注册失败，请稍后重试", 500);
+	}
+	const codeHash = await hashInviteCode(inviteCode);
+	const { data: inviteData, error: inviteError } = await admin.from("invite_codes").select("code_hash, expires_at, used_at").eq("code_hash", codeHash).maybeSingle();
+	if (inviteError) return apiError("注册失败，请稍后重试", 500);
+	const invalidInviteResponse = inviteFailure(inviteData, /* @__PURE__ */ new Date());
+	if (invalidInviteResponse) return invalidInviteResponse;
+	const normalizedUsername = normalizeUsername(username);
+	const { data: authData, error: authError } = await admin.auth.admin.createUser({
+		email: usernameToAuthEmail(normalizedUsername),
+		password,
+		email_confirm: true
+	});
+	const userId = authData.user?.id;
+	if (authError || !userId) return apiError("用户名已被使用", 400);
+	const { error: profileError } = await admin.from("profiles").insert({
+		user_id: userId,
+		username: normalizedUsername,
+		is_admin: false,
+		invite_code_hash: codeHash
+	});
+	if (profileError) {
+		await admin.auth.admin.deleteUser(userId);
+		return apiError("用户名已被使用", 400);
+	}
+	const usedAt = (/* @__PURE__ */ new Date()).toISOString();
+	const { data: consumeRows, error: consumeError } = await admin.from("invite_codes").update({
+		used_by_user_id: userId,
+		used_at: usedAt
+	}).eq("code_hash", codeHash).is("used_at", null).gt("expires_at", usedAt).select("id");
+	if (consumeError || !Array.isArray(consumeRows) || consumeRows.length !== 1) {
+		await admin.from("profiles").delete().eq("user_id", userId);
+		await admin.auth.admin.deleteUser(userId);
+		return apiError("邀请码已被使用", 400);
+	}
+	return json({ data: { ok: true } }, { headers: noStoreHeaders() });
+};
 //#endregion
 //#region functions/api/auth/reset-password.ts
 var GENERIC_RESET_ERROR = "重置失败，请检查信息后重试";
@@ -21729,7 +21854,6 @@ var onRequestPost = async ({ request, env }) => {
 	const password = readString(body, "password");
 	const usernameResult = validateUsername(username);
 	if (!usernameResult.ok) return apiError(usernameResult.message, 400);
-	if (!isInviteCodeValid(inviteCode)) return apiError("邀请码不正确", 400);
 	const passwordResult = validatePassword(password);
 	if (!passwordResult.ok) return apiError(passwordResult.message, 400);
 	let admin;
@@ -21739,9 +21863,10 @@ var onRequestPost = async ({ request, env }) => {
 		return apiError("重置失败，请稍后重试", 500);
 	}
 	try {
-		const { data, error: profileError } = await admin.from("profiles").select("user_id").eq("username", normalizeUsername(username)).maybeSingle();
+		const { data, error: profileError } = await admin.from("profiles").select("user_id, invite_code_hash").eq("username", normalizeUsername(username)).maybeSingle();
 		const profile = data;
-		if (profileError || typeof profile?.user_id !== "string" || !profile.user_id) return apiError(GENERIC_RESET_ERROR, 400);
+		if (profileError || typeof profile?.user_id !== "string" || !profile.user_id || typeof profile.invite_code_hash !== "string") return apiError(GENERIC_RESET_ERROR, 400);
+		if (await hashInviteCode(inviteCode) !== profile.invite_code_hash) return apiError("邀请码不正确", 400);
 		const { error: updateError } = await admin.auth.admin.updateUserById(profile.user_id, { password });
 		if (updateError) return apiError(GENERIC_RESET_ERROR, 400);
 		return json({ data: { ok: true } }, { headers: noStoreHeaders() });
@@ -23152,6 +23277,8 @@ async function dispatchApi(request, env) {
 	if (method === "GET" && path === "/api/schedule") return asRouteHandler(onRequestGet$6)(routeContext(request, env));
 	if (method === "GET" && path === "/api/search") return asRouteHandler(onRequestGet$5)(routeContext(request, env));
 	if (method === "POST" && path === "/api/auth/reset-password") return asRouteHandler(onRequestPost)(routeContext(request, env));
+	if (method === "POST" && path === "/api/auth/register") return asRouteHandler(onRequestPost$1)(routeContext(request, env));
+	if (method === "POST" && path === "/api/auth/invite-codes") return asRouteHandler(onRequestPost$2)(routeContext(request, env));
 	if (method === "GET" && path === "/api/video-sources") return asRouteHandler(onRequestGet$2)(routeContext(request, env));
 	if (method === "GET" && path === "/api/video-sources/episodes") return asRouteHandler(onRequestGet$1)(routeContext(request, env));
 	if (method === "GET" && path === "/api/video-sources/resolve") return asRouteHandler(onRequestGet)(routeContext(request, env));
