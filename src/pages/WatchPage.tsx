@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, RefreshCw } from "lucide-react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import {
   getSubject,
@@ -58,6 +58,7 @@ export function WatchPage() {
   const [subjectState, setSubjectState] = useState<LoadState<AnimeDetail>>(() => loadingState());
   const [sourceEpisodesState, setSourceEpisodesState] = useState<LoadState<VideoEpisodeSource[]>>(() => idleState());
   const [playbackState, setPlaybackState] = useState<LoadState<VideoPlaybackResolution>>(() => idleState());
+  const [playbackReloadKey, setPlaybackReloadKey] = useState(0);
   const [watchedEpisodeIds, setWatchedEpisodeIds] = useState<Set<number>>(() => new Set());
   const [watchStatusMessage, setWatchStatusMessage] = useState<string | null>(null);
   const markedEpisodeRef = useRef<string | null>(null);
@@ -156,7 +157,7 @@ export function WatchPage() {
     return () => {
       active = false;
     };
-  }, [auth.status, sourceEpisode, sourceId]);
+  }, [auth.status, playbackReloadKey, sourceEpisode, sourceId]);
 
   useEffect(() => {
     if (
@@ -196,11 +197,19 @@ export function WatchPage() {
     }
 
     const params = new URLSearchParams(searchParams);
-    navigate(`/watch/${subjectState.data.id}/${nextEpisode.id}?${params}`);
+    navigate(`/watch/${subjectState.data.id}/${nextEpisode.id}?${params}`, { replace: true });
   }
 
   function goToSubject() {
     navigate(`/subject/${subjectId}`);
+  }
+
+  function refreshPlayback() {
+    if (!sourceEpisode || playbackState.status === "loading") {
+      return;
+    }
+
+    setPlaybackReloadKey((currentKey) => currentKey + 1);
   }
 
   if (auth.status === "loading") {
@@ -233,13 +242,25 @@ export function WatchPage() {
 
   const anime = subjectState.data;
   const episodes = Array.isArray(anime.episodes) ? anime.episodes : [];
+  const playbackElementKey = `${sourceEpisode?.url ?? currentEpisode.id}:${playbackReloadKey}`;
 
   return (
     <main className="page-stack watch-page">
-      <button type="button" className="watch-back-button" onClick={goToSubject}>
-        <ArrowLeft size={18} aria-hidden="true" />
-        <span>返回详情</span>
-      </button>
+      <div className="watch-toolbar">
+        <button type="button" className="watch-back-button" onClick={goToSubject}>
+          <ArrowLeft size={18} aria-hidden="true" />
+          <span>返回详情</span>
+        </button>
+        <button
+          type="button"
+          className="watch-refresh-button"
+          onClick={refreshPlayback}
+          disabled={!sourceEpisode || playbackState.status === "loading"}
+        >
+          <RefreshCw size={18} aria-hidden="true" />
+          <span>刷新播放器</span>
+        </button>
+      </div>
       <section className="watch-player-panel" aria-label="视频播放器">
         {sourceEpisodesState.status === "loading" || playbackState.status === "loading" ? (
           <div className="watch-player-placeholder">正在加载视频...</div>
@@ -258,11 +279,19 @@ export function WatchPage() {
         ) : null}
 
         {playbackState.status === "success" && playbackState.data.kind === "video" ? (
-          <video className="watch-video" src={playbackState.data.videoUrl} controls playsInline autoPlay />
+          <video
+            key={playbackElementKey}
+            className="watch-video"
+            src={playbackState.data.videoUrl}
+            controls
+            playsInline
+            autoPlay
+          />
         ) : null}
 
         {playbackState.status === "success" && playbackState.data.kind === "iframe" ? (
           <iframe
+            key={playbackElementKey}
             className="watch-iframe"
             src={playbackState.data.iframeUrl}
             title={`${anime.title} ${episodeLabel(currentEpisode)}`}

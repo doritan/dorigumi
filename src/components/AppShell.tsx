@@ -2,6 +2,8 @@ import { CalendarDays, Search, User, Tv } from "lucide-react";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../contexts/AuthContext";
 
+const profileAvatarSrc = "/profilepic.jpg?v=20260630-square";
+
 export function AppShell() {
   const navigate = useNavigate();
   const location = useLocation();
@@ -26,7 +28,7 @@ export function AppShell() {
               onClick={() => navigate("/user")}
               aria-label={isAuthenticated ? "用户已登录" : "用户"}
             >
-              {isAuthenticated ? <img src="/profilepic.jpg" alt="用户头像" className="profile-avatar" /> : <User size={22} />}
+              {isAuthenticated ? <img src={profileAvatarSrc} alt="用户头像" className="profile-avatar" /> : <User size={22} />}
             </button>
           </nav>
         ) : null}

@@ -1090,8 +1090,15 @@ a {
   gap: 18px;
 }
 
-.watch-back-button {
-  justify-self: start;
+.watch-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.watch-back-button,
+.watch-refresh-button {
   min-height: 42px;
   display: inline-flex;
   align-items: center;
@@ -1104,15 +1111,23 @@ a {
   cursor: pointer;
 }
 
-.watch-back-button svg {
+.watch-back-button svg,
+.watch-refresh-button svg {
   color: var(--brand);
 }
 
 .watch-back-button:hover,
-.watch-back-button:focus-visible {
+.watch-back-button:focus-visible,
+.watch-refresh-button:hover,
+.watch-refresh-button:focus-visible {
   border-color: var(--brand);
   outline: 2px solid var(--brand);
   outline-offset: 2px;
+}
+
+.watch-refresh-button:disabled {
+  opacity: 0.52;
+  cursor: not-allowed;
 }
 
 .watch-player-panel {
