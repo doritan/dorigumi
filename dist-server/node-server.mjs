@@ -22402,6 +22402,19 @@ function readAttribute(html, name) {
 	const pattern = new RegExp(`${name}=["']([^"']+)["']`, "i");
 	return html.match(pattern)?.[1];
 }
+function readImageSource(img) {
+	return readAttribute(img, "data-original") ?? readAttribute(img, "data-src") ?? readAttribute(img, "src");
+}
+function titlePriority(title) {
+	const normalized = title.replace(/\s+/g, "");
+	if (!normalized) return 0;
+	if (/^(播放|详情|资源详情|在线播放)$/.test(normalized)) return 0;
+	if (/^(更新至|连载|已完结|第\d+[集话]?$)/.test(normalized)) return 1;
+	return 2;
+}
+function chooseBetterTitle(candidate, existing) {
+	return titlePriority(candidate) > titlePriority(existing ?? "") ? candidate : existing ?? candidate;
+}
 function uniqueByUrl(results) {
 	const seen = /* @__PURE__ */ new Set();
 	return results.filter((result) => {
@@ -22495,19 +22508,24 @@ function parseEnlienliSearchResults(html) {
 		const detailUrl = absoluteUrl("https://enlienli.link/", match[1]);
 		const body = match[2];
 		const img = body.match(/<img\b[^>]*>/i)?.[0] ?? "";
-		const title = stripTags(body) || readAttribute(img, "alt") || readAttribute(match[0], "title") || "";
-		const cover = readAttribute(img, "src");
+		const title = [
+			stripTags(body),
+			readAttribute(img, "alt"),
+			readAttribute(match[0], "title")
+		].filter((value) => Boolean(value)).sort((left, right) => titlePriority(right) - titlePriority(left))[0] ?? "";
+		const cover = readImageSource(img);
 		const existing = byUrl.get(detailUrl);
+		const nextTitle = chooseBetterTitle(title, existing?.title);
 		byUrl.set(detailUrl, {
 			id: sourceIdFromUrl(detailUrl),
 			sourceId: "enlienli",
 			sourceLabel: "Enlienli",
-			title: title || existing?.title || "未命名资源",
+			title: nextTitle || "未命名资源",
 			detailUrl,
 			cover: cover ? absoluteUrl("https://enlienli.link/", cover) : existing?.cover
 		});
 	}
-	return Array.from(byUrl.values()).filter((result) => result.title !== "未命名资源");
+	return Array.from(byUrl.values()).filter((result) => titlePriority(result.title) > 0);
 }
 function parseEnlienliEpisodes(html) {
 	const episodes = [];
@@ -22614,7 +22632,7 @@ var rules = [
 		label: "Enlienli",
 		origin: "https://enlienli.link",
 		async search(keyword, fetcher) {
-			return group("enlienli", "Enlienli", parseEnlienliSearchResults(await fetchText(fetcher, `https://enlienli.link/vod/search/wd/${encodeURIComponent(keyword)}.html`)));
+			return group("enlienli", "Enlienli", parseEnlienliSearchResults(await fetchText(fetcher, `https://enlienli.link/vod/search.html?wd=${encodeURIComponent(keyword)}`)));
 		},
 		async loadEpisodes(detailUrl, fetcher) {
 			return parseEnlienliEpisodes(await fetchText(fetcher, detailUrl));

@@ -6,7 +6,8 @@ import {
   parseEacgSearchResults,
   parseEnlienliEpisodes,
   parseEnlienliPlayback,
-  parseEnlienliSearchResults
+  parseEnlienliSearchResults,
+  searchVideoSources
 } from "./videoSources";
 
 describe("videoSources", () => {
@@ -127,6 +128,40 @@ describe("videoSources", () => {
         kind: "video",
         videoUrl: "https://v.lzcdn27.com/20260405/8220_250cf3bb/index.m3u8"
       })
+    );
+  });
+
+  it("keeps Enlienli titles when action links share the same detail URL", () => {
+    const searchHtml = `
+      <a href="/vod/detail/id/373030.html" class="module-card-item-poster">
+        <div class="module-item-note">更新至第13集</div>
+        <img class="lazy lazyload" data-original="https://img.example.test/cover.jpg" src="/template/mxpro/mxtheme/images/load.gif">
+      </a>
+      <a href="/vod/detail/id/373030.html"><strong>杖与剑的魔剑谭 第二季</strong></a>
+      <a href="/vod/detail/id/373030.html" class="play-btn icon-btn"><span>播放</span></a>
+      <a href="/vod/detail/id/373030.html" class="play-btn-o"><span>详情</span></a>
+    `;
+
+    expect(parseEnlienliSearchResults(searchHtml)).toEqual([
+      expect.objectContaining({
+        title: "杖与剑的魔剑谭 第二季",
+        detailUrl: "https://enlienli.link/vod/detail/id/373030.html",
+        cover: "https://img.example.test/cover.jpg"
+      })
+    ]);
+  });
+
+  it("uses the Kazumi Enlienli search URL shape", async () => {
+    const requestedUrls: string[] = [];
+    const fetcher = async (url: RequestInfo | URL) => {
+      requestedUrls.push(String(url));
+      return new Response("", { status: 200 });
+    };
+
+    await searchVideoSources("杖与剑的魔剑谭 第二季", fetcher as typeof fetch);
+
+    expect(requestedUrls).toContain(
+      "https://enlienli.link/vod/search.html?wd=%E6%9D%96%E4%B8%8E%E5%89%91%E7%9A%84%E9%AD%94%E5%89%91%E8%B0%AD%20%E7%AC%AC%E4%BA%8C%E5%AD%A3"
     );
   });
 });
