@@ -15,6 +15,7 @@ const createBrowserSupabaseClientMock = vi.mocked(createBrowserSupabaseClient);
 type MockProfile = {
   user_id: string;
   username: string;
+  is_admin: boolean;
 };
 
 function createSupabaseClientMock(options: {
@@ -108,7 +109,7 @@ describe("AuthProvider", () => {
     const user = { id: "user-123" } as User;
     const supabase = createSupabaseClientMock({
       sessionUser: user,
-      profile: { user_id: "user-123", username: "tester" }
+      profile: { user_id: "user-123", username: "tester", is_admin: false }
     });
     createBrowserSupabaseClientMock.mockReturnValue(supabase.client);
 
@@ -124,7 +125,7 @@ describe("AuthProvider", () => {
     expect(screen.getByTestId("user")).toHaveTextContent("user-123");
     expect(screen.getByTestId("profile")).toHaveTextContent("tester");
     expect(supabase.from).toHaveBeenCalledWith("profiles");
-    expect(supabase.select).toHaveBeenCalledWith("user_id, username");
+    expect(supabase.select).toHaveBeenCalledWith("user_id, username, is_admin");
     expect(supabase.eq).toHaveBeenCalledWith("user_id", "user-123");
 
     fireEvent.click(screen.getByRole("button", { name: "Sign out" }));

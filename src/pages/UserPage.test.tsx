@@ -1,7 +1,7 @@
 import "@testing-library/jest-dom/vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useAuth } from "../contexts/AuthContext";
 import { UserPage } from "./UserPage";
 
@@ -11,8 +11,8 @@ vi.mock("../contexts/AuthContext", () => ({
 
 const useAuthMock = vi.mocked(useAuth);
 
-function createAuthMock() {
-  return {
+function createAuthMock(overrides: Partial<ReturnType<typeof useAuth>> = {}) {
+  const auth = {
     status: "anonymous" as const,
     user: null,
     profile: null,
@@ -23,10 +23,12 @@ function createAuthMock() {
     signOut: vi.fn().mockResolvedValue(undefined),
     refreshProfile: vi.fn().mockResolvedValue(undefined)
   } as unknown as ReturnType<typeof useAuth>;
+
+  return { ...auth, ...overrides } as ReturnType<typeof useAuth>;
 }
 
-function renderUserPage() {
-  const auth = createAuthMock();
+function renderUserPage(overrides: Partial<ReturnType<typeof useAuth>> = {}) {
+  const auth = createAuthMock(overrides);
   useAuthMock.mockReturnValue(auth);
 
   render(
@@ -41,6 +43,10 @@ function renderUserPage() {
 describe("UserPage", () => {
   beforeEach(() => {
     useAuthMock.mockReset();
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
   });
 
   it("submits login credentials with rememberMe after clicking remember me", async () => {
@@ -74,6 +80,27 @@ describe("UserPage", () => {
     expect(screen.getByRole("alert")).toHaveTextContent("两次输入的密码不一致");
   });
 
+  it("submits registration with a dynamic invite code", async () => {
+    const auth = renderUserPage();
+
+    fireEvent.click(screen.getByRole("tab", { name: "注册账号" }));
+    fireEvent.change(screen.getByLabelText("用户名"), { target: { value: "tester" } });
+    fireEvent.change(screen.getByLabelText("密码"), { target: { value: "password123" } });
+    fireEvent.change(screen.getByLabelText("确认密码"), { target: { value: "password123" } });
+    fireEvent.change(screen.getByLabelText("邀请码"), { target: { value: "invite-code-123" } });
+    fireEvent.click(screen.getByRole("button", { name: "注册" }));
+
+    await waitFor(() => {
+      expect(auth.register).toHaveBeenCalledWith({
+        username: "tester",
+        password: "password123",
+        confirmPassword: "password123",
+        inviteCode: "invite-code-123",
+        rememberMe: true
+      });
+    });
+  });
+
   it("submits reset password input from the reset tab", async () => {
     const auth = renderUserPage();
 
@@ -92,5 +119,58 @@ describe("UserPage", () => {
         confirmPassword: "newpassword123"
       });
     });
+  });
+
+  it("lets an admin generate and copy a new invite code", async () => {
+    const getSession = vi.fn().mockResolvedValue({
+      data: { session: { access_token: "session-token" } },
+      error: null
+    });
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ data: { code: "invite-code-123", expiresAt: "2026-07-01T12:00:00.000Z" } }), {
+        status: 200
+      })
+    );
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal("fetch", fetchMock);
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { writeText }
+    });
+    renderUserPage({
+      status: "authenticated",
+      user: { id: "admin-user" } as ReturnType<typeof useAuth>["user"],
+      profile: { user_id: "admin-user", username: "doritan", is_admin: true },
+      client: { auth: { getSession } } as unknown as ReturnType<typeof useAuth>["client"]
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "生成邀请码" }));
+
+    await waitFor(() => {
+      expect(screen.getByText("invite-code-123")).toBeInTheDocument();
+    });
+    expect(fetchMock).toHaveBeenCalledWith("/api/auth/invite-codes", {
+      method: "POST",
+      headers: {
+        authorization: "Bearer session-token",
+        "content-type": "application/json"
+      }
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "复制邀请码" }));
+
+    await waitFor(() => {
+      expect(writeText).toHaveBeenCalledWith("invite-code-123");
+    });
+  });
+
+  it("does not show invite generation to non-admin users", () => {
+    renderUserPage({
+      status: "authenticated",
+      user: { id: "normal-user" } as ReturnType<typeof useAuth>["user"],
+      profile: { user_id: "normal-user", username: "tester", is_admin: false }
+    });
+
+    expect(screen.queryByRole("button", { name: "生成邀请码" })).not.toBeInTheDocument();
   });
 });

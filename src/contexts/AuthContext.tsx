@@ -24,6 +24,7 @@ import {
 export type Profile = {
   user_id: string;
   username: string;
+  is_admin: boolean;
 };
 
 export type AuthStatus = "loading" | "authenticated" | "anonymous";
@@ -56,7 +57,7 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 async function loadProfile(client: AppSupabaseClient, userId: string): Promise<Profile | null> {
   const { data, error } = await client
     .from("profiles")
-    .select("user_id, username")
+    .select("user_id, username, is_admin")
     .eq("user_id", userId)
     .maybeSingle<Profile>();
 

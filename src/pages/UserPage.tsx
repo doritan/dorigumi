@@ -1,6 +1,8 @@
 import { useState, type FormEvent } from "react";
+import { Copy, TicketPlus } from "lucide-react";
 import { useAuth } from "../contexts/AuthContext";
-import { isInviteCodeValid, validatePassword } from "../lib/auth/credentials";
+import { validatePassword } from "../lib/auth/credentials";
+import { generateInviteCode, type GeneratedInviteCode } from "../lib/auth/authService";
 
 type AuthTab = "login" | "register" | "reset";
 
@@ -40,6 +42,16 @@ function Field({ id, label, type = "text", value, autoComplete, onChange }: Fiel
   );
 }
 
+function formatInviteExpiry(expiresAt: string): string {
+  const date = new Date(expiresAt);
+  if (Number.isNaN(date.valueOf())) return "有效期 12 小时";
+
+  return `有效期至 ${new Intl.DateTimeFormat(undefined, {
+    dateStyle: "medium",
+    timeStyle: "short"
+  }).format(date)}`;
+}
+
 export function UserPage() {
   const auth = useAuth();
   const [activeTab, setActiveTab] = useState<AuthTab>("login");
@@ -50,6 +62,8 @@ export function UserPage() {
   const [rememberMe, setRememberMe] = useState(false);
   const [message, setMessage] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [inviteSubmitting, setInviteSubmitting] = useState(false);
+  const [generatedInvite, setGeneratedInvite] = useState<GeneratedInviteCode | null>(null);
 
   function switchTab(tab: AuthTab) {
     setActiveTab(tab);
@@ -69,7 +83,6 @@ export function UserPage() {
         if (password !== confirmPassword) throw new Error("两次输入的密码不一致");
         const passwordResult = validatePassword(password);
         if (!passwordResult.ok) throw new Error(passwordResult.message);
-        if (!isInviteCodeValid(inviteCode)) throw new Error("邀请码不正确");
 
         await auth.register({
           username,
@@ -104,6 +117,30 @@ export function UserPage() {
     }
   }
 
+  async function createInviteCode() {
+    setMessage("");
+    setInviteSubmitting(true);
+    try {
+      setGeneratedInvite(await generateInviteCode(auth.client));
+      setMessage("邀请码已生成");
+    } catch (caughtError) {
+      setMessage(getErrorMessage(caughtError));
+    } finally {
+      setInviteSubmitting(false);
+    }
+  }
+
+  async function copyInviteCode() {
+    if (!generatedInvite) return;
+
+    try {
+      await navigator.clipboard.writeText(generatedInvite.code);
+      setMessage("邀请码已复制");
+    } catch {
+      setMessage("复制失败，请手动复制");
+    }
+  }
+
   if (auth.status === "authenticated") {
     return (
       <main className="page-stack account-page">
@@ -115,6 +152,36 @@ export function UserPage() {
           <p className="form-message" role="alert">
             {message}
           </p>
+        ) : null}
+        {auth.profile?.is_admin ? (
+          <section className="admin-invite-panel" aria-label="管理员邀请码">
+            <div className="admin-invite-header">
+              <h2>邀请码</h2>
+              <button
+                type="button"
+                className="primary-action"
+                disabled={inviteSubmitting}
+                onClick={() => void createInviteCode()}
+              >
+                <TicketPlus size={18} aria-hidden="true" />
+                生成邀请码
+              </button>
+            </div>
+            {generatedInvite ? (
+              <div className="generated-invite">
+                <code>{generatedInvite.code}</code>
+                <button
+                  type="button"
+                  className="icon-button invite-copy-button"
+                  aria-label="复制邀请码"
+                  onClick={() => void copyInviteCode()}
+                >
+                  <Copy size={18} aria-hidden="true" />
+                </button>
+                <p>{formatInviteExpiry(generatedInvite.expiresAt)}</p>
+              </div>
+            ) : null}
+          </section>
         ) : null}
         <button type="button" className="primary-action" disabled={submitting} onClick={() => void signOut()}>
           退出登录

@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  generateInviteCode,
   loginWithUsername,
   registerWithUsername,
   resetPasswordWithInvite
@@ -8,17 +9,20 @@ import type { AppSupabaseClient } from "../supabase/client";
 
 function createAuthClientMock() {
   const signInWithPassword = vi.fn();
+  const getSession = vi.fn();
   const insert = vi.fn();
   const from = vi.fn(() => ({ insert }));
 
   return {
     client: {
       auth: {
-        signInWithPassword
+        signInWithPassword,
+        getSession
       },
       from
     } as unknown as AppSupabaseClient,
     signInWithPassword,
+    getSession,
     from,
     insert
   };
@@ -187,5 +191,55 @@ describe("authService", () => {
     ).rejects.toThrow();
 
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("generates an invite code with the current session bearer token", async () => {
+    const { client, getSession } = createAuthClientMock();
+    getSession.mockResolvedValue({
+      data: { session: { access_token: "session-token" } },
+      error: null
+    });
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ data: { code: "invite-code-123", expiresAt: "2026-07-01T12:00:00.000Z" } }), {
+        status: 200
+      })
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(generateInviteCode(client)).resolves.toEqual({
+      code: "invite-code-123",
+      expiresAt: "2026-07-01T12:00:00.000Z"
+    });
+    expect(fetchMock).toHaveBeenCalledWith("/api/auth/invite-codes", {
+      method: "POST",
+      headers: {
+        authorization: "Bearer session-token",
+        "content-type": "application/json"
+      }
+    });
+  });
+
+  it("rejects invite generation before fetch when the session is missing", async () => {
+    const { client, getSession } = createAuthClientMock();
+    getSession.mockResolvedValue({ data: { session: null }, error: null });
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(generateInviteCode(client)).rejects.toThrow("请先登录管理员账户");
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("surfaces invite generation API errors", async () => {
+    const { client, getSession } = createAuthClientMock();
+    getSession.mockResolvedValue({
+      data: { session: { access_token: "session-token" } },
+      error: null
+    });
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ error: { message: "只有管理员可以生成邀请码" } }), { status: 403 })
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(generateInviteCode(client)).rejects.toThrow("只有管理员可以生成邀请码");
   });
 });

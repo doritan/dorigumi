@@ -18,6 +18,11 @@ export type RegisterInput = LoginInput & {
 
 export type ResetPasswordInput = RegisterInput;
 
+export type GeneratedInviteCode = {
+  code: string;
+  expiresAt: string;
+};
+
 function assertValidUsername(username: string): string {
   const result = validateUsername(username);
   if (!result.ok) throw new Error(result.message);
@@ -56,6 +61,20 @@ async function readApiErrorMessage(response: Response, fallback: string): Promis
   }
 
   return fallback;
+}
+
+function readGeneratedInviteCode(body: unknown): GeneratedInviteCode | null {
+  if (!body || typeof body !== "object" || Array.isArray(body)) return null;
+  const data = (body as { data?: unknown }).data;
+  if (!data || typeof data !== "object" || Array.isArray(data)) return null;
+
+  const code = (data as { code?: unknown }).code;
+  const expiresAt = (data as { expiresAt?: unknown }).expiresAt;
+  if (typeof code !== "string" || !code || typeof expiresAt !== "string" || !expiresAt) {
+    return null;
+  }
+
+  return { code, expiresAt };
 }
 
 export async function loginWithUsername(client: AppSupabaseClient, input: LoginInput) {
@@ -125,4 +144,33 @@ export async function resetPasswordWithInvite(input: ResetPasswordInput): Promis
   if (!response.ok) {
     throw new Error(await readApiErrorMessage(response, "重置失败，请检查信息后重试"));
   }
+}
+
+export async function generateInviteCode(client: AppSupabaseClient): Promise<GeneratedInviteCode> {
+  const { data, error } = await client.auth.getSession();
+  const token = data.session?.access_token;
+  if (error || !token) {
+    throw new Error("请先登录管理员账户");
+  }
+
+  const response = await fetch("/api/auth/invite-codes", {
+    method: "POST",
+    headers: {
+      authorization: `Bearer ${token}`,
+      "content-type": "application/json"
+    }
+  });
+
+  if (!response.ok) {
+    throw new Error(await readApiErrorMessage(response, "生成邀请码失败，请稍后重试"));
+  }
+
+  try {
+    const inviteCode = readGeneratedInviteCode(await response.json());
+    if (inviteCode) return inviteCode;
+  } catch {
+    // Fall through to the structured failure below.
+  }
+
+  throw new Error("生成邀请码失败，请稍后重试");
 }
