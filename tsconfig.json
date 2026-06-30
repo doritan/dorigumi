@@ -15,7 +15,7 @@
     "isolatedModules": true,
     "noEmit": true,
     "jsx": "react-jsx",
-    "types": ["vitest/globals", "@testing-library/jest-dom", "@cloudflare/workers-types"]
+    "types": ["node", "vitest/globals", "@testing-library/jest-dom", "@cloudflare/workers-types"]
   },
-  "include": ["src", "functions", "vite.config.ts"]
+  "include": ["src", "functions", "server", "vite.config.ts", "vite.server.config.ts"]
 }

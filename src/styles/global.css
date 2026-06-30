@@ -1090,7 +1090,33 @@ a {
   gap: 18px;
 }
 
+.watch-back-button {
+  justify-self: start;
+  min-height: 42px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  cursor: pointer;
+}
+
+.watch-back-button svg {
+  color: var(--brand);
+}
+
+.watch-back-button:hover,
+.watch-back-button:focus-visible {
+  border-color: var(--brand);
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+}
+
 .watch-player-panel {
+  position: relative;
   width: 100%;
   aspect-ratio: 16 / 9;
   min-height: 190px;
@@ -1120,6 +1146,21 @@ a {
   padding: 18px;
   color: var(--muted);
   text-align: center;
+}
+
+.watch-player-note {
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: 10px;
+  margin: 0;
+  padding: 8px 10px;
+  border: 1px solid rgba(255, 200, 87, 0.34);
+  border-radius: var(--radius);
+  background: rgba(0, 0, 0, 0.72);
+  color: var(--warning);
+  font-size: 13px;
+  line-height: 1.35;
 }
 
 .watch-detail {

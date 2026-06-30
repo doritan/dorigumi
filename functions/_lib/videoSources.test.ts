@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
-  decodeGiriPlayerUrl,
   parseAgeEpisodes,
   parseAgeSearchResults,
   parseEacgPlayback,
   parseEacgSearchResults,
-  parseGiriEpisodes
+  parseEnlienliEpisodes,
+  parseEnlienliPlayback,
+  parseEnlienliSearchResults
 } from "./videoSources";
 
 describe("videoSources", () => {
@@ -19,8 +20,8 @@ describe("videoSources", () => {
       <li class="nav-item"><button data-bs-target="#playlist-source-ffm3u8">非凡</button></li>
       <div class="tab-pane" id="playlist-source-ffm3u8">
         <ul class="video_detail_episode">
-          <li><a href="/play/20260078/2/2" class="video_detail_spisode_link">第01集</a></li>
-          <li><a href="/play/20260078/2/3" class="video_detail_spisode_link">第02集</a></li>
+          <li><a href="/play/20260078/2/2" class="video_detail_spisode_link">第1集</a></li>
+          <li><a href="/play/20260078/2/3" class="video_detail_spisode_link">第2集</a></li>
         </ul>
       </div>
     `;
@@ -37,13 +38,13 @@ describe("videoSources", () => {
     ]);
     expect(parseAgeEpisodes(detailHtml)).toEqual([
       expect.objectContaining({
-        title: "第01集",
+        title: "第1集",
         sort: 1,
         url: "https://www.agedm.io/play/20260078/2/2",
         lineName: "非凡"
       }),
       expect.objectContaining({
-        title: "第02集",
+        title: "第2集",
         sort: 2,
         url: "https://www.agedm.io/play/20260078/2/3",
         lineName: "非凡"
@@ -73,28 +74,59 @@ describe("videoSources", () => {
     );
   });
 
-  it("parses GiriGiri episodes and decodes Kazumi-style player URLs", () => {
-    const detailHtml = `
-      <div class="anthology-tab"><a data-form="cht">繁中<span class="badge">12</span></a></div>
-      <ul class="anthology-list-play">
-        <li><a href="/playGV27006-1-1/"><span>01</span></a></li>
-        <li><a href="/playGV27006-1-2/"><span>02</span></a></li>
-      </ul>
+  it("parses Enlienli search results, episodes, and direct player URLs", () => {
+    const searchHtml = `
+      <a href="/vod/detail/id/373029.html">
+        <img alt="杖与剑的魔剑谭第二季" src="https://pps.vodfeiss.com/cover.jpg">
+      </a>
+      <a href="/vod/detail/id/373029.html"><strong>杖与剑的魔剑谭第二季</strong></a>
+      <a href="/vod/detail/id/250697.html"><strong>杖与剑的魔剑谭</strong></a>
     `;
-    const encoded = btoa(encodeURIComponent("https://giri.girigirilove.top/anime/playlist.m3u8"));
+    const detailHtml = `
+      <a class="module-tab-item tab-item" href="/vod/play/id/373029/sid/1/nid/1.html"><span>高清线路2</span><small>13</small></a>
+      <div class="module-play-list-content module-play-list-base">
+        <a class="module-play-list-link" href="/vod/play/id/373029/sid/1/nid/1.html" title="播放杖与剑的魔剑谭第二季第01集"><span>第01集</span></a>
+        <a class="module-play-list-link" href="/vod/play/id/373029/sid/1/nid/2.html" title="播放杖与剑的魔剑谭第二季第02集"><span>第02集</span></a>
+      </div>
+    `;
+    const playbackHtml = `
+      <script type="text/javascript">
+        var player_aaaa={"flag":"play","url":"https:\\/\\/v.lzcdn27.com\\/20260405\\/8220_250cf3bb\\/index.m3u8","from":"lzm3u8"};
+      </script>
+    `;
 
-    expect(parseGiriEpisodes(detailHtml)).toEqual([
+    expect(parseEnlienliSearchResults(searchHtml)).toEqual([
       expect.objectContaining({
-        title: "01",
-        sort: 1,
-        url: "https://ani.girigirilove.com/playGV27006-1-1/"
+        sourceId: "enlienli",
+        sourceLabel: "Enlienli",
+        title: "杖与剑的魔剑谭第二季",
+        detailUrl: "https://enlienli.link/vod/detail/id/373029.html",
+        cover: "https://pps.vodfeiss.com/cover.jpg"
       }),
       expect.objectContaining({
-        title: "02",
-        sort: 2,
-        url: "https://ani.girigirilove.com/playGV27006-1-2/"
+        title: "杖与剑的魔剑谭",
+        detailUrl: "https://enlienli.link/vod/detail/id/250697.html"
       })
     ]);
-    expect(decodeGiriPlayerUrl(encoded)).toBe("https://giri.girigirilove.top/anime/playlist.m3u8");
+    expect(parseEnlienliEpisodes(detailHtml)).toEqual([
+      expect.objectContaining({
+        title: "第01集",
+        sort: 1,
+        sourceOrder: 1,
+        url: "https://enlienli.link/vod/play/id/373029/sid/1/nid/1.html"
+      }),
+      expect.objectContaining({
+        title: "第02集",
+        sort: 2,
+        sourceOrder: 1,
+        url: "https://enlienli.link/vod/play/id/373029/sid/1/nid/2.html"
+      })
+    ]);
+    expect(parseEnlienliPlayback(playbackHtml, "https://enlienli.link/vod/play/id/373029/sid/1/nid/1.html")).toEqual(
+      expect.objectContaining({
+        kind: "video",
+        videoUrl: "https://v.lzcdn27.com/20260405/8220_250cf3bb/index.m3u8"
+      })
+    );
   });
 });

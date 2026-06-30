@@ -1,5 +1,5 @@
 import "@testing-library/jest-dom/vitest";
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { getSubject, getVideoResourceEpisodes, resolveVideoEpisodeSource } from "../api/client";
@@ -28,6 +28,26 @@ const resolveVideoEpisodeSourceMock = vi.mocked(resolveVideoEpisodeSource);
 const useAuthMock = vi.mocked(useAuth);
 const getSubjectUserStateMock = vi.mocked(getSubjectUserState);
 const markEpisodeWatchedMock = vi.mocked(markEpisodeWatched);
+const authClient = {};
+
+function subjectFixture() {
+  return {
+    id: 42,
+    title: "测试番剧",
+    originalTitle: "Test Anime",
+    cover: "",
+    score: 8,
+    rank: 1,
+    heat: 100,
+    tags: [],
+    episodes: [
+      { id: 1, sort: 1, name: "Episode 1", nameCn: "第一集" },
+      { id: 2, sort: 2, name: "Episode 2", nameCn: "第二集" }
+    ],
+    characters: [],
+    staff: []
+  };
+}
 
 describe("WatchPage", () => {
   beforeEach(() => {
@@ -60,5 +80,52 @@ describe("WatchPage", () => {
 
     expect(screen.getByText("未登录无法观看")).toBeInTheDocument();
     expect(getSubjectMock).not.toHaveBeenCalled();
+  });
+
+  it("shows a detail back button and guidance for iframe playback sources", async () => {
+    useAuthMock.mockReturnValue({
+      status: "authenticated",
+      user: { id: "user-1" },
+      profile: null,
+      client: authClient,
+      signIn: vi.fn(),
+      register: vi.fn(),
+      resetPassword: vi.fn(),
+      signOut: vi.fn(),
+      refreshProfile: vi.fn()
+    } as unknown as ReturnType<typeof useAuth>);
+    getSubjectMock.mockResolvedValue(subjectFixture());
+    getSubjectUserStateMock.mockResolvedValue({
+      follow: null,
+      watchedEpisodeIds: new Set(),
+      latestWatchedEpisodeId: null
+    });
+    getVideoResourceEpisodesMock.mockResolvedValue([
+      { title: "第01集", sort: 1, url: "https://www.agedm.io/play/42/1/1", lineName: "西瓜" }
+    ]);
+    resolveVideoEpisodeSourceMock.mockResolvedValue({
+      kind: "iframe",
+      pageUrl: "https://www.agedm.io/play/42/1/1",
+      iframeUrl: "https://jx.example.test/?url=age_payload"
+    });
+    markEpisodeWatchedMock.mockResolvedValue();
+
+    render(
+      <MemoryRouter
+        initialEntries={[
+          "/watch/42/1?sourceId=age&detailUrl=https%3A%2F%2Fwww.agedm.io%2Fdetail%2F42&sourceLabel=AGE%20%E5%8A%A8%E6%BC%AB"
+        ]}
+      >
+        <Routes>
+          <Route path="/subject/:id" element={<p>Subject route</p>} />
+          <Route path="/watch/:subjectId/:episodeId" element={<WatchPage />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    expect(await screen.findByRole("button", { name: "返回详情" })).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByTitle("测试番剧 1. 第一集")).toBeInTheDocument());
+    expect(screen.getByText(/请勿错误调用/)).toBeInTheDocument();
+    expect(screen.getByText(/Enlienli 或 E-ACG/)).toBeInTheDocument();
   });
 });

@@ -55,7 +55,7 @@ async function fetchText(fetcher: FetchLike, url: string): Promise<string> {
 
 function absoluteUrl(base: string, href: string): string {
   const url = new URL(htmlDecode(href), base);
-  if (["www.agedm.io", "eacg1.com", "ani.girigirilove.com"].includes(url.hostname)) {
+  if (["www.agedm.io", "enlienli.link", "eacg1.com"].includes(url.hostname)) {
     url.protocol = "https:";
   }
   return url.toString();
@@ -63,6 +63,7 @@ function absoluteUrl(base: string, href: string): string {
 
 function htmlDecode(value: string): string {
   return value
+    .replace(/\\\//g, "/")
     .replace(/&amp;/g, "&")
     .replace(/&quot;/g, '"')
     .replace(/&#39;/g, "'")
@@ -73,6 +74,11 @@ function htmlDecode(value: string): string {
 
 function stripTags(value: string): string {
   return htmlDecode(value.replace(/<[^>]*>/g, "").replace(/\s+/g, " "));
+}
+
+function readAttribute(html: string, name: string): string | undefined {
+  const pattern = new RegExp(`${name}=["']([^"']+)["']`, "i");
+  return html.match(pattern)?.[1];
 }
 
 function uniqueByUrl(results: VideoSourceResult[]): VideoSourceResult[] {
@@ -104,6 +110,12 @@ function parseEpisodeSort(title: string, fallback: number): number {
 
 function decodeBase64(value: string): string {
   return atob(value);
+}
+
+function parsePlayerPayload(html: string): { url?: string } | null {
+  const playerMatch = html.match(/var\s+player_aaaa=(\{[\s\S]*?\})\s*;?\s*<\/script>/);
+  if (!playerMatch) return null;
+  return JSON.parse(playerMatch[1]) as { url?: string };
 }
 
 export function parseAgeSearchResults(html: string): VideoSourceResult[] {
@@ -171,6 +183,68 @@ function parseAgePlayback(html: string, pageUrl: string): VideoPlaybackResolutio
     kind: "iframe",
     pageUrl,
     iframeUrl: htmlDecode(iframe[1])
+  };
+}
+
+export function parseEnlienliSearchResults(html: string): VideoSourceResult[] {
+  const byUrl = new Map<string, VideoSourceResult>();
+  const regex = /<a[^>]+href=["']([^"']*\/vod\/detail\/id\/\d+\.html)["'][^>]*>([\s\S]*?)<\/a>/g;
+  let match: RegExpExecArray | null;
+
+  while ((match = regex.exec(html))) {
+    const detailUrl = absoluteUrl("https://enlienli.link/", match[1]);
+    const body = match[2];
+    const img = body.match(/<img\b[^>]*>/i)?.[0] ?? "";
+    const title = stripTags(body) || readAttribute(img, "alt") || readAttribute(match[0], "title") || "";
+    const cover = readAttribute(img, "src");
+    const existing = byUrl.get(detailUrl);
+
+    byUrl.set(detailUrl, {
+      id: sourceIdFromUrl(detailUrl),
+      sourceId: "enlienli",
+      sourceLabel: "Enlienli",
+      title: title || existing?.title || "未命名资源",
+      detailUrl,
+      cover: cover ? absoluteUrl("https://enlienli.link/", cover) : existing?.cover
+    });
+  }
+
+  return Array.from(byUrl.values()).filter((result) => result.title !== "未命名资源");
+}
+
+export function parseEnlienliEpisodes(html: string): VideoEpisodeSource[] {
+  const episodes: VideoEpisodeSource[] = [];
+  const regex = /<a[^>]+class=["'][^"']*module-play-list-link[^"']*["'][^>]+href=["']([^"']*\/vod\/play\/id\/\d+\/sid\/(\d+)\/nid\/(\d+)\.html)["'][^>]*>([\s\S]*?)<\/a>/g;
+  let match: RegExpExecArray | null;
+
+  while ((match = regex.exec(html))) {
+    const title = stripTags(match[4]);
+    if (!title) continue;
+    const sourceOrder = Number(match[2]);
+    const sort = parseEpisodeSort(title, Number(match[3]));
+    episodes.push({
+      title,
+      sort,
+      sourceOrder,
+      url: absoluteUrl("https://enlienli.link/", match[1])
+    });
+  }
+
+  return uniqueEpisodesByUrl(episodes);
+}
+
+export function parseEnlienliPlayback(html: string, pageUrl: string): VideoPlaybackResolution {
+  const payload = parsePlayerPayload(html);
+  const videoUrl = payload?.url ? htmlDecode(payload.url) : "";
+  if (!videoUrl) throw new Error("Enlienli playback URL missing");
+
+  return {
+    kind: "video",
+    pageUrl,
+    videoUrl,
+    headers: {
+      referer: "https://enlienli.link/"
+    }
   };
 }
 
@@ -243,102 +317,7 @@ export function parseEacgPlayback(html: string, pageUrl: string): VideoPlaybackR
   };
 }
 
-function parseGiriSearchResults(html: string): VideoSourceResult[] {
-  const results: VideoSourceResult[] = [];
-  const regex = /<a[^>]+class="[^"]*time-title[^"]*"[^>]+href="([^"]+)"[^>]+title="([^"]+)"/g;
-  let match: RegExpExecArray | null;
-
-  while ((match = regex.exec(html))) {
-    const title = htmlDecode(match[2]);
-    const detailUrl = absoluteUrl("https://ani.girigirilove.com/", match[1]);
-    if (!title) continue;
-    results.push({
-      id: sourceIdFromUrl(detailUrl),
-      sourceId: "girigiri",
-      sourceLabel: "GiriGiri",
-      title,
-      detailUrl
-    });
-  }
-
-  return uniqueByUrl(results);
-}
-
-export function parseGiriEpisodes(html: string): VideoEpisodeSource[] {
-  const episodes: VideoEpisodeSource[] = [];
-  const regex = /<a[^>]+href="([^"]*\/playGV[^"]+)"[^>]*>([\s\S]*?)<\/a>/g;
-  let match: RegExpExecArray | null;
-  let fallbackSort = 1;
-
-  while ((match = regex.exec(html))) {
-    const title = stripTags(match[2]);
-    const pathParts = match[1].match(/playGV\d+-(\d+)-(\d+)/);
-    const sourceOrder = pathParts ? Number(pathParts[1]) : undefined;
-    const sort = parseEpisodeSort(title, pathParts ? Number(pathParts[2]) : fallbackSort);
-    if (!title) continue;
-    episodes.push({
-      title,
-      sort,
-      sourceOrder,
-      url: absoluteUrl("https://ani.girigirilove.com/", match[1])
-    });
-    fallbackSort += 1;
-  }
-
-  return episodes;
-}
-
-export function decodeGiriPlayerUrl(encoded: string): string {
-  const decoded = decodeBase64(encoded);
-  const maybeUrl = /^https?:\/\//.test(decoded) ? decoded : decodeURIComponent(decoded);
-  const url = maybeUrl.match(/https?:\/\/[^\s"'<>]+/)?.[0];
-  if (!url) throw new Error("GiriGiri video URL not found");
-  return url;
-}
-
-function parseGiriPlayback(html: string, pageUrl: string): VideoPlaybackResolution {
-  const playerMatch = html.match(/var\s+player_aaaa=(\{[\s\S]*?\})<\/script>/);
-  if (!playerMatch) {
-    return {
-      kind: "iframe",
-      pageUrl,
-      iframeUrl: pageUrl
-    };
-  }
-
-  const payload = JSON.parse(playerMatch[1]) as { url?: string };
-  if (!payload.url) throw new Error("GiriGiri playback URL missing");
-  return {
-    kind: "video",
-    pageUrl,
-    videoUrl: decodeGiriPlayerUrl(payload.url),
-    iframeUrl: pageUrl,
-    headers: {
-      referer: "https://ani.girigirilove.com/"
-    }
-  };
-}
-
 const rules: VideoSourceRule[] = [
-  {
-    id: "girigiri",
-    label: "GiriGiri",
-    origin: "https://ani.girigirilove.com",
-    async search(keyword, fetcher) {
-      const url = `https://ani.girigirilove.com/search/${encodeURIComponent(keyword)}-------------/`;
-      const html = await fetchText(fetcher, url);
-      if (/verify-submit|请输入验证码|系统提示/.test(html)) {
-        return group("girigiri", "GiriGiri", [], "站点要求验证码，暂时无法自动搜索。", "blocked");
-      }
-      return group("girigiri", "GiriGiri", parseGiriSearchResults(html));
-    },
-    async loadEpisodes(detailUrl, fetcher) {
-      return parseGiriEpisodes(await fetchText(fetcher, detailUrl));
-    },
-    async resolve(episodeUrl, fetcher) {
-      return parseGiriPlayback(await fetchText(fetcher, episodeUrl), episodeUrl);
-    }
-  },
   {
     id: "age",
     label: "AGE 动漫",
@@ -352,6 +331,21 @@ const rules: VideoSourceRule[] = [
     },
     async resolve(episodeUrl, fetcher) {
       return parseAgePlayback(await fetchText(fetcher, episodeUrl), episodeUrl);
+    }
+  },
+  {
+    id: "enlienli",
+    label: "Enlienli",
+    origin: "https://enlienli.link",
+    async search(keyword, fetcher) {
+      const url = `https://enlienli.link/vod/search/wd/${encodeURIComponent(keyword)}.html`;
+      return group("enlienli", "Enlienli", parseEnlienliSearchResults(await fetchText(fetcher, url)));
+    },
+    async loadEpisodes(detailUrl, fetcher) {
+      return parseEnlienliEpisodes(await fetchText(fetcher, detailUrl));
+    },
+    async resolve(episodeUrl, fetcher) {
+      return parseEnlienliPlayback(await fetchText(fetcher, episodeUrl), episodeUrl);
     }
   },
   {

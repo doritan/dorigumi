@@ -1,0 +1,223 @@
+import { readFile } from "node:fs/promises";
+import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
+import { extname, relative, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+import { onRequestPost as resetPasswordRoute } from "../functions/api/auth/reset-password";
+import { onRequestGet as recommendationsRoute } from "../functions/api/recommendations";
+import { onRequestGet as scheduleRoute } from "../functions/api/schedule";
+import { onRequestGet as searchRoute } from "../functions/api/search";
+import { onRequestGet as subjectRoute } from "../functions/api/subjects/[id]";
+import { onRequestGet as commentsRoute } from "../functions/api/subjects/[id]/comments";
+import { onRequestGet as videoSourcesRoute } from "../functions/api/video-sources";
+import { onRequestGet as videoEpisodesRoute } from "../functions/api/video-sources/episodes";
+import { onRequestGet as videoResolveRoute } from "../functions/api/video-sources/resolve";
+import { apiError } from "../functions/_lib/http";
+
+type NodeEnv = {
+  BANGUMI_TOKEN?: string;
+  SUPABASE_URL?: string;
+  SUPABASE_SERVICE_ROLE_KEY?: string;
+};
+
+type RouteContext = {
+  request: Request;
+  env: NodeEnv;
+  params: Record<string, string>;
+};
+
+type RouteHandler = (context: RouteContext) => Response | Promise<Response>;
+
+const STATIC_TYPES: Record<string, string> = {
+  ".css": "text/css; charset=utf-8",
+  ".gif": "image/gif",
+  ".html": "text/html; charset=utf-8",
+  ".ico": "image/x-icon",
+  ".jpeg": "image/jpeg",
+  ".jpg": "image/jpeg",
+  ".js": "text/javascript; charset=utf-8",
+  ".json": "application/json; charset=utf-8",
+  ".png": "image/png",
+  ".svg": "image/svg+xml",
+  ".webp": "image/webp"
+};
+
+const distDir = resolve(process.env.DORIGUMI_DIST_DIR ?? "dist");
+
+function runtimeEnv(input: NodeJS.ProcessEnv = process.env): NodeEnv {
+  return {
+    BANGUMI_TOKEN: input.BANGUMI_TOKEN,
+    SUPABASE_SERVICE_ROLE_KEY: input.SUPABASE_SERVICE_ROLE_KEY,
+    SUPABASE_URL: input.SUPABASE_URL
+  };
+}
+
+function asRouteHandler(handler: unknown): RouteHandler {
+  return handler as RouteHandler;
+}
+
+function routeContext(request: Request, env: NodeEnv, params: Record<string, string> = {}): RouteContext {
+  return { request, env, params };
+}
+
+async function dispatchApi(request: Request, env: NodeEnv): Promise<Response> {
+  const url = new URL(request.url);
+  const { method } = request;
+  const path = url.pathname.replace(/\/+$/, "") || "/";
+
+  if (method === "GET" && path === "/api/recommendations") {
+    return asRouteHandler(recommendationsRoute)(routeContext(request, env));
+  }
+  if (method === "GET" && path === "/api/schedule") {
+    return asRouteHandler(scheduleRoute)(routeContext(request, env));
+  }
+  if (method === "GET" && path === "/api/search") {
+    return asRouteHandler(searchRoute)(routeContext(request, env));
+  }
+  if (method === "POST" && path === "/api/auth/reset-password") {
+    return asRouteHandler(resetPasswordRoute)(routeContext(request, env));
+  }
+  if (method === "GET" && path === "/api/video-sources") {
+    return asRouteHandler(videoSourcesRoute)(routeContext(request, env));
+  }
+  if (method === "GET" && path === "/api/video-sources/episodes") {
+    return asRouteHandler(videoEpisodesRoute)(routeContext(request, env));
+  }
+  if (method === "GET" && path === "/api/video-sources/resolve") {
+    return asRouteHandler(videoResolveRoute)(routeContext(request, env));
+  }
+
+  const commentsMatch = path.match(/^\/api\/subjects\/(\d+)\/comments$/);
+  if (method === "GET" && commentsMatch) {
+    return asRouteHandler(commentsRoute)(routeContext(request, env, { id: commentsMatch[1] }));
+  }
+
+  const subjectMatch = path.match(/^\/api\/subjects\/(\d+)$/);
+  if (method === "GET" && subjectMatch) {
+    return asRouteHandler(subjectRoute)(routeContext(request, env, { id: subjectMatch[1] }));
+  }
+
+  return apiError("API route not found.", 404);
+}
+
+function safeStaticPath(pathname: string): string | null {
+  let decodedPath: string;
+  try {
+    decodedPath = decodeURIComponent(pathname);
+  } catch {
+    return null;
+  }
+
+  const requestPath = decodedPath === "/" ? "index.html" : decodedPath.replace(/^[/\\]+/, "");
+  const filePath = resolve(distDir, requestPath);
+  const relativePath = relative(distDir, filePath);
+  if (relativePath.startsWith("..") || relativePath.includes("..\\") || resolve(filePath) === distDir) {
+    return null;
+  }
+
+  return filePath;
+}
+
+async function staticResponse(filePath: string, method: string): Promise<Response> {
+  const body = method === "HEAD" ? null : await readFile(filePath);
+  const headers = new Headers();
+  const contentType = STATIC_TYPES[extname(filePath).toLowerCase()];
+  if (contentType) headers.set("content-type", contentType);
+  headers.set("cache-control", filePath.includes(`${resolve(distDir, "assets")}`) ? "public, max-age=31536000, immutable" : "no-cache");
+  return new Response(body, { headers });
+}
+
+async function serveStatic(request: Request): Promise<Response> {
+  if (request.method !== "GET" && request.method !== "HEAD") {
+    return new Response("Method Not Allowed", { status: 405 });
+  }
+
+  const url = new URL(request.url);
+  const filePath = safeStaticPath(url.pathname);
+  if (!filePath) return new Response("Bad Request", { status: 400 });
+
+  try {
+    return await staticResponse(filePath, request.method);
+  } catch {
+    if (extname(filePath)) return new Response("Not Found", { status: 404 });
+    return staticResponse(resolve(distDir, "index.html"), request.method);
+  }
+}
+
+export async function handleRequest(request: Request, env: NodeEnv = runtimeEnv()): Promise<Response> {
+  const url = new URL(request.url);
+  if (url.pathname.startsWith("/api/")) {
+    return dispatchApi(request, env);
+  }
+  return serveStatic(request);
+}
+
+async function readNodeBody(request: IncomingMessage): Promise<Buffer | undefined> {
+  if (request.method === "GET" || request.method === "HEAD") return undefined;
+
+  const chunks: Buffer[] = [];
+  for await (const chunk of request) {
+    chunks.push(typeof chunk === "string" ? Buffer.from(chunk) : chunk);
+  }
+  return Buffer.concat(chunks);
+}
+
+function nodeHeaders(request: IncomingMessage): Headers {
+  const headers = new Headers();
+  for (const [key, value] of Object.entries(request.headers)) {
+    if (Array.isArray(value)) {
+      value.forEach((entry) => headers.append(key, entry));
+    } else if (value !== undefined) {
+      headers.set(key, value);
+    }
+  }
+  return headers;
+}
+
+async function toWebRequest(request: IncomingMessage): Promise<Request> {
+  const host = request.headers.host ?? "127.0.0.1";
+  const forwardedProto = request.headers["x-forwarded-proto"];
+  const protocol = Array.isArray(forwardedProto) ? forwardedProto[0] : forwardedProto?.split(",")[0]?.trim() || "http";
+  const url = new URL(request.url ?? "/", `${protocol}://${host}`);
+  const body = await readNodeBody(request);
+
+  return new Request(url, {
+    body: body?.toString("utf8"),
+    headers: nodeHeaders(request),
+    method: request.method ?? "GET"
+  });
+}
+
+async function writeNodeResponse(response: Response, output: ServerResponse): Promise<void> {
+  output.statusCode = response.status;
+  response.headers.forEach((value, key) => output.setHeader(key, value));
+
+  if (!response.body) {
+    output.end();
+    return;
+  }
+
+  output.end(Buffer.from(await response.arrayBuffer()));
+}
+
+function startServer() {
+  const port = Number(process.env.PORT ?? 3000);
+  const host = process.env.HOST ?? "0.0.0.0";
+
+  const server = createServer(async (request, response) => {
+    try {
+      await writeNodeResponse(await handleRequest(await toWebRequest(request)), response);
+    } catch (error) {
+      console.error(error);
+      await writeNodeResponse(apiError("Internal server error.", 500), response);
+    }
+  });
+
+  server.listen(port, host, () => {
+    console.log(`Dorigumi server listening on http://${host}:${port}`);
+  });
+}
+
+if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) {
+  startServer();
+}

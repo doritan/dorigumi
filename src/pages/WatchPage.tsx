@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { ArrowLeft } from "lucide-react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import {
   getSubject,
@@ -198,6 +199,10 @@ export function WatchPage() {
     navigate(`/watch/${subjectState.data.id}/${nextEpisode.id}?${params}`);
   }
 
+  function goToSubject() {
+    navigate(`/subject/${subjectId}`);
+  }
+
   if (auth.status === "loading") {
     return <StateBlock title="正在确认登录状态" />;
   }
@@ -231,6 +236,10 @@ export function WatchPage() {
 
   return (
     <main className="page-stack watch-page">
+      <button type="button" className="watch-back-button" onClick={goToSubject}>
+        <ArrowLeft size={18} aria-hidden="true" />
+        <span>返回详情</span>
+      </button>
       <section className="watch-player-panel" aria-label="视频播放器">
         {sourceEpisodesState.status === "loading" || playbackState.status === "loading" ? (
           <div className="watch-player-placeholder">正在加载视频...</div>
@@ -253,13 +262,18 @@ export function WatchPage() {
         ) : null}
 
         {playbackState.status === "success" && playbackState.data.kind === "iframe" ? (
-          <iframe
-            className="watch-iframe"
-            src={playbackState.data.iframeUrl}
-            title={`${anime.title} ${episodeLabel(currentEpisode)}`}
-            allow="autoplay; fullscreen; picture-in-picture"
-            allowFullScreen
-          />
+          <>
+            <iframe
+              className="watch-iframe"
+              src={playbackState.data.iframeUrl}
+              title={`${anime.title} ${episodeLabel(currentEpisode)}`}
+              allow="autoplay; fullscreen; picture-in-picture"
+              allowFullScreen
+            />
+            <p className="watch-player-note">
+              如果播放器显示“请勿错误调用”等站点提示，请切换 Enlienli 或 E-ACG 视频源。
+            </p>
+          </>
         ) : null}
       </section>
 
