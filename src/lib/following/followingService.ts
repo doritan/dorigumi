@@ -22,9 +22,10 @@ export type FollowedSubject = {
 export type SubjectUserState = {
   follow: FollowedSubject | null;
   watchedEpisodeIds: Set<number>;
+  latestWatchedEpisodeId: number | null;
 };
 
-type WatchedEpisodeIdRow = {
+type WatchedEpisodeRow = {
   episode_id: number;
 };
 
@@ -122,9 +123,10 @@ export async function getSubjectUserState(
     .maybeSingle<FollowedSubject>();
   const watchedPromise = client
     .from("watched_episodes")
-    .select("episode_id")
+    .select("episode_id,watched_at")
     .eq("user_id", userId)
-    .eq("subject_id", subjectId);
+    .eq("subject_id", subjectId)
+    .order("watched_at", { ascending: false });
   const [followResult, watchedResult] = await Promise.all([followPromise, watchedPromise]);
 
   if (followResult.error) {
@@ -135,11 +137,12 @@ export async function getSubjectUserState(
     throw new Error(WATCHED_LOAD_ERROR);
   }
 
+  const watchedRows = (watchedResult.data ?? []) as WatchedEpisodeRow[];
+
   return {
     follow: followResult.data ?? null,
-    watchedEpisodeIds: new Set(
-      ((watchedResult.data ?? []) as WatchedEpisodeIdRow[]).map((row) => row.episode_id)
-    )
+    watchedEpisodeIds: new Set(watchedRows.map((row) => row.episode_id)),
+    latestWatchedEpisodeId: watchedRows[0]?.episode_id ?? null
   };
 }
 

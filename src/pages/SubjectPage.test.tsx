@@ -2,7 +2,7 @@ import "@testing-library/jest-dom/vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { getSubject } from "../api/client";
+import { getSubject, searchVideoResources } from "../api/client";
 import { useAuth } from "../contexts/AuthContext";
 import {
   cancelFollowedSubject,
@@ -16,7 +16,8 @@ import {
 import { SubjectPage } from "./SubjectPage";
 
 vi.mock("../api/client", () => ({
-  getSubject: vi.fn()
+  getSubject: vi.fn(),
+  searchVideoResources: vi.fn()
 }));
 
 vi.mock("../contexts/AuthContext", () => ({
@@ -34,6 +35,7 @@ vi.mock("../lib/following/followingService", () => ({
 }));
 
 const getSubjectMock = vi.mocked(getSubject);
+const searchVideoResourcesMock = vi.mocked(searchVideoResources);
 const useAuthMock = vi.mocked(useAuth);
 const getSubjectUserStateMock = vi.mocked(getSubjectUserState);
 const saveFollowedSubjectMock = vi.mocked(saveFollowedSubject);
@@ -68,6 +70,7 @@ function subjectFixture() {
 describe("SubjectPage", () => {
   beforeEach(() => {
     getSubjectMock.mockReset();
+    searchVideoResourcesMock.mockReset();
     getSubjectUserStateMock.mockReset();
     saveFollowedSubjectMock.mockReset();
     cancelFollowedSubjectMock.mockReset();
@@ -86,7 +89,23 @@ describe("SubjectPage", () => {
       signOut: vi.fn(),
       refreshProfile: vi.fn()
     } as unknown as ReturnType<typeof useAuth>);
-    getSubjectUserStateMock.mockResolvedValue({ follow: null, watchedEpisodeIds: new Set() });
+    getSubjectUserStateMock.mockResolvedValue({ follow: null, watchedEpisodeIds: new Set(), latestWatchedEpisodeId: null });
+    searchVideoResourcesMock.mockResolvedValue([
+      {
+        sourceId: "age",
+        sourceLabel: "AGE 动漫",
+        status: "ready",
+        results: [
+          {
+            id: "age-resource",
+            sourceId: "age",
+            sourceLabel: "AGE 动漫",
+            title: "测试资源",
+            detailUrl: "https://www.agedm.io/detail/42"
+          }
+        ]
+      }
+    ]);
     saveFollowedSubjectMock.mockResolvedValue();
     cancelFollowedSubjectMock.mockResolvedValue();
     markEpisodeWatchedMock.mockResolvedValue();
@@ -191,7 +210,7 @@ describe("SubjectPage", () => {
 
   it("opens watched episode actions before navigating to playback", async () => {
     getSubjectMock.mockResolvedValue(subjectFixture());
-    getSubjectUserStateMock.mockResolvedValue({ follow: null, watchedEpisodeIds: new Set([1]) });
+    getSubjectUserStateMock.mockResolvedValue({ follow: null, watchedEpisodeIds: new Set([1]), latestWatchedEpisodeId: 1 });
 
     render(
       <MemoryRouter initialEntries={["/subject/42"]}>
@@ -212,6 +231,9 @@ describe("SubjectPage", () => {
     expect(screen.getByRole("button", { name: "取消看过" })).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "开始观看" }));
+
+    await waitFor(() => expect(searchVideoResourcesMock).toHaveBeenCalledWith("测试番剧", "Test Anime"));
+    fireEvent.click(await screen.findByRole("button", { name: "测试资源" }));
 
     expect(screen.getByText("Playback route")).toBeInTheDocument();
   });
@@ -390,7 +412,7 @@ describe("SubjectPage", () => {
 
   it("batch unmarks selected watched episodes", async () => {
     getSubjectMock.mockResolvedValue(subjectFixture());
-    getSubjectUserStateMock.mockResolvedValue({ follow: null, watchedEpisodeIds: new Set([1]) });
+    getSubjectUserStateMock.mockResolvedValue({ follow: null, watchedEpisodeIds: new Set([1]), latestWatchedEpisodeId: 1 });
 
     render(
       <MemoryRouter initialEntries={["/subject/42"]}>

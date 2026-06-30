@@ -1,7 +1,7 @@
 import { useEffect, useState, type MouseEvent } from "react";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, Play } from "lucide-react";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
-import { getSubject } from "../api/client";
+import { getSubject, searchVideoResources } from "../api/client";
 import { StateBlock } from "../components/StateBlock";
 import { useAuth } from "../contexts/AuthContext";
 import { useAsyncResource } from "../hooks/useAsyncResource";
@@ -18,29 +18,35 @@ import {
 } from "../lib/following/followingService";
 import { requestFollowingRefresh } from "../lib/following/followingRefresh";
 import type { AiringInfo, Episode } from "../types/anime";
+import type { VideoSourceGroup, VideoSourceResult } from "../types/video";
 
 type SubjectRouteState = {
   backgroundLocation?: unknown;
 };
 
 type SheetState = { type: "follow" } | { type: "episode"; episode: Episode } | null;
+type PlaybackIntent = { episode: Episode };
+type SourcePickerStatus = "idle" | "loading" | "success" | "error";
 type LocalFollow = NonNullable<SubjectUserState["follow"]> | { status: FollowStatus };
 type LocalSubjectUserState = {
   follow: LocalFollow | null;
   watchedEpisodeIds: Set<number>;
+  latestWatchedEpisodeId: number | null;
 };
 
 function emptySubjectUserState(): LocalSubjectUserState {
   return {
     follow: null,
-    watchedEpisodeIds: new Set()
+    watchedEpisodeIds: new Set(),
+    latestWatchedEpisodeId: null
   };
 }
 
 function toLocalSubjectUserState(nextState: SubjectUserState): LocalSubjectUserState {
   return {
     follow: nextState.follow,
-    watchedEpisodeIds: new Set(nextState.watchedEpisodeIds)
+    watchedEpisodeIds: new Set(nextState.watchedEpisodeIds),
+    latestWatchedEpisodeId: nextState.latestWatchedEpisodeId
   };
 }
 
@@ -76,6 +82,10 @@ export function SubjectPage() {
   const auth = useAuth();
   const [userState, setUserState] = useState<LocalSubjectUserState>(() => emptySubjectUserState());
   const [sheet, setSheet] = useState<SheetState>(null);
+  const [playbackIntent, setPlaybackIntent] = useState<PlaybackIntent | null>(null);
+  const [sourceGroups, setSourceGroups] = useState<VideoSourceGroup[]>([]);
+  const [sourceStatus, setSourceStatus] = useState<SourcePickerStatus>("idle");
+  const [selectedSourceId, setSelectedSourceId] = useState<string>("");
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [isSelectingEpisodes, setIsSelectingEpisodes] = useState(false);
   const [selectedEpisodeIds, setSelectedEpisodeIds] = useState<Set<number>>(() => new Set());
@@ -84,6 +94,10 @@ export function SubjectPage() {
   useEffect(() => {
     let active = true;
     setSheet(null);
+    setPlaybackIntent(null);
+    setSourceGroups([]);
+    setSourceStatus("idle");
+    setSelectedSourceId("");
     setStatusMessage(null);
     setIsSelectingEpisodes(false);
     setSelectedEpisodeIds(new Set());
@@ -309,18 +323,83 @@ export function SubjectPage() {
     }
   }
 
-  function startEpisode(episode: Episode) {
+  function requirePlaybackAuth(): boolean {
+    if (auth.status !== "authenticated" || !auth.user) {
+      setSheet(null);
+      setPlaybackIntent(null);
+      setStatusMessage("未登录无法观看，请先登录。");
+      return false;
+    }
+
+    return true;
+  }
+
+  function getDefaultPlaybackEpisode(): Episode | null {
+    return episodes.find((episode) => episode.id === userState.latestWatchedEpisodeId) ?? episodes[0] ?? null;
+  }
+
+  async function openSourcePicker(episode?: Episode) {
     if (state.status !== "success") {
       return;
     }
 
+    if (!requirePlaybackAuth()) {
+      return;
+    }
+
+    const targetEpisode = episode ?? getDefaultPlaybackEpisode();
+    if (!targetEpisode) {
+      setStatusMessage("暂无可播放集数。");
+      return;
+    }
+
     setSheet(null);
-    navigate(`/watch/${state.data.id}/${episode.id}`);
+    setPlaybackIntent({ episode: targetEpisode });
+    setSourceGroups([]);
+    setSelectedSourceId("");
+    setSourceStatus("loading");
+    setStatusMessage(null);
+
+    try {
+      const groups = await searchVideoResources(state.data.title, state.data.originalTitle);
+      setSourceGroups(groups);
+      setSelectedSourceId(groups.find((group) => group.results.length)?.sourceId ?? groups[0]?.sourceId ?? "");
+      setSourceStatus("success");
+    } catch {
+      setSourceStatus("error");
+    }
+  }
+
+  function startPlaybackWithResource(resource: VideoSourceResult) {
+    if (state.status !== "success" || !playbackIntent) {
+      return;
+    }
+
+    const params = new URLSearchParams({
+      sourceId: resource.sourceId,
+      detailUrl: resource.detailUrl,
+      resourceTitle: resource.title,
+      sourceLabel: resource.sourceLabel
+    });
+    navigate(`/watch/${state.data.id}/${playbackIntent.episode.id}?${params}`);
+  }
+
+  function closeSourcePicker() {
+    setPlaybackIntent(null);
+    setSourceGroups([]);
+    setSourceStatus("idle");
+    setSelectedSourceId("");
   }
 
   function handleSheetBackdropClick(event: MouseEvent<HTMLDivElement>) {
     if (event.target === event.currentTarget) {
       setSheet(null);
+    }
+  }
+
+  function handleSourcePickerBackdropClick(event: MouseEvent<HTMLDivElement>) {
+    if (event.target === event.currentTarget) {
+      closeSourcePicker();
     }
   }
 
@@ -371,6 +450,7 @@ export function SubjectPage() {
   const selectedEpisode = sheet?.type === "episode" ? sheet.episode : null;
   const selectedEpisodeWatched = selectedEpisode ? userState.watchedEpisodeIds.has(selectedEpisode.id) : false;
   const selectedEpisodeCount = selectedEpisodeIds.size;
+  const activeSourceGroup = sourceGroups.find((group) => group.sourceId === selectedSourceId) ?? sourceGroups[0] ?? null;
 
   return (
     <main className={`page-stack subject-page${isSelectingEpisodes ? " selecting-episodes" : ""}`}>
@@ -395,9 +475,15 @@ export function SubjectPage() {
             </div>
           ) : null}
           <p className="summary">{summary}</p>
-          <button type="button" className="primary-action" onClick={openFollowSheet}>
-            {followButtonLabel}
-          </button>
+          <div className="subject-actions">
+            <button type="button" className="primary-action" onClick={openFollowSheet}>
+              {followButtonLabel}
+            </button>
+            <button type="button" className="primary-action play-action" onClick={() => void openSourcePicker()}>
+              <Play size={18} aria-hidden="true" />
+              <span>开始播放</span>
+            </button>
+          </div>
           {!sheet && statusMessage ? (
             <p className="subject-status-message" role="status">
               {statusMessage}
@@ -536,12 +622,76 @@ export function SubjectPage() {
                 <button type="button" onClick={() => void toggleEpisodeWatched(selectedEpisode)}>
                   {selectedEpisodeWatched ? "取消看过" : "标记为看过"}
                 </button>
-                <button type="button" className="primary" onClick={() => startEpisode(selectedEpisode)}>
+                <button type="button" className="primary" onClick={() => void openSourcePicker(selectedEpisode)}>
                   开始观看
                 </button>
                 <button type="button" onClick={() => setSheet(null)}>
                   关闭
                 </button>
+              </>
+            ) : null}
+          </div>
+        </div>
+      ) : null}
+
+      {playbackIntent ? (
+        <div className="sheet-backdrop" onClick={handleSourcePickerBackdropClick}>
+          <div
+            className="source-picker-sheet"
+            role="dialog"
+            aria-modal="true"
+            aria-label="选择视频源"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="source-picker-header">
+              <div>
+                <h2>选择视频源</h2>
+                <p>将从第 {playbackIntent.episode.sort} 集开始播放</p>
+              </div>
+              <button type="button" onClick={closeSourcePicker}>
+                关闭
+              </button>
+            </div>
+
+            {sourceStatus === "loading" ? <p className="source-picker-message">正在搜索可用资源...</p> : null}
+            {sourceStatus === "error" ? <p className="source-picker-message">视频源搜索失败，请稍后重试。</p> : null}
+
+            {sourceStatus === "success" ? (
+              <>
+                <div className="source-tabs" role="tablist" aria-label="视频源">
+                  {sourceGroups.map((group) => (
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={group.sourceId === activeSourceGroup?.sourceId}
+                      className={group.sourceId === activeSourceGroup?.sourceId ? "active" : undefined}
+                      key={group.sourceId}
+                      onClick={() => setSelectedSourceId(group.sourceId)}
+                    >
+                      <span>{group.sourceLabel}</span>
+                      <strong>{group.results.length}</strong>
+                    </button>
+                  ))}
+                </div>
+
+                {activeSourceGroup ? (
+                  <div className="source-results">
+                    {activeSourceGroup.results.length ? (
+                      activeSourceGroup.results.map((resource) => (
+                        <button type="button" key={resource.id} onClick={() => startPlaybackWithResource(resource)}>
+                          <strong>{resource.title}</strong>
+                          {resource.description ? <span>{resource.description}</span> : null}
+                        </button>
+                      ))
+                    ) : (
+                      <p className="source-picker-message">
+                        {activeSourceGroup.message ?? "该视频源暂未搜索到匹配资源。"}
+                      </p>
+                    )}
+                  </div>
+                ) : (
+                  <p className="source-picker-message">暂未搜索到可用视频源。</p>
+                )}
               </>
             ) : null}
           </div>

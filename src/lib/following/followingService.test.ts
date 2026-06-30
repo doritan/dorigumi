@@ -248,7 +248,8 @@ describe("followingService", () => {
     const followSubjectEq = vi.fn().mockReturnValue({ maybeSingle: followMaybeSingle });
     const followUserEq = vi.fn().mockReturnValue({ eq: followSubjectEq });
     const followSelect = vi.fn().mockReturnValue({ eq: followUserEq });
-    const watchedSubjectEq = vi.fn().mockReturnValue(watchedResult.promise);
+    const watchedOrder = vi.fn().mockReturnValue(watchedResult.promise);
+    const watchedSubjectEq = vi.fn().mockReturnValue({ order: watchedOrder });
     const watchedUserEq = vi.fn().mockReturnValue({ eq: watchedSubjectEq });
     const watchedSelect = vi.fn().mockReturnValue({ eq: watchedUserEq });
     const from = vi.fn((table: string) => {
@@ -272,13 +273,15 @@ describe("followingService", () => {
 
     expect(state.follow).toEqual(followedSubject);
     expect(state.watchedEpisodeIds).toEqual(new Set([1001, 1002]));
+    expect(state.latestWatchedEpisodeId).toBe(1001);
     expect(followSelect).toHaveBeenCalledWith("*");
-    expect(watchedSelect).toHaveBeenCalledWith("episode_id");
+    expect(watchedSelect).toHaveBeenCalledWith("episode_id,watched_at");
     expect(followUserEq).toHaveBeenCalledWith("user_id", "user-1");
     expect(followSubjectEq).toHaveBeenCalledWith("subject_id", 101);
     expect(followMaybeSingle).toHaveBeenCalledOnce();
     expect(watchedUserEq).toHaveBeenCalledWith("user_id", "user-1");
     expect(watchedSubjectEq).toHaveBeenCalledWith("subject_id", 101);
+    expect(watchedOrder).toHaveBeenCalledWith("watched_at", { ascending: false });
   });
 
   it("throws user-facing Chinese errors for follow and watched persistence failures", async () => {
@@ -314,7 +317,9 @@ describe("followingService", () => {
     const watchedSuccess = {
       select: vi.fn().mockReturnValue({
         eq: vi.fn().mockReturnValue({
-          eq: vi.fn().mockResolvedValue({ data: [], error: null })
+          eq: vi.fn().mockReturnValue({
+            order: vi.fn().mockResolvedValue({ data: [], error: null })
+          })
         })
       })
     };
@@ -351,7 +356,9 @@ describe("followingService", () => {
       return {
         select: vi.fn().mockReturnValue({
           eq: vi.fn().mockReturnValue({
-            eq: vi.fn().mockResolvedValue({ data: null, error: new Error("watched failed") })
+            eq: vi.fn().mockReturnValue({
+              order: vi.fn().mockResolvedValue({ data: null, error: new Error("watched failed") })
+            })
           })
         })
       };

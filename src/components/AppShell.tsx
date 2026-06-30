@@ -1,11 +1,13 @@
 import { CalendarDays, Search, User, Tv } from "lucide-react";
-import { NavLink, Outlet, useNavigate } from "react-router-dom";
+import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../contexts/AuthContext";
 
 export function AppShell() {
   const navigate = useNavigate();
+  const location = useLocation();
   const auth = useAuth();
   const isAuthenticated = auth.status === "authenticated";
+  const isPlaybackPage = location.pathname.startsWith("/watch/");
 
   return (
     <div className="app-shell">
@@ -13,19 +15,21 @@ export function AppShell() {
         <button type="button" className="logo-button" onClick={() => navigate("/")} aria-label="返回推荐页">
           <img src="/dorilogo.png" alt="Dorigumi" className="site-logo" />
         </button>
-        <nav className="top-actions" aria-label="顶部操作">
-          <button type="button" className="icon-button" onClick={() => navigate("/search")} aria-label="搜索番剧">
-            <Search size={22} />
-          </button>
-          <button
-            type="button"
-            className={`icon-button${isAuthenticated ? " active" : ""}`}
-            onClick={() => navigate("/user")}
-            aria-label={isAuthenticated ? "用户已登录" : "用户"}
-          >
-            <User size={22} />
-          </button>
-        </nav>
+        {!isPlaybackPage ? (
+          <nav className="top-actions" aria-label="顶部操作">
+            <button type="button" className="icon-button" onClick={() => navigate("/search")} aria-label="搜索番剧">
+              <Search size={22} />
+            </button>
+            <button
+              type="button"
+              className={`icon-button${isAuthenticated ? " active" : ""}`}
+              onClick={() => navigate("/user")}
+              aria-label={isAuthenticated ? "用户已登录" : "用户"}
+            >
+              {isAuthenticated ? <img src="/profilepic.jpg" alt="用户头像" className="profile-avatar" /> : <User size={22} />}
+            </button>
+          </nav>
+        ) : null}
       </header>
       <div className="page-frame">
         <Outlet />
