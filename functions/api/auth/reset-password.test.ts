@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { INVITE_CODE } from "../../../src/lib/auth/credentials";
+import { hashInviteCode } from "../../../src/lib/auth/inviteCodes";
 import { createSupabaseAdmin } from "../../_lib/supabaseAdmin";
 import { onRequestPost } from "./reset-password";
 
@@ -46,13 +47,16 @@ async function readError(response: Response): Promise<string> {
   return body.error.message;
 }
 
-function mockAdminClient(options: {
-  profile?: { user_id: string } | null;
+async function mockAdminClient(options: {
+  profile?: { user_id: string; invite_code_hash: string } | null;
   profileError?: unknown;
   updateError?: unknown;
 } = {}) {
   const maybeSingle = vi.fn().mockResolvedValue({
-    data: "profile" in options ? options.profile : { user_id: "user-123" },
+    data:
+      "profile" in options
+        ? options.profile
+        : { user_id: "user-123", invite_code_hash: await hashInviteCode(INVITE_CODE) },
     error: options.profileError ?? null
   });
   const eq = vi.fn(() => ({ maybeSingle }));
@@ -88,7 +92,9 @@ describe("reset password API route", () => {
     expect(createSupabaseAdminMock).not.toHaveBeenCalled();
   });
 
-  it("rejects an invalid invite code before creating the admin client", async () => {
+  it("rejects an invite code that does not match the profile binding", async () => {
+    await mockAdminClient();
+
     const response = await onRequestPost(
       makeContext({
         username: "valid_user",
@@ -99,7 +105,7 @@ describe("reset password API route", () => {
 
     expect(response.status).toBe(400);
     expect(await readError(response)).toBe("邀请码不正确");
-    expect(createSupabaseAdminMock).not.toHaveBeenCalled();
+    expect(createSupabaseAdminMock).toHaveBeenCalled();
   });
 
   it("rejects a short password", async () => {
@@ -117,7 +123,7 @@ describe("reset password API route", () => {
   });
 
   it("finds the normalized profile username and updates the Supabase Auth user password", async () => {
-    const admin = mockAdminClient();
+    const admin = await mockAdminClient();
 
     const response = await onRequestPost(
       makeContext({
@@ -132,15 +138,35 @@ describe("reset password API route", () => {
     expect(response.headers.get("cache-control")).toBe("no-store");
     expect(body).toEqual({ data: { ok: true } });
     expect(admin.from).toHaveBeenCalledWith("profiles");
-    expect(admin.select).toHaveBeenCalledWith("user_id");
+    expect(admin.select).toHaveBeenCalledWith("user_id, invite_code_hash");
     expect(admin.eq).toHaveBeenCalledWith("username", "test_user-01");
     expect(admin.updateUserById).toHaveBeenCalledWith("user-123", {
       password: "password123"
     });
   });
 
+  it("rejects reset when the invite code is valid for another account", async () => {
+    await mockAdminClient({
+      profile: {
+        user_id: "user-123",
+        invite_code_hash: await hashInviteCode("other-bound-code")
+      }
+    });
+
+    const response = await onRequestPost(
+      makeContext({
+        username: "valid_user",
+        inviteCode: INVITE_CODE,
+        password: "password123"
+      })
+    );
+
+    expect(response.status).toBe(400);
+    expect(await readError(response)).toBe("邀请码不正确");
+  });
+
   it("returns a generic failure when the profile is missing", async () => {
-    mockAdminClient({ profile: null });
+    await mockAdminClient({ profile: null });
 
     const response = await onRequestPost(
       makeContext({
