@@ -875,6 +875,18 @@ export function parseYhdmPlaybackData(payload: unknown, pageUrl: string): VideoP
   const record = asRecord(payload);
   const firstPlay = asRecord(readArrayField(record, "video_plays")[0]);
   const playData = readStringField(firstPlay, "play_data");
+  const decodedPlayData = playData ? htmlDecode(playData) : "";
+  if (/^https?:\/\//i.test(decodedPlayData)) {
+    return {
+      kind: "video",
+      pageUrl,
+      videoUrl: decodedPlayData,
+      headers: {
+        referer: `${YHDM_ORIGIN}/`
+      }
+    };
+  }
+
   const htmlContent = readStringField(record, "html_content");
   const iframePath = htmlContent?.match(/href=["']([^"']*\/_player_x_\/[^"']+)["']/i)?.[1];
   const iframeUrl = iframePath

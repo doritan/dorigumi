@@ -332,7 +332,7 @@ describe("videoSources", () => {
     );
   });
 
-  it("parses YHDM search results, episodes, and iframe playback", async () => {
+  it("parses YHDM search results, episodes, and direct video playback", async () => {
     const searchHtml = `
       <div id="search_list">
         <ul class="list-unstyled">
@@ -392,16 +392,17 @@ describe("videoSources", () => {
     ]);
     expect(parseYhdmPlaybackData(playbackPayload, "https://yhdm.one/vod-play/2025004257/ep1.html")).toEqual(
       expect.objectContaining({
-        kind: "iframe",
+        kind: "video",
         pageUrl: "https://yhdm.one/vod-play/2025004257/ep1.html",
-        iframeUrl: "https://yhdm.one/_player_x_/https://cdn.example.test/20250722/index.m3u8"
+        videoUrl: "https://cdn.example.test/20250722/index.m3u8"
       })
     );
     await expect(
       resolveYhdmPlayback("https://yhdm.one/vod-play/2025004257/ep1.html", fetcher as typeof fetch)
     ).resolves.toEqual(
       expect.objectContaining({
-        iframeUrl: "https://yhdm.one/_player_x_/https://cdn.example.test/20250722/index.m3u8"
+        kind: "video",
+        videoUrl: "https://cdn.example.test/20250722/index.m3u8"
       })
     );
     expect(requestedUrls).toEqual(["https://yhdm.one/_get_plays/2025004257/ep1"]);

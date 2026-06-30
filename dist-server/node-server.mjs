@@ -23157,6 +23157,13 @@ function parseYhdmEpisodes(html) {
 function parseYhdmPlaybackData(payload, pageUrl) {
 	const record = asRecord(payload);
 	const playData = readStringField(asRecord(readArrayField(record, "video_plays")[0]), "play_data");
+	const decodedPlayData = playData ? htmlDecode(playData) : "";
+	if (/^https?:\/\//i.test(decodedPlayData)) return {
+		kind: "video",
+		pageUrl,
+		videoUrl: decodedPlayData,
+		headers: { referer: `${YHDM_ORIGIN}/` }
+	};
 	const iframePath = readStringField(record, "html_content")?.match(/href=["']([^"']*\/_player_x_\/[^"']+)["']/i)?.[1];
 	const iframeUrl = iframePath ? absoluteUrl(`${YHDM_ORIGIN}/`, iframePath) : playData ? absoluteUrl(`${YHDM_ORIGIN}/`, `/_player_x_/${playData}`) : "";
 	if (!iframeUrl) throw new Error("YHDM playback URL missing");
