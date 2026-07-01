@@ -24,7 +24,7 @@ export const onRequestGet: PagesFunction<{ BANGUMI_TOKEN?: string }> = async ({ 
         body: JSON.stringify({
           keyword: q,
           sort,
-          filter: { type: [2] }
+          filter: { type: [2, 6], nsfw: true }
         }),
         headers: { "content-type": "application/json" }
       },

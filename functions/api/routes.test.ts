@@ -224,7 +224,7 @@ describe("Bangumi API routes", () => {
     expect(upstream.searchParams.get("limit")).toBe("24");
   });
 
-  it("keeps JSON content-type when search posts to Bangumi", async () => {
+  it("searches anime and live-action subjects while including NSFW results", async () => {
     const calls = mockBangumiFetch({
       data: [
         { id: 1, name: "Cooler", images: { large: "1.jpg" }, collection: { doing: 1 } },
@@ -244,7 +244,7 @@ describe("Bangumi API routes", () => {
     expect(JSON.parse(String(calls[0].init?.body))).toMatchObject({
       keyword: "one piece",
       sort: "heat",
-      filter: { type: [2] }
+      filter: { type: [2, 6], nsfw: true }
     });
     expect(new Headers(calls[0].init?.headers).get("content-type")).toBe("application/json");
   });
