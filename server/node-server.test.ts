@@ -20,6 +20,11 @@ describe("Node server adapter", () => {
         if (url.includes("agedm.io")) {
           return htmlResponse('<h5 class="card-title"><a href="http://www.agedm.io/detail/1">AGE Result</a></h5>');
         }
+        if (url.includes("libvio.host")) {
+          return htmlResponse(
+            '<li><a class="stui-vodlist__thumb" href="/detail/3.html" title="Libvio Result" data-original="https://img.example.test/libvio.jpg"></a></li>'
+          );
+        }
         if (url.includes("enlienli.link")) {
           return htmlResponse('<a href="/vod/detail/id/2.html"><strong>Enlienli Result</strong></a>');
         }
@@ -36,7 +41,46 @@ describe("Node server adapter", () => {
     const body = (await response.json()) as { data: Array<{ sourceId: string }> };
 
     expect(response.status).toBe(200);
-    expect(body.data.map((group) => group.sourceId)).toEqual(["age", "enlienli", "huazi", "yhdm"]);
+    expect(body.data.map((group) => group.sourceId)).toEqual(["age", "libvio", "enlienli", "huazi", "yhdm"]);
+  });
+
+  it("routes Libvio video proxy requests", async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+
+      if (url === "https://libvio.host/w/714893376-1-1.html") {
+        return htmlResponse(`
+          <script>
+            var player_aaaa={"url":"https:\\/\\/v3.vbing.me\\/2026\\/fun\\/wistoria.mp4","from":"vr2","id":"714893376","nid":1}
+          </script>
+        `);
+      }
+
+      if (url === "https://v3.vbing.me/2026/fun/wistoria.mp4") {
+        const headers = new Headers(init?.headers);
+        expect(headers.get("referer")).toBe("https://libvio.host/w/714893376-1-1.html");
+        return new Response("video-chunk", {
+          status: 206,
+          headers: {
+            "content-range": "bytes 0-10/514866655",
+            "content-type": "video/mp4"
+          }
+        });
+      }
+
+      return new Response("unexpected", { status: 500 });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const response = await handleRequest(
+      new Request(
+        "http://dorigumi.test/api/video-sources/proxy?sourceId=libvio&episodeUrl=https%3A%2F%2Flibvio.host%2Fw%2F714893376-1-1.html"
+      )
+    );
+
+    expect(response.status).toBe(206);
+    expect(response.headers.get("content-type")).toBe("video/mp4");
+    expect(await response.text()).toBe("video-chunk");
   });
 
   it("routes invite-backed registration requests", async () => {

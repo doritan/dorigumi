@@ -22,10 +22,14 @@ type HuaziApiEnvelope = {
 type VideoSourceRule = {
   id: VideoSourceId;
   label: string;
-  origin: string;
+  origin: string | (() => string);
   search: (keyword: string, fetcher: FetchLike) => Promise<VideoSourceGroup>;
   loadEpisodes: (detailUrl: string, fetcher: FetchLike) => Promise<VideoEpisodeSource[]>;
   resolve: (episodeUrl: string, fetcher: FetchLike) => Promise<VideoPlaybackResolution>;
+};
+type VideoProxyResolution = {
+  videoUrl: string;
+  headers?: Record<string, string>;
 };
 
 const REQUEST_HEADERS = {
@@ -37,6 +41,8 @@ const REQUEST_HEADERS = {
 const HUAZI_ORIGIN = "https://www.huazidm.com";
 const HUAZI_SOURCE_LABEL = "花子动漫";
 const YHDM_ORIGIN = "https://yhdm.one";
+const LIBVIO_DEFAULT_ORIGIN = "https://libvio.host";
+const LIBVIO_SOURCE_LABEL = "LIBVIO";
 const YHDM_SOURCE_LABEL = "樱花动漫";
 
 function sourceIdFromUrl(url: string): string {
@@ -57,6 +63,34 @@ function group(
     message,
     results
   };
+}
+
+function normalizeOrigin(value: string | undefined, fallback: string): string {
+  const raw = value?.trim();
+  if (!raw) return fallback;
+
+  try {
+    const url = new URL(raw);
+    if (url.protocol !== "http:" && url.protocol !== "https:") return fallback;
+    url.pathname = "";
+    url.search = "";
+    url.hash = "";
+    return url.toString().replace(/\/$/, "");
+  } catch {
+    return fallback;
+  }
+}
+
+function envValue(name: string): string | undefined {
+  return typeof process !== "undefined" ? process.env[name] : undefined;
+}
+
+function libvioOrigin(): string {
+  return normalizeOrigin(envValue("LIBVIO_ORIGIN"), LIBVIO_DEFAULT_ORIGIN);
+}
+
+function ruleOrigin(rule: VideoSourceRule): string {
+  return typeof rule.origin === "function" ? rule.origin() : rule.origin;
 }
 
 async function fetchText(fetcher: FetchLike, url: string): Promise<string> {
@@ -86,6 +120,43 @@ function htmlDecode(value: string): string {
     .replace(/&lt;/g, "<")
     .replace(/&gt;/g, ">")
     .trim();
+}
+
+function isPrivateIpv4(hostname: string): boolean {
+  const parts = hostname.split(".").map((part) => Number(part));
+  if (parts.length !== 4 || parts.some((part) => !Number.isInteger(part) || part < 0 || part > 255)) return false;
+
+  const [first, second] = parts;
+  return (
+    first === 0 ||
+    first === 10 ||
+    first === 127 ||
+    (first === 100 && second >= 64 && second <= 127) ||
+    (first === 169 && second === 254) ||
+    (first === 172 && second >= 16 && second <= 31) ||
+    (first === 192 && second === 168) ||
+    first >= 224
+  );
+}
+
+function isUnsafeProxyHostname(hostname: string): boolean {
+  const normalized = hostname.replace(/^\[|\]$/g, "").toLowerCase();
+  return (
+    normalized === "localhost" ||
+    normalized.endsWith(".localhost") ||
+    normalized === "::1" ||
+    normalized.startsWith("fc") ||
+    normalized.startsWith("fd") ||
+    normalized.startsWith("fe80") ||
+    isPrivateIpv4(normalized)
+  );
+}
+
+function assertPublicHttpVideoUrl(value: string): string {
+  const parsed = new URL(value);
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") throw new Error("Video proxy URL must use HTTP");
+  if (isUnsafeProxyHostname(parsed.hostname)) throw new Error("Video proxy URL host is not allowed");
+  return parsed.toString();
 }
 
 function stripTags(value: string): string {
@@ -452,10 +523,18 @@ class HuaziEncryptedClient {
   }
 }
 
-function parsePlayerPayload(html: string): { url?: string } | null {
+type PlayerPayload = JsonRecord & {
+  url?: string;
+  from?: string;
+  link_next?: string;
+  id?: string | number;
+  nid?: string | number;
+};
+
+function parsePlayerPayload(html: string): PlayerPayload | null {
   const playerMatch = html.match(/var\s+player_aaaa=(\{[\s\S]*?\})\s*;?\s*<\/script>/);
   if (!playerMatch) return null;
-  return JSON.parse(playerMatch[1]) as { url?: string };
+  return JSON.parse(playerMatch[1]) as PlayerPayload;
 }
 
 export function parseAgeSearchResults(html: string): VideoSourceResult[] {
@@ -588,6 +667,141 @@ export function parseEnlienliPlayback(html: string, pageUrl: string): VideoPlayb
     headers: {
       referer: "https://enlienli.link/"
     }
+  };
+}
+
+export function parseLibvioSearchResults(html: string, origin = libvioOrigin()): VideoSourceResult[] {
+  const results: VideoSourceResult[] = [];
+  const itemRegex = /<li\b[^>]*>([\s\S]*?)<\/li>/g;
+  let itemMatch: RegExpExecArray | null;
+
+  while ((itemMatch = itemRegex.exec(html))) {
+    const item = itemMatch[1];
+    const anchor = item.match(/<a\b[^>]+href=["']([^"']*\/detail\/\d+\.html)["'][^>]*>/i);
+    if (!anchor) continue;
+
+    const detailUrl = absoluteUrl(`${origin}/`, anchor[1]);
+    const h4Title = item.match(/<h4\b[\s\S]*?<a\b[^>]*>([\s\S]*?)<\/a>/i)?.[1];
+    const title = readAttribute(anchor[0], "title") ?? (h4Title ? stripTags(h4Title) : "");
+    if (!title) continue;
+
+    const cover = readAttribute(anchor[0], "data-original") ?? readAttribute(anchor[0], "data-src") ?? readAttribute(anchor[0], "src");
+    const description = item.match(/<span\b[^>]*class=["'][^"']*\bpic-text\b[^"']*["'][^>]*>([\s\S]*?)<\/span>/i)?.[1];
+    results.push({
+      id: sourceIdFromUrl(detailUrl),
+      sourceId: "libvio",
+      sourceLabel: LIBVIO_SOURCE_LABEL,
+      title,
+      detailUrl,
+      cover: cover ? absoluteUrl(`${origin}/`, cover) : undefined,
+      description: description ? stripTags(description) : undefined
+    });
+  }
+
+  return uniqueByUrl(results);
+}
+
+function pushLibvioEpisodes(html: string, origin: string, lineName: string | undefined, episodes: VideoEpisodeSource[]): void {
+  const regex = /<a\b[^>]+href=["']([^"']*\/w\/\d+-(\d+)-(\d+)\.html)["'][^>]*>([\s\S]*?)<\/a>/g;
+  let match: RegExpExecArray | null;
+
+  while ((match = regex.exec(html))) {
+    const title = stripTags(match[4]);
+    if (!title || /^(play now|立即播放)$/i.test(title)) continue;
+    const fallbackSort = Number(match[3]);
+    episodes.push({
+      title,
+      sort: parseEpisodeSort(title, fallbackSort),
+      url: absoluteUrl(`${origin}/`, match[1]),
+      lineName,
+      sourceOrder: Number(match[2])
+    });
+  }
+}
+
+export function parseLibvioEpisodes(html: string, origin = libvioOrigin()): VideoEpisodeSource[] {
+  const episodes: VideoEpisodeSource[] = [];
+  const panelRegex =
+    /<div\b[^>]*class=["'][^"']*\bplaylist-panel\b(?![^"']*\bnetdisk-panel\b)[^"']*["'][^>]*>([\s\S]*?)(?=<div\b[^>]*class=["'][^"']*\bplaylist-panel\b|<div\b[^>]*class=["'][^"']*\brecommend-panel\b|$)/g;
+  let panelMatch: RegExpExecArray | null;
+
+  while ((panelMatch = panelRegex.exec(html))) {
+    const panel = panelMatch[1];
+    const lineName = panel.match(/<h3\b[^>]*>([\s\S]*?)<\/h3>/i)?.[1];
+    pushLibvioEpisodes(panel, origin, lineName ? stripTags(lineName) : undefined, episodes);
+  }
+
+  return uniqueEpisodesByUrl(episodes);
+}
+
+function parseLibvioPlayerIframeUrl(payload: PlayerPayload, pageUrl: string): string {
+  const videoUrl = readStringField(payload, "url");
+  if (!videoUrl) throw new Error("Libvio playback URL missing");
+
+  const decodedVideoUrl = htmlDecode(videoUrl);
+  const sourceType = (readStringField(payload, "from") ?? "").toLowerCase();
+
+  if (sourceType === "iframe") {
+    return decodedVideoUrl;
+  }
+
+  if (sourceType === "vr2") {
+    const iframeUrl = new URL("/vid/plyr/vr2.php", pageUrl);
+    iframeUrl.searchParams.set("url", decodedVideoUrl);
+
+    const nextUrl = readStringField(payload, "link_next");
+    if (nextUrl) iframeUrl.searchParams.set("next", htmlDecode(nextUrl));
+
+    const videoId = readStringField(payload, "id");
+    if (videoId) iframeUrl.searchParams.set("id", videoId);
+
+    const episodeIndex = readStringField(payload, "nid");
+    if (episodeIndex) iframeUrl.searchParams.set("nid", episodeIndex);
+
+    return iframeUrl.toString();
+  }
+
+  throw new Error(`Libvio playback provider is not supported: ${sourceType || "unknown"}`);
+}
+
+function libvioProxyUrl(pageUrl: string): string {
+  return `/api/video-sources/proxy?${new URLSearchParams({ sourceId: "libvio", episodeUrl: pageUrl })}`;
+}
+
+export function parseLibvioVideoProxyResolution(html: string, pageUrl: string): VideoProxyResolution {
+  const payload = parsePlayerPayload(html);
+  const videoUrl = readStringField(payload, "url");
+  if (!videoUrl) throw new Error("Libvio playback URL missing");
+
+  const decodedVideoUrl = htmlDecode(videoUrl);
+  const sourceType = (readStringField(payload, "from") ?? "").toLowerCase();
+  if (sourceType !== "vr2") throw new Error(`Libvio playback provider is not supported for proxy: ${sourceType || "unknown"}`);
+
+  return {
+    videoUrl: assertPublicHttpVideoUrl(decodedVideoUrl),
+    headers: {
+      referer: pageUrl
+    }
+  };
+}
+
+export function parseLibvioPlayback(html: string, pageUrl: string): VideoPlaybackResolution {
+  const payload = parsePlayerPayload(html);
+  if (!payload?.url) throw new Error("Libvio playback URL missing");
+  const sourceType = (readStringField(payload, "from") ?? "").toLowerCase();
+
+  if (sourceType === "vr2") {
+    return {
+      kind: "video",
+      pageUrl,
+      videoUrl: libvioProxyUrl(pageUrl)
+    };
+  }
+
+  return {
+    kind: "iframe",
+    pageUrl,
+    iframeUrl: parseLibvioPlayerIframeUrl(payload, pageUrl)
   };
 }
 
@@ -865,6 +1079,22 @@ const rules: VideoSourceRule[] = [
     }
   },
   {
+    id: "libvio",
+    label: LIBVIO_SOURCE_LABEL,
+    origin: libvioOrigin,
+    async search(keyword, fetcher) {
+      const origin = libvioOrigin();
+      const url = `${origin}/search/-------------.html?wd=${encodeURIComponent(keyword)}`;
+      return group("libvio", LIBVIO_SOURCE_LABEL, parseLibvioSearchResults(await fetchText(fetcher, url), origin));
+    },
+    async loadEpisodes(detailUrl, fetcher) {
+      return parseLibvioEpisodes(await fetchText(fetcher, detailUrl), new URL(detailUrl).origin);
+    },
+    async resolve(episodeUrl, fetcher) {
+      return parseLibvioPlayback(await fetchText(fetcher, episodeUrl), episodeUrl);
+    }
+  },
+  {
     id: "enlienli",
     label: "Enlienli",
     origin: "https://enlienli.link",
@@ -926,7 +1156,7 @@ function getRule(sourceId: string): VideoSourceRule {
 
 function assertSourceUrl(rule: VideoSourceRule, url: string): string {
   const parsed = new URL(url);
-  const origin = new URL(rule.origin);
+  const origin = new URL(ruleOrigin(rule));
   if (parsed.hostname !== origin.hostname) throw new Error("Video source URL does not match source");
   return parsed.toString();
 }
@@ -968,4 +1198,69 @@ export async function resolveVideoEpisode(
 ): Promise<VideoPlaybackResolution> {
   const rule = getRule(sourceId);
   return rule.resolve(assertSourceUrl(rule, episodeUrl), fetcher);
+}
+
+async function resolveVideoProxy(sourceId: string, episodeUrl: string, fetcher: FetchLike): Promise<VideoProxyResolution> {
+  const rule = getRule(sourceId);
+  const safeEpisodeUrl = assertSourceUrl(rule, episodeUrl);
+
+  if (rule.id === "libvio") {
+    return parseLibvioVideoProxyResolution(await fetchText(fetcher, safeEpisodeUrl), safeEpisodeUrl);
+  }
+
+  throw new Error("Video source does not support proxy playback");
+}
+
+function proxyRequestHeaders(resolution: VideoProxyResolution, requestHeaders: Headers): Headers {
+  const headers = new Headers({
+    accept: "*/*",
+    "user-agent": REQUEST_HEADERS["user-agent"]
+  });
+
+  Object.entries(resolution.headers ?? {}).forEach(([key, value]) => {
+    headers.set(key, value);
+  });
+
+  const range = requestHeaders.get("range");
+  if (range) headers.set("range", range);
+
+  return headers;
+}
+
+function proxyResponseHeaders(upstreamHeaders: Headers): Headers {
+  const headers = new Headers();
+  [
+    "accept-ranges",
+    "content-length",
+    "content-range",
+    "content-type",
+    "etag",
+    "last-modified"
+  ].forEach((key) => {
+    const value = upstreamHeaders.get(key);
+    if (value) headers.set(key, value);
+  });
+  headers.set("cache-control", "no-store");
+  if (!headers.has("content-type")) headers.set("content-type", "application/octet-stream");
+  return headers;
+}
+
+export async function proxyVideoEpisode(
+  sourceId: string,
+  episodeUrl: string,
+  requestHeaders: Headers,
+  fetcher: FetchLike = fetch
+): Promise<Response> {
+  const resolution = await resolveVideoProxy(sourceId, episodeUrl, fetcher);
+  const upstream = await fetcher(resolution.videoUrl, {
+    headers: proxyRequestHeaders(resolution, requestHeaders),
+    redirect: "follow"
+  });
+
+  if (!upstream.ok) throw new Error(`Video proxy request failed: ${upstream.status}`);
+
+  return new Response(upstream.body, {
+    status: upstream.status,
+    headers: proxyResponseHeaders(upstream.headers)
+  });
 }

@@ -9,6 +9,7 @@
     "preview": "vite preview",
     "server:build": "vite build --config vite.server.config.ts",
     "server:start": "node dist-server/node-server.mjs",
+    "libvio:refresh-origin": "node scripts/refresh-libvio-origin.mjs",
     "test": "vitest",
     "typecheck": "tsc --noEmit",
     "cf:dev": "wrangler pages dev dist --compatibility-date=2026-06-28"

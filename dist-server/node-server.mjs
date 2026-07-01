@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { extname, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { once } from "node:events";
 //#region functions/_lib/http.ts
 function json(data, init = {}) {
 	const headers = new Headers(init.headers);
@@ -22328,7 +22329,7 @@ async function ensureRecommendations(count, env) {
 	}
 	return cache.items;
 }
-var onRequestGet$7 = async ({ request, env }) => {
+var onRequestGet$8 = async ({ request, env }) => {
 	try {
 		const offset = readOffset(request);
 		const limit = readLimit(request);
@@ -22405,7 +22406,7 @@ async function fetchScheduleWithRetry(env) {
 	}
 	throw lastError;
 }
-var onRequestGet$6 = async ({ request, env }) => {
+var onRequestGet$7 = async ({ request, env }) => {
 	const weekday = Number(readSearchParam(request, "weekday"));
 	const sort = normalizeSort$1(readSearchParam(request, "sort"));
 	try {
@@ -22423,7 +22424,7 @@ var onRequestGet$6 = async ({ request, env }) => {
 function normalizeSort(value) {
 	return value === "heat" || value === "score" || value === "match" ? value : "match";
 }
-var onRequestGet$5 = async ({ request, env }) => {
+var onRequestGet$6 = async ({ request, env }) => {
 	const q = readSearchParam(request, "q");
 	const sort = normalizeSort(readSearchParam(request, "sort"));
 	if (!q) return json({ data: [] }, { headers: cacheHeaders(300) });
@@ -22446,7 +22447,7 @@ var onRequestGet$5 = async ({ request, env }) => {
 };
 //#endregion
 //#region functions/api/subjects/[id].ts
-var onRequestGet$4 = async ({ params, env }) => {
+var onRequestGet$5 = async ({ params, env }) => {
 	const id = String(params.id ?? "");
 	if (!/^\d+$/.test(id)) return apiError("番剧 ID 无效。", 400);
 	try {
@@ -22481,7 +22482,7 @@ var onRequestGet$4 = async ({ params, env }) => {
 };
 //#endregion
 //#region functions/api/subjects/[id]/comments.ts
-var onRequestGet$3 = async () => {
+var onRequestGet$4 = async () => {
 	return json({ data: [] }, { headers: cacheHeaders(300) });
 };
 //#endregion
@@ -22494,6 +22495,8 @@ var REQUEST_HEADERS = {
 var HUAZI_ORIGIN = "https://www.huazidm.com";
 var HUAZI_SOURCE_LABEL = "花子动漫";
 var YHDM_ORIGIN = "https://yhdm.one";
+var LIBVIO_DEFAULT_ORIGIN = "https://libvio.host";
+var LIBVIO_SOURCE_LABEL = "LIBVIO";
 var YHDM_SOURCE_LABEL = "樱花动漫";
 function sourceIdFromUrl(url) {
 	return encodeURIComponent(url);
@@ -22506,6 +22509,29 @@ function group(sourceId, sourceLabel, results, message, status) {
 		message,
 		results
 	};
+}
+function normalizeOrigin(value, fallback) {
+	const raw = value?.trim();
+	if (!raw) return fallback;
+	try {
+		const url = new URL(raw);
+		if (url.protocol !== "http:" && url.protocol !== "https:") return fallback;
+		url.pathname = "";
+		url.search = "";
+		url.hash = "";
+		return url.toString().replace(/\/$/, "");
+	} catch {
+		return fallback;
+	}
+}
+function envValue(name) {
+	return typeof process !== "undefined" ? process.env[name] : void 0;
+}
+function libvioOrigin() {
+	return normalizeOrigin(envValue("LIBVIO_ORIGIN"), LIBVIO_DEFAULT_ORIGIN);
+}
+function ruleOrigin(rule) {
+	return typeof rule.origin === "function" ? rule.origin() : rule.origin;
 }
 async function fetchText(fetcher, url) {
 	const response = await fetcher(url, {
@@ -22527,6 +22553,22 @@ function absoluteUrl(base, href) {
 }
 function htmlDecode(value) {
 	return value.replace(/\\\//g, "/").replace(/&amp;/g, "&").replace(/&nbsp;/g, " ").replace(/&quot;/g, "\"").replace(/&#39;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").trim();
+}
+function isPrivateIpv4(hostname) {
+	const parts = hostname.split(".").map((part) => Number(part));
+	if (parts.length !== 4 || parts.some((part) => !Number.isInteger(part) || part < 0 || part > 255)) return false;
+	const [first, second] = parts;
+	return first === 0 || first === 10 || first === 127 || first === 100 && second >= 64 && second <= 127 || first === 169 && second === 254 || first === 172 && second >= 16 && second <= 31 || first === 192 && second === 168 || first >= 224;
+}
+function isUnsafeProxyHostname(hostname) {
+	const normalized = hostname.replace(/^\[|\]$/g, "").toLowerCase();
+	return normalized === "localhost" || normalized.endsWith(".localhost") || normalized === "::1" || normalized.startsWith("fc") || normalized.startsWith("fd") || normalized.startsWith("fe80") || isPrivateIpv4(normalized);
+}
+function assertPublicHttpVideoUrl(value) {
+	const parsed = new URL(value);
+	if (parsed.protocol !== "http:" && parsed.protocol !== "https:") throw new Error("Video proxy URL must use HTTP");
+	if (isUnsafeProxyHostname(parsed.hostname)) throw new Error("Video proxy URL host is not allowed");
+	return parsed.toString();
 }
 function stripTags(value) {
 	return htmlDecode(value.replace(/<[^>]*>/g, "").replace(/\s+/g, " "));
@@ -22940,6 +22982,110 @@ function parseEnlienliPlayback(html, pageUrl) {
 		headers: { referer: "https://enlienli.link/" }
 	};
 }
+function parseLibvioSearchResults(html, origin = libvioOrigin()) {
+	const results = [];
+	const itemRegex = /<li\b[^>]*>([\s\S]*?)<\/li>/g;
+	let itemMatch;
+	while (itemMatch = itemRegex.exec(html)) {
+		const item = itemMatch[1];
+		const anchor = item.match(/<a\b[^>]+href=["']([^"']*\/detail\/\d+\.html)["'][^>]*>/i);
+		if (!anchor) continue;
+		const detailUrl = absoluteUrl(`${origin}/`, anchor[1]);
+		const h4Title = item.match(/<h4\b[\s\S]*?<a\b[^>]*>([\s\S]*?)<\/a>/i)?.[1];
+		const title = readAttribute(anchor[0], "title") ?? (h4Title ? stripTags(h4Title) : "");
+		if (!title) continue;
+		const cover = readAttribute(anchor[0], "data-original") ?? readAttribute(anchor[0], "data-src") ?? readAttribute(anchor[0], "src");
+		const description = item.match(/<span\b[^>]*class=["'][^"']*\bpic-text\b[^"']*["'][^>]*>([\s\S]*?)<\/span>/i)?.[1];
+		results.push({
+			id: sourceIdFromUrl(detailUrl),
+			sourceId: "libvio",
+			sourceLabel: LIBVIO_SOURCE_LABEL,
+			title,
+			detailUrl,
+			cover: cover ? absoluteUrl(`${origin}/`, cover) : void 0,
+			description: description ? stripTags(description) : void 0
+		});
+	}
+	return uniqueByUrl(results);
+}
+function pushLibvioEpisodes(html, origin, lineName, episodes) {
+	const regex = /<a\b[^>]+href=["']([^"']*\/w\/\d+-(\d+)-(\d+)\.html)["'][^>]*>([\s\S]*?)<\/a>/g;
+	let match;
+	while (match = regex.exec(html)) {
+		const title = stripTags(match[4]);
+		if (!title || /^(play now|立即播放)$/i.test(title)) continue;
+		const fallbackSort = Number(match[3]);
+		episodes.push({
+			title,
+			sort: parseEpisodeSort(title, fallbackSort),
+			url: absoluteUrl(`${origin}/`, match[1]),
+			lineName,
+			sourceOrder: Number(match[2])
+		});
+	}
+}
+function parseLibvioEpisodes(html, origin = libvioOrigin()) {
+	const episodes = [];
+	const panelRegex = /<div\b[^>]*class=["'][^"']*\bplaylist-panel\b(?![^"']*\bnetdisk-panel\b)[^"']*["'][^>]*>([\s\S]*?)(?=<div\b[^>]*class=["'][^"']*\bplaylist-panel\b|<div\b[^>]*class=["'][^"']*\brecommend-panel\b|$)/g;
+	let panelMatch;
+	while (panelMatch = panelRegex.exec(html)) {
+		const panel = panelMatch[1];
+		const lineName = panel.match(/<h3\b[^>]*>([\s\S]*?)<\/h3>/i)?.[1];
+		pushLibvioEpisodes(panel, origin, lineName ? stripTags(lineName) : void 0, episodes);
+	}
+	return uniqueEpisodesByUrl(episodes);
+}
+function parseLibvioPlayerIframeUrl(payload, pageUrl) {
+	const videoUrl = readStringField(payload, "url");
+	if (!videoUrl) throw new Error("Libvio playback URL missing");
+	const decodedVideoUrl = htmlDecode(videoUrl);
+	const sourceType = (readStringField(payload, "from") ?? "").toLowerCase();
+	if (sourceType === "iframe") return decodedVideoUrl;
+	if (sourceType === "vr2") {
+		const iframeUrl = new URL("/vid/plyr/vr2.php", pageUrl);
+		iframeUrl.searchParams.set("url", decodedVideoUrl);
+		const nextUrl = readStringField(payload, "link_next");
+		if (nextUrl) iframeUrl.searchParams.set("next", htmlDecode(nextUrl));
+		const videoId = readStringField(payload, "id");
+		if (videoId) iframeUrl.searchParams.set("id", videoId);
+		const episodeIndex = readStringField(payload, "nid");
+		if (episodeIndex) iframeUrl.searchParams.set("nid", episodeIndex);
+		return iframeUrl.toString();
+	}
+	throw new Error(`Libvio playback provider is not supported: ${sourceType || "unknown"}`);
+}
+function libvioProxyUrl(pageUrl) {
+	return `/api/video-sources/proxy?${new URLSearchParams({
+		sourceId: "libvio",
+		episodeUrl: pageUrl
+	})}`;
+}
+function parseLibvioVideoProxyResolution(html, pageUrl) {
+	const payload = parsePlayerPayload(html);
+	const videoUrl = readStringField(payload, "url");
+	if (!videoUrl) throw new Error("Libvio playback URL missing");
+	const decodedVideoUrl = htmlDecode(videoUrl);
+	const sourceType = (readStringField(payload, "from") ?? "").toLowerCase();
+	if (sourceType !== "vr2") throw new Error(`Libvio playback provider is not supported for proxy: ${sourceType || "unknown"}`);
+	return {
+		videoUrl: assertPublicHttpVideoUrl(decodedVideoUrl),
+		headers: { referer: pageUrl }
+	};
+}
+function parseLibvioPlayback(html, pageUrl) {
+	const payload = parsePlayerPayload(html);
+	if (!payload?.url) throw new Error("Libvio playback URL missing");
+	if ((readStringField(payload, "from") ?? "").toLowerCase() === "vr2") return {
+		kind: "video",
+		pageUrl,
+		videoUrl: libvioProxyUrl(pageUrl)
+	};
+	return {
+		kind: "iframe",
+		pageUrl,
+		iframeUrl: parseLibvioPlayerIframeUrl(payload, pageUrl)
+	};
+}
 function huaziDetailFromPayload(payload) {
 	const record = asRecord(normalizeHuaziData(payload));
 	return asRecord(record?.detail) ?? record;
@@ -23146,6 +23292,21 @@ var rules = [
 		}
 	},
 	{
+		id: "libvio",
+		label: LIBVIO_SOURCE_LABEL,
+		origin: libvioOrigin,
+		async search(keyword, fetcher) {
+			const origin = libvioOrigin();
+			return group("libvio", LIBVIO_SOURCE_LABEL, parseLibvioSearchResults(await fetchText(fetcher, `${origin}/search/-------------.html?wd=${encodeURIComponent(keyword)}`), origin));
+		},
+		async loadEpisodes(detailUrl, fetcher) {
+			return parseLibvioEpisodes(await fetchText(fetcher, detailUrl), new URL(detailUrl).origin);
+		},
+		async resolve(episodeUrl, fetcher) {
+			return parseLibvioPlayback(await fetchText(fetcher, episodeUrl), episodeUrl);
+		}
+	},
+	{
 		id: "enlienli",
 		label: "Enlienli",
 		origin: "https://enlienli.link",
@@ -23200,7 +23361,7 @@ function getRule(sourceId) {
 }
 function assertSourceUrl(rule, url) {
 	const parsed = new URL(url);
-	const origin = new URL(rule.origin);
+	const origin = new URL(ruleOrigin(rule));
 	if (parsed.hostname !== origin.hostname) throw new Error("Video source URL does not match source");
 	return parsed.toString();
 }
@@ -23222,9 +23383,56 @@ async function resolveVideoEpisode(sourceId, episodeUrl, fetcher = fetch) {
 	const rule = getRule(sourceId);
 	return rule.resolve(assertSourceUrl(rule, episodeUrl), fetcher);
 }
+async function resolveVideoProxy(sourceId, episodeUrl, fetcher) {
+	const rule = getRule(sourceId);
+	const safeEpisodeUrl = assertSourceUrl(rule, episodeUrl);
+	if (rule.id === "libvio") return parseLibvioVideoProxyResolution(await fetchText(fetcher, safeEpisodeUrl), safeEpisodeUrl);
+	throw new Error("Video source does not support proxy playback");
+}
+function proxyRequestHeaders(resolution, requestHeaders) {
+	const headers = new Headers({
+		accept: "*/*",
+		"user-agent": REQUEST_HEADERS["user-agent"]
+	});
+	Object.entries(resolution.headers ?? {}).forEach(([key, value]) => {
+		headers.set(key, value);
+	});
+	const range = requestHeaders.get("range");
+	if (range) headers.set("range", range);
+	return headers;
+}
+function proxyResponseHeaders(upstreamHeaders) {
+	const headers = new Headers();
+	[
+		"accept-ranges",
+		"content-length",
+		"content-range",
+		"content-type",
+		"etag",
+		"last-modified"
+	].forEach((key) => {
+		const value = upstreamHeaders.get(key);
+		if (value) headers.set(key, value);
+	});
+	headers.set("cache-control", "no-store");
+	if (!headers.has("content-type")) headers.set("content-type", "application/octet-stream");
+	return headers;
+}
+async function proxyVideoEpisode(sourceId, episodeUrl, requestHeaders, fetcher = fetch) {
+	const resolution = await resolveVideoProxy(sourceId, episodeUrl, fetcher);
+	const upstream = await fetcher(resolution.videoUrl, {
+		headers: proxyRequestHeaders(resolution, requestHeaders),
+		redirect: "follow"
+	});
+	if (!upstream.ok) throw new Error(`Video proxy request failed: ${upstream.status}`);
+	return new Response(upstream.body, {
+		status: upstream.status,
+		headers: proxyResponseHeaders(upstream.headers)
+	});
+}
 //#endregion
 //#region functions/api/video-sources.ts
-var onRequestGet$2 = async ({ request }) => {
+var onRequestGet$3 = async ({ request }) => {
 	const title = readSearchParam(request, "title");
 	const originalTitle = readSearchParam(request, "originalTitle");
 	const keyword = title || originalTitle;
@@ -23237,7 +23445,7 @@ var onRequestGet$2 = async ({ request }) => {
 };
 //#endregion
 //#region functions/api/video-sources/episodes.ts
-var onRequestGet$1 = async ({ request }) => {
+var onRequestGet$2 = async ({ request }) => {
 	const sourceId = readSearchParam(request, "sourceId");
 	const detailUrl = readSearchParam(request, "detailUrl");
 	if (!sourceId || !detailUrl) return apiError("Video source and detail URL are required.", 400);
@@ -23245,6 +23453,18 @@ var onRequestGet$1 = async ({ request }) => {
 		return json({ data: await loadVideoEpisodes(sourceId, detailUrl) }, { headers: noStoreHeaders() });
 	} catch {
 		return apiError("Video episodes failed to load. Please try again later.", 502);
+	}
+};
+//#endregion
+//#region functions/api/video-sources/proxy.ts
+var onRequestGet$1 = async ({ request }) => {
+	const sourceId = readSearchParam(request, "sourceId");
+	const episodeUrl = readSearchParam(request, "episodeUrl");
+	if (!sourceId || !episodeUrl) return apiError("Video source and episode URL are required.", 400);
+	try {
+		return await proxyVideoEpisode(sourceId, episodeUrl, request.headers);
+	} catch {
+		return apiError("Video stream failed to load. Please try again later.", 502);
 	}
 };
 //#endregion
@@ -23296,19 +23516,20 @@ async function dispatchApi(request, env) {
 	const url = new URL(request.url);
 	const { method } = request;
 	const path = url.pathname.replace(/\/+$/, "") || "/";
-	if (method === "GET" && path === "/api/recommendations") return asRouteHandler(onRequestGet$7)(routeContext(request, env));
-	if (method === "GET" && path === "/api/schedule") return asRouteHandler(onRequestGet$6)(routeContext(request, env));
-	if (method === "GET" && path === "/api/search") return asRouteHandler(onRequestGet$5)(routeContext(request, env));
+	if (method === "GET" && path === "/api/recommendations") return asRouteHandler(onRequestGet$8)(routeContext(request, env));
+	if (method === "GET" && path === "/api/schedule") return asRouteHandler(onRequestGet$7)(routeContext(request, env));
+	if (method === "GET" && path === "/api/search") return asRouteHandler(onRequestGet$6)(routeContext(request, env));
 	if (method === "POST" && path === "/api/auth/reset-password") return asRouteHandler(onRequestPost)(routeContext(request, env));
 	if (method === "POST" && path === "/api/auth/register") return asRouteHandler(onRequestPost$1)(routeContext(request, env));
 	if (method === "POST" && path === "/api/auth/invite-codes") return asRouteHandler(onRequestPost$2)(routeContext(request, env));
-	if (method === "GET" && path === "/api/video-sources") return asRouteHandler(onRequestGet$2)(routeContext(request, env));
-	if (method === "GET" && path === "/api/video-sources/episodes") return asRouteHandler(onRequestGet$1)(routeContext(request, env));
+	if (method === "GET" && path === "/api/video-sources") return asRouteHandler(onRequestGet$3)(routeContext(request, env));
+	if (method === "GET" && path === "/api/video-sources/episodes") return asRouteHandler(onRequestGet$2)(routeContext(request, env));
 	if (method === "GET" && path === "/api/video-sources/resolve") return asRouteHandler(onRequestGet)(routeContext(request, env));
+	if (method === "GET" && path === "/api/video-sources/proxy") return asRouteHandler(onRequestGet$1)(routeContext(request, env));
 	const commentsMatch = path.match(/^\/api\/subjects\/(\d+)\/comments$/);
-	if (method === "GET" && commentsMatch) return asRouteHandler(onRequestGet$3)(routeContext(request, env, { id: commentsMatch[1] }));
+	if (method === "GET" && commentsMatch) return asRouteHandler(onRequestGet$4)(routeContext(request, env, { id: commentsMatch[1] }));
 	const subjectMatch = path.match(/^\/api\/subjects\/(\d+)$/);
-	if (method === "GET" && subjectMatch) return asRouteHandler(onRequestGet$4)(routeContext(request, env, { id: subjectMatch[1] }));
+	if (method === "GET" && subjectMatch) return asRouteHandler(onRequestGet$5)(routeContext(request, env, { id: subjectMatch[1] }));
 	return apiError("API route not found.", 404);
 }
 function safeStaticPath(pathname) {
@@ -23377,7 +23598,19 @@ async function writeNodeResponse(response, output) {
 		output.end();
 		return;
 	}
-	output.end(Buffer.from(await response.arrayBuffer()));
+	const reader = response.body.getReader();
+	try {
+		while (true) {
+			const { done, value } = await reader.read();
+			if (done) break;
+			if (value && !output.write(Buffer.from(value))) await once(output, "drain");
+		}
+		output.end();
+	} catch (error) {
+		output.destroy(error instanceof Error ? error : new Error(String(error)));
+	} finally {
+		reader.releaseLock();
+	}
 }
 function startServer() {
 	const port = Number(process.env.PORT ?? 3e3);

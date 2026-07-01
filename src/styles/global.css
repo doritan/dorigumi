@@ -1024,7 +1024,7 @@ a {
   left: 50%;
   bottom: 0;
   z-index: 61;
-  width: min(760px, calc(100% - 28px));
+  width: min(960px, calc(100% - 28px));
   max-height: min(82vh, 720px);
   display: grid;
   gap: 14px;
@@ -1074,21 +1074,24 @@ a {
 
 .source-tabs {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
-  overflow-x: auto;
-  padding-bottom: 4px;
+  overflow: visible;
+  padding-bottom: 0;
 }
 
 .source-tabs button {
-  min-width: 112px;
+  width: fit-content;
+  max-width: 100%;
+  min-width: 132px;
   min-height: 48px;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: 8px;
-  padding: 0 12px;
+  padding: 8px 12px;
   text-align: left;
-  white-space: nowrap;
+  white-space: normal;
 }
 
 .source-tab-label {
@@ -1098,8 +1101,8 @@ a {
 }
 
 .source-tab-label span {
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
+  line-height: 1.25;
 }
 
 .source-tab-badge {

@@ -1,0 +1,10 @@
+[Unit]
+Description=Refresh Dorigumi Libvio video source origin
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=/home/ubuntu/dorigumi/current
+EnvironmentFile=-/home/ubuntu/dorigumi/.env
+ExecStart=/usr/bin/node /home/ubuntu/dorigumi/current/scripts/refresh-libvio-origin.mjs --env-path /home/ubuntu/dorigumi/.env --restart-service dorigumi

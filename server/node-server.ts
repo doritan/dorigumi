@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { extname, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { once } from "node:events";
 
 import { onRequestPost as inviteCodesRoute } from "../functions/api/auth/invite-codes";
 import { onRequestPost as registerRoute } from "../functions/api/auth/register";
@@ -13,6 +14,7 @@ import { onRequestGet as subjectRoute } from "../functions/api/subjects/[id]";
 import { onRequestGet as commentsRoute } from "../functions/api/subjects/[id]/comments";
 import { onRequestGet as videoSourcesRoute } from "../functions/api/video-sources";
 import { onRequestGet as videoEpisodesRoute } from "../functions/api/video-sources/episodes";
+import { onRequestGet as videoProxyRoute } from "../functions/api/video-sources/proxy";
 import { onRequestGet as videoResolveRoute } from "../functions/api/video-sources/resolve";
 import { apiError } from "../functions/_lib/http";
 
@@ -93,6 +95,9 @@ async function dispatchApi(request: Request, env: NodeEnv): Promise<Response> {
   }
   if (method === "GET" && path === "/api/video-sources/resolve") {
     return asRouteHandler(videoResolveRoute)(routeContext(request, env));
+  }
+  if (method === "GET" && path === "/api/video-sources/proxy") {
+    return asRouteHandler(videoProxyRoute)(routeContext(request, env));
   }
 
   const commentsMatch = path.match(/^\/api\/subjects\/(\d+)\/comments$/);
@@ -205,7 +210,21 @@ async function writeNodeResponse(response: Response, output: ServerResponse): Pr
     return;
   }
 
-  output.end(Buffer.from(await response.arrayBuffer()));
+  const reader = response.body.getReader();
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (value && !output.write(Buffer.from(value))) {
+        await once(output, "drain");
+      }
+    }
+    output.end();
+  } catch (error) {
+    output.destroy(error instanceof Error ? error : new Error(String(error)));
+  } finally {
+    reader.releaseLock();
+  }
 }
 
 export function startServer() {

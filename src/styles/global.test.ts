@@ -80,4 +80,18 @@ describe("global styles", () => {
     expect(bulkRule).toContain("bottom: calc(82px + env(safe-area-inset-bottom))");
     expect(cssRule(".subject-page.selecting-episodes")).toContain("padding-bottom");
   });
+
+  it("lets source picker names wrap instead of clipping labels", () => {
+    const sheetRule = cssRule(".source-picker-sheet");
+    const tabsRule = cssRule(".source-tabs");
+    const tabButtonRule = cssRule(".source-tabs button");
+    const labelRule = cssRule(".source-tab-label span");
+
+    expect(sheetRule).toContain("width: min(960px, calc(100% - 28px))");
+    expect(tabsRule).toContain("flex-wrap: wrap");
+    expect(tabsRule).not.toContain("overflow-x: auto");
+    expect(tabButtonRule).toContain("white-space: normal");
+    expect(labelRule).toContain("overflow-wrap: anywhere");
+    expect(labelRule).not.toContain("text-overflow: ellipsis");
+  });
 });

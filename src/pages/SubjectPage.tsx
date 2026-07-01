@@ -75,6 +75,13 @@ function updateScheduleLabel(airing: AiringInfo): string | null {
 
 function sourceRecommendation(sourceId: string): string | null {
   if (sourceId === "huazi") return "国内用户推荐该网站";
+  if (sourceId === "libvio") return "电视剧推荐";
+  return null;
+}
+
+function sourceRecommendationBadge(sourceId: string): string | null {
+  if (sourceId === "huazi") return "国内推荐";
+  if (sourceId === "libvio") return "电视剧推荐";
   return null;
 }
 
@@ -666,7 +673,7 @@ export function SubjectPage() {
               <>
                 <div className="source-tabs" role="tablist" aria-label="视频源">
                   {sourceGroups.map((group) => {
-                    const recommendation = sourceRecommendation(group.sourceId);
+                    const recommendationBadge = sourceRecommendationBadge(group.sourceId);
                     return (
                       <button
                         type="button"
@@ -678,7 +685,7 @@ export function SubjectPage() {
                       >
                         <span className="source-tab-label">
                           <span>{group.sourceLabel}</span>
-                          {recommendation ? <small className="source-tab-badge">国内推荐</small> : null}
+                          {recommendationBadge ? <small className="source-tab-badge">{recommendationBadge}</small> : null}
                         </span>
                         <strong>{group.results.length}</strong>
                       </button>
