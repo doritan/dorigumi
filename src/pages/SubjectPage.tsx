@@ -75,13 +75,11 @@ function updateScheduleLabel(airing: AiringInfo): string | null {
 
 function sourceRecommendation(sourceId: string): string | null {
   if (sourceId === "huazi") return "国内用户推荐该网站";
-  if (sourceId === "libvio") return "电视剧推荐";
   return null;
 }
 
 function sourceRecommendationBadge(sourceId: string): string | null {
   if (sourceId === "huazi") return "国内推荐";
-  if (sourceId === "libvio") return "电视剧推荐";
   return null;
 }
 

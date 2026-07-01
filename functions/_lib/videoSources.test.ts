@@ -8,9 +8,6 @@ import {
   parseHuaziEpisodes,
   parseHuaziPlayback,
   parseHuaziSearchResults,
-  parseLibvioEpisodes,
-  parseLibvioPlayback,
-  parseLibvioSearchResults,
   parseYhdmEpisodes,
   parseYhdmPlaybackData,
   parseYhdmSearchResults,
@@ -73,7 +70,7 @@ describe("videoSources", () => {
 
     const groups = await searchVideoSources("齐木楠雄的灾难第二季", fetcher as typeof fetch);
 
-    expect(groups.map((group) => group.sourceId)).toEqual(["age", "libvio", "enlienli", "huazi", "yhdm"]);
+    expect(groups.map((group) => group.sourceId)).toEqual(["age", "enlienli", "huazi", "yhdm"]);
     expect(requestedUrls.some((url) => url.includes("eacg1.com"))).toBe(false);
     expect(requestedUrls.some((url) => url.includes("r.jina.ai"))).toBe(false);
   });
@@ -243,87 +240,6 @@ describe("videoSources", () => {
     );
   });
 
-  it("parses Libvio search results, episodes, and playback pages", () => {
-    const searchHtml = `
-      <li class="col-md-6 col-sm-4 col-xs-3">
-        <div class="stui-vodlist__box">
-          <a class="stui-vodlist__thumb lazyload" href="/detail/714893376.html" title="Wistoria S2" data-original="https://img.example.test/wistoria.webp">
-            <span class="play hidden-xs"></span>
-            <span class="pic-text text-right">Episode 12</span>
-          </a>
-          <div class="stui-vodlist__detail">
-            <h4 class="title text-overflow"><a href="/detail/714893376.html" title="Wistoria S2">Wistoria S2</a></h4>
-          </div>
-        </div>
-      </li>
-    `;
-    const detailHtml = `
-      <a href="/w/714893376-1-1.html">Play now</a>
-      <div class="playlist-panel">
-        <div class="panel-head"><h3>BD5 playback</h3></div>
-        <ul class="stui-content__playlist clearfix">
-          <li><a href="/w/714893376-1-1.html">Episode 00</a></li>
-          <li><a href="/w/714893376-1-2.html">Episode 01</a></li>
-        </ul>
-      </div>
-      <div class="playlist-panel netdisk-panel">
-        <a class="netdisk-item" href="https://pan.quark.cn/s/example">4K archive</a>
-      </div>
-    `;
-    const playbackHtml = `
-      <script type="text/javascript">
-        var player_aaaa={"flag":"play","encrypt":3,"link":"\\/w\\/714893376-1-1.html","link_next":"\\/w\\/714893376-1-2.html","url":"https:\\/\\/v3.vbing.me\\/2026\\/fun\\/wistoria.mp4","from":"vr2","server":"no","id":"714893376","sid":1,"nid":1}
-      </script>
-    `;
-
-    expect(parseLibvioSearchResults(searchHtml)).toEqual([
-      expect.objectContaining({
-        sourceId: "libvio",
-        sourceLabel: "LIBVIO",
-        title: "Wistoria S2",
-        detailUrl: "https://libvio.host/detail/714893376.html",
-        cover: "https://img.example.test/wistoria.webp",
-        description: "Episode 12"
-      })
-    ]);
-    expect(parseLibvioEpisodes(detailHtml)).toEqual([
-      expect.objectContaining({
-        title: "Episode 00",
-        sort: 0,
-        sourceOrder: 1,
-        lineName: "BD5 playback",
-        url: "https://libvio.host/w/714893376-1-1.html"
-      }),
-      expect.objectContaining({
-        title: "Episode 01",
-        sort: 1,
-        sourceOrder: 1,
-        lineName: "BD5 playback",
-        url: "https://libvio.host/w/714893376-1-2.html"
-      })
-    ]);
-    expect(parseLibvioPlayback(playbackHtml, "https://libvio.host/w/714893376-1-1.html")).toEqual({
-      kind: "video",
-      pageUrl: "https://libvio.host/w/714893376-1-1.html",
-      videoUrl:
-        "/api/video-sources/proxy?sourceId=libvio&episodeUrl=https%3A%2F%2Flibvio.host%2Fw%2F714893376-1-1.html"
-    });
-  });
-
-  it("uses direct Libvio iframe player URLs when the playback payload provides them", () => {
-    const playbackHtml = `
-      <script type="text/javascript">
-        var player_aaaa={"flag":"play","url":"https:\\/\\/player.example.test\\/embed\\/wistoria","from":"iframe"}
-      </script>
-    `;
-
-    expect(parseLibvioPlayback(playbackHtml, "https://libvio.host/w/714893376-1-1.html")).toEqual({
-      kind: "iframe",
-      pageUrl: "https://libvio.host/w/714893376-1-1.html",
-      iframeUrl: "https://player.example.test/embed/wistoria"
-    });
-  });
-
   it("parses YHDM search results, episodes, and direct video playback", async () => {
     const searchHtml = `
       <div id="search_list">
@@ -409,12 +325,12 @@ describe("videoSources", () => {
 
     const groups = await searchVideoSources("杖与剑的魔剑谭 第二季", fetcher as typeof fetch);
 
-    expect(groups.map((group) => group.sourceId)).toEqual(["age", "libvio", "enlienli", "huazi", "yhdm"]);
+    expect(groups.map((group) => group.sourceId)).toEqual(["age", "enlienli", "huazi", "yhdm"]);
     expect(requestedUrls.some((url) => url.includes("gugu3.com"))).toBe(false);
     expect(requestedUrls.some((url) => url.includes("eacg1.com"))).toBe(false);
     expect(requestedUrls.some((url) => url.includes("huazidm.com"))).toBe(true);
     expect(requestedUrls.some((url) => url.includes("yhdm.one"))).toBe(true);
-    expect(requestedUrls.some((url) => url.includes("libvio.host"))).toBe(true);
+    expect(requestedUrls.some((url) => url.includes("libvio.host"))).toBe(false);
   });
 
   it("uses the Kazumi Enlienli search URL shape", async () => {
@@ -431,15 +347,4 @@ describe("videoSources", () => {
     );
   });
 
-  it("uses the Libvio search URL shape", async () => {
-    const requestedUrls: string[] = [];
-    const fetcher = async (url: RequestInfo | URL) => {
-      requestedUrls.push(String(url));
-      return new Response("", { status: 200 });
-    };
-
-    await searchVideoSources("Wistoria S2", fetcher as typeof fetch);
-
-    expect(requestedUrls).toContain("https://libvio.host/search/-------------.html?wd=Wistoria%20S2");
-  });
 });

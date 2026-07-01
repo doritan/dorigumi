@@ -22495,8 +22495,6 @@ var REQUEST_HEADERS = {
 var HUAZI_ORIGIN = "https://www.huazidm.com";
 var HUAZI_SOURCE_LABEL = "花子动漫";
 var YHDM_ORIGIN = "https://yhdm.one";
-var LIBVIO_DEFAULT_ORIGIN = "https://libvio.host";
-var LIBVIO_SOURCE_LABEL = "LIBVIO";
 var YHDM_SOURCE_LABEL = "樱花动漫";
 function sourceIdFromUrl(url) {
 	return encodeURIComponent(url);
@@ -22509,26 +22507,6 @@ function group(sourceId, sourceLabel, results, message, status) {
 		message,
 		results
 	};
-}
-function normalizeOrigin(value, fallback) {
-	const raw = value?.trim();
-	if (!raw) return fallback;
-	try {
-		const url = new URL(raw);
-		if (url.protocol !== "http:" && url.protocol !== "https:") return fallback;
-		url.pathname = "";
-		url.search = "";
-		url.hash = "";
-		return url.toString().replace(/\/$/, "");
-	} catch {
-		return fallback;
-	}
-}
-function envValue(name) {
-	return typeof process !== "undefined" ? process.env[name] : void 0;
-}
-function libvioOrigin() {
-	return normalizeOrigin(envValue("LIBVIO_ORIGIN"), LIBVIO_DEFAULT_ORIGIN);
 }
 function ruleOrigin(rule) {
 	return typeof rule.origin === "function" ? rule.origin() : rule.origin;
@@ -22553,22 +22531,6 @@ function absoluteUrl(base, href) {
 }
 function htmlDecode(value) {
 	return value.replace(/\\\//g, "/").replace(/&amp;/g, "&").replace(/&nbsp;/g, " ").replace(/&quot;/g, "\"").replace(/&#39;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").trim();
-}
-function isPrivateIpv4(hostname) {
-	const parts = hostname.split(".").map((part) => Number(part));
-	if (parts.length !== 4 || parts.some((part) => !Number.isInteger(part) || part < 0 || part > 255)) return false;
-	const [first, second] = parts;
-	return first === 0 || first === 10 || first === 127 || first === 100 && second >= 64 && second <= 127 || first === 169 && second === 254 || first === 172 && second >= 16 && second <= 31 || first === 192 && second === 168 || first >= 224;
-}
-function isUnsafeProxyHostname(hostname) {
-	const normalized = hostname.replace(/^\[|\]$/g, "").toLowerCase();
-	return normalized === "localhost" || normalized.endsWith(".localhost") || normalized === "::1" || normalized.startsWith("fc") || normalized.startsWith("fd") || normalized.startsWith("fe80") || isPrivateIpv4(normalized);
-}
-function assertPublicHttpVideoUrl(value) {
-	const parsed = new URL(value);
-	if (parsed.protocol !== "http:" && parsed.protocol !== "https:") throw new Error("Video proxy URL must use HTTP");
-	if (isUnsafeProxyHostname(parsed.hostname)) throw new Error("Video proxy URL host is not allowed");
-	return parsed.toString();
 }
 function stripTags(value) {
 	return htmlDecode(value.replace(/<[^>]*>/g, "").replace(/\s+/g, " "));
@@ -22982,110 +22944,6 @@ function parseEnlienliPlayback(html, pageUrl) {
 		headers: { referer: "https://enlienli.link/" }
 	};
 }
-function parseLibvioSearchResults(html, origin = libvioOrigin()) {
-	const results = [];
-	const itemRegex = /<li\b[^>]*>([\s\S]*?)<\/li>/g;
-	let itemMatch;
-	while (itemMatch = itemRegex.exec(html)) {
-		const item = itemMatch[1];
-		const anchor = item.match(/<a\b[^>]+href=["']([^"']*\/detail\/\d+\.html)["'][^>]*>/i);
-		if (!anchor) continue;
-		const detailUrl = absoluteUrl(`${origin}/`, anchor[1]);
-		const h4Title = item.match(/<h4\b[\s\S]*?<a\b[^>]*>([\s\S]*?)<\/a>/i)?.[1];
-		const title = readAttribute(anchor[0], "title") ?? (h4Title ? stripTags(h4Title) : "");
-		if (!title) continue;
-		const cover = readAttribute(anchor[0], "data-original") ?? readAttribute(anchor[0], "data-src") ?? readAttribute(anchor[0], "src");
-		const description = item.match(/<span\b[^>]*class=["'][^"']*\bpic-text\b[^"']*["'][^>]*>([\s\S]*?)<\/span>/i)?.[1];
-		results.push({
-			id: sourceIdFromUrl(detailUrl),
-			sourceId: "libvio",
-			sourceLabel: LIBVIO_SOURCE_LABEL,
-			title,
-			detailUrl,
-			cover: cover ? absoluteUrl(`${origin}/`, cover) : void 0,
-			description: description ? stripTags(description) : void 0
-		});
-	}
-	return uniqueByUrl(results);
-}
-function pushLibvioEpisodes(html, origin, lineName, episodes) {
-	const regex = /<a\b[^>]+href=["']([^"']*\/w\/\d+-(\d+)-(\d+)\.html)["'][^>]*>([\s\S]*?)<\/a>/g;
-	let match;
-	while (match = regex.exec(html)) {
-		const title = stripTags(match[4]);
-		if (!title || /^(play now|立即播放)$/i.test(title)) continue;
-		const fallbackSort = Number(match[3]);
-		episodes.push({
-			title,
-			sort: parseEpisodeSort(title, fallbackSort),
-			url: absoluteUrl(`${origin}/`, match[1]),
-			lineName,
-			sourceOrder: Number(match[2])
-		});
-	}
-}
-function parseLibvioEpisodes(html, origin = libvioOrigin()) {
-	const episodes = [];
-	const panelRegex = /<div\b[^>]*class=["'][^"']*\bplaylist-panel\b(?![^"']*\bnetdisk-panel\b)[^"']*["'][^>]*>([\s\S]*?)(?=<div\b[^>]*class=["'][^"']*\bplaylist-panel\b|<div\b[^>]*class=["'][^"']*\brecommend-panel\b|$)/g;
-	let panelMatch;
-	while (panelMatch = panelRegex.exec(html)) {
-		const panel = panelMatch[1];
-		const lineName = panel.match(/<h3\b[^>]*>([\s\S]*?)<\/h3>/i)?.[1];
-		pushLibvioEpisodes(panel, origin, lineName ? stripTags(lineName) : void 0, episodes);
-	}
-	return uniqueEpisodesByUrl(episodes);
-}
-function parseLibvioPlayerIframeUrl(payload, pageUrl) {
-	const videoUrl = readStringField(payload, "url");
-	if (!videoUrl) throw new Error("Libvio playback URL missing");
-	const decodedVideoUrl = htmlDecode(videoUrl);
-	const sourceType = (readStringField(payload, "from") ?? "").toLowerCase();
-	if (sourceType === "iframe") return decodedVideoUrl;
-	if (sourceType === "vr2") {
-		const iframeUrl = new URL("/vid/plyr/vr2.php", pageUrl);
-		iframeUrl.searchParams.set("url", decodedVideoUrl);
-		const nextUrl = readStringField(payload, "link_next");
-		if (nextUrl) iframeUrl.searchParams.set("next", htmlDecode(nextUrl));
-		const videoId = readStringField(payload, "id");
-		if (videoId) iframeUrl.searchParams.set("id", videoId);
-		const episodeIndex = readStringField(payload, "nid");
-		if (episodeIndex) iframeUrl.searchParams.set("nid", episodeIndex);
-		return iframeUrl.toString();
-	}
-	throw new Error(`Libvio playback provider is not supported: ${sourceType || "unknown"}`);
-}
-function libvioProxyUrl(pageUrl) {
-	return `/api/video-sources/proxy?${new URLSearchParams({
-		sourceId: "libvio",
-		episodeUrl: pageUrl
-	})}`;
-}
-function parseLibvioVideoProxyResolution(html, pageUrl) {
-	const payload = parsePlayerPayload(html);
-	const videoUrl = readStringField(payload, "url");
-	if (!videoUrl) throw new Error("Libvio playback URL missing");
-	const decodedVideoUrl = htmlDecode(videoUrl);
-	const sourceType = (readStringField(payload, "from") ?? "").toLowerCase();
-	if (sourceType !== "vr2") throw new Error(`Libvio playback provider is not supported for proxy: ${sourceType || "unknown"}`);
-	return {
-		videoUrl: assertPublicHttpVideoUrl(decodedVideoUrl),
-		headers: { referer: pageUrl }
-	};
-}
-function parseLibvioPlayback(html, pageUrl) {
-	const payload = parsePlayerPayload(html);
-	if (!payload?.url) throw new Error("Libvio playback URL missing");
-	if ((readStringField(payload, "from") ?? "").toLowerCase() === "vr2") return {
-		kind: "video",
-		pageUrl,
-		videoUrl: libvioProxyUrl(pageUrl)
-	};
-	return {
-		kind: "iframe",
-		pageUrl,
-		iframeUrl: parseLibvioPlayerIframeUrl(payload, pageUrl)
-	};
-}
 function huaziDetailFromPayload(payload) {
 	const record = asRecord(normalizeHuaziData(payload));
 	return asRecord(record?.detail) ?? record;
@@ -23292,21 +23150,6 @@ var rules = [
 		}
 	},
 	{
-		id: "libvio",
-		label: LIBVIO_SOURCE_LABEL,
-		origin: libvioOrigin,
-		async search(keyword, fetcher) {
-			const origin = libvioOrigin();
-			return group("libvio", LIBVIO_SOURCE_LABEL, parseLibvioSearchResults(await fetchText(fetcher, `${origin}/search/-------------.html?wd=${encodeURIComponent(keyword)}`), origin));
-		},
-		async loadEpisodes(detailUrl, fetcher) {
-			return parseLibvioEpisodes(await fetchText(fetcher, detailUrl), new URL(detailUrl).origin);
-		},
-		async resolve(episodeUrl, fetcher) {
-			return parseLibvioPlayback(await fetchText(fetcher, episodeUrl), episodeUrl);
-		}
-	},
-	{
 		id: "enlienli",
 		label: "Enlienli",
 		origin: "https://enlienli.link",
@@ -23384,9 +23227,7 @@ async function resolveVideoEpisode(sourceId, episodeUrl, fetcher = fetch) {
 	return rule.resolve(assertSourceUrl(rule, episodeUrl), fetcher);
 }
 async function resolveVideoProxy(sourceId, episodeUrl, fetcher) {
-	const rule = getRule(sourceId);
-	const safeEpisodeUrl = assertSourceUrl(rule, episodeUrl);
-	if (rule.id === "libvio") return parseLibvioVideoProxyResolution(await fetchText(fetcher, safeEpisodeUrl), safeEpisodeUrl);
+	assertSourceUrl(getRule(sourceId), episodeUrl);
 	throw new Error("Video source does not support proxy playback");
 }
 function proxyRequestHeaders(resolution, requestHeaders) {
@@ -23425,6 +23266,7 @@ async function proxyVideoEpisode(sourceId, episodeUrl, requestHeaders, fetcher =
 		redirect: "follow"
 	});
 	if (!upstream.ok) throw new Error(`Video proxy request failed: ${upstream.status}`);
+	if (/text\/html/i.test(upstream.headers.get("content-type") ?? "")) throw new Error("Video proxy resolved to an HTML page");
 	return new Response(upstream.body, {
 		status: upstream.status,
 		headers: proxyResponseHeaders(upstream.headers)

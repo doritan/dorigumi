@@ -10,55 +10,22 @@ describe("video source proxy route", () => {
     vi.unstubAllGlobals();
   });
 
-  it("proxies Libvio video bytes with the source page referer and range header", async () => {
-    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-      const url = String(input);
-
-      if (url === "https://libvio.host/w/714893376-1-1.html") {
-        return new Response(
-          `
-            <script>
-              var player_aaaa={"url":"https:\\/\\/v3.vbing.me\\/2026\\/fun\\/wistoria.mp4","from":"vr2","id":"714893376","nid":1}
-            </script>
-          `,
-          { headers: { "content-type": "text/html; charset=utf-8" } }
-        );
-      }
-
-      if (url === "https://v3.vbing.me/2026/fun/wistoria.mp4") {
-        const headers = new Headers(init?.headers);
-        expect(headers.get("referer")).toBe("https://libvio.host/w/714893376-1-1.html");
-        expect(headers.get("range")).toBe("bytes=0-99");
-
-        return new Response("video-chunk", {
-          status: 206,
-          headers: {
-            "accept-ranges": "bytes",
-            "content-length": "11",
-            "content-range": "bytes 0-10/514866655",
-            "content-type": "video/mp4"
-          }
-        });
-      }
-
-      return new Response("unexpected", { status: 500 });
-    });
+  it("rejects proxy requests for removed Libvio streams", async () => {
+    const fetchMock = vi.fn();
     vi.stubGlobal("fetch", fetchMock);
 
     const response = await proxyRoute(
       proxyContext(
         new Request(
-          "https://dorigumi.test/api/video-sources/proxy?sourceId=libvio&episodeUrl=https%3A%2F%2Flibvio.host%2Fw%2F714893376-1-1.html",
-          { headers: { range: "bytes=0-99" } }
+          "https://dorigumi.test/api/video-sources/proxy?sourceId=libvio&episodeUrl=https%3A%2F%2Flibvio.host%2Fw%2F4381-2-2.html"
         )
       )
     );
 
-    expect(response.status).toBe(206);
-    expect(response.headers.get("content-type")).toBe("video/mp4");
-    expect(response.headers.get("content-range")).toBe("bytes 0-10/514866655");
-    expect(response.headers.get("accept-ranges")).toBe("bytes");
-    expect(await response.text()).toBe("video-chunk");
-    expect(fetchMock).toHaveBeenCalledTimes(2);
+    const body = (await response.json()) as { error: { message: string } };
+
+    expect(response.status).toBe(502);
+    expect(body.error.message).toBe("Video stream failed to load. Please try again later.");
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });

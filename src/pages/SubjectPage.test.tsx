@@ -279,47 +279,6 @@ describe("SubjectPage", () => {
     expect(screen.getAllByText("国内用户推荐该网站").length).toBeGreaterThan(0);
   });
 
-  it("labels Libvio as recommended for TV series in the source picker", async () => {
-    getSubjectMock.mockResolvedValue(subjectFixture());
-    searchVideoResourcesMock.mockResolvedValue([
-      {
-        sourceId: "age",
-        sourceLabel: "AGE 动漫",
-        status: "empty",
-        results: []
-      },
-      {
-        sourceId: "libvio",
-        sourceLabel: "LIBVIO",
-        status: "ready",
-        results: [
-          {
-            id: "libvio-resource",
-            sourceId: "libvio",
-            sourceLabel: "LIBVIO",
-            title: "Wistoria S2",
-            detailUrl: "https://libvio.host/detail/714893376.html"
-          }
-        ]
-      }
-    ]);
-
-    render(
-      <MemoryRouter initialEntries={["/subject/42"]}>
-        <Routes>
-          <Route path="/subject/:id" element={<SubjectPage />} />
-        </Routes>
-      </MemoryRouter>
-    );
-
-    expect(await screen.findByText("测试番剧")).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole("button", { name: "开始播放" }));
-
-    expect(await screen.findByText("Wistoria S2")).toBeInTheDocument();
-    expect(screen.getAllByText("电视剧推荐").length).toBeGreaterThan(0);
-  });
-
   it("opens follow status actions from the follow button", async () => {
     getSubjectMock.mockResolvedValue(subjectFixture());
 
