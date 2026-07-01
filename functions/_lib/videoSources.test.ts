@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   parseAgeEpisodes,
   parseAgeSearchResults,
@@ -13,6 +13,8 @@ import {
   parseYhdmSearchResults,
   loadVideoEpisodes,
   resolveVideoEpisode,
+  proxyVideoEpisode,
+  proxyVideoResource,
   resolveYhdmPlayback,
   searchVideoSources
 } from "./videoSources";
@@ -165,6 +167,100 @@ describe("videoSources", () => {
     ]);
   });
 
+  it("proxies HLS manifests and rewrites playlist resources through same-origin URLs", async () => {
+    const requestedUrls: string[] = [];
+    const requestedRanges: Array<string | null> = [];
+    const fetcher = vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
+      const requestedUrl = String(url);
+      requestedUrls.push(requestedUrl);
+
+      if (requestedUrl === "https://enlienli.link/vod/play/id/373029/sid/1/nid/1.html") {
+        return new Response(
+          '<script>var player_aaaa={"url":"https:\\/\\/cdn.example.test\\/hls\\/index.m3u8","from":"lzm3u8"};</script>',
+          { headers: { "content-type": "text/html; charset=utf-8" } }
+        );
+      }
+
+      if (requestedUrl === "https://cdn.example.test/hls/index.m3u8") {
+        return new Response(
+          [
+            "#EXTM3U",
+            '#EXT-X-KEY:METHOD=AES-128,URI="key.key"',
+            "#EXTINF:10,",
+            "segment0.ts",
+            "#EXTINF:10,",
+            "https://media.example.test/hls/segment1.ts"
+          ].join("\n"),
+          { headers: { "content-type": "application/vnd.apple.mpegurl" } }
+        );
+      }
+
+      if (requestedUrl === "https://cdn.example.test/hls/segment0.ts") {
+        requestedRanges.push(new Headers(init?.headers).get("range"));
+        return new Response("segment", {
+          headers: {
+            "content-length": "7",
+            "content-type": "video/mp2t"
+          }
+        });
+      }
+
+      if (requestedUrl === "https://media.example.test/hls/segment1.ts") {
+        return new Response("remote-segment", {
+          headers: {
+            "content-length": "14",
+            "content-type": "video/mp2t"
+          }
+        });
+      }
+
+      throw new Error(`Unexpected request: ${requestedUrl}`);
+    });
+
+    const manifestResponse = await proxyVideoEpisode(
+      "enlienli",
+      "https://enlienli.link/vod/play/id/373029/sid/1/nid/1.html",
+      new Headers(),
+      fetcher as typeof fetch
+    );
+    const manifest = await manifestResponse.text();
+    const resourceMatches = Array.from(manifest.matchAll(/\/api\/video-sources\/proxy\?[^"\n]+/g)).map((match) => match[0]);
+
+    expect(manifestResponse.headers.get("content-type")).toContain("application/vnd.apple.mpegurl");
+    expect(resourceMatches).toHaveLength(3);
+    expect(manifest).not.toContain("\nsegment0.ts");
+    expect(manifest).not.toContain('URI="key.key"');
+
+    const segmentUrl = new URL(resourceMatches.find((url) => url.includes("segment0.ts")) ?? "", "https://dorigumi.test");
+    const segmentResponse = await proxyVideoResource(
+      "enlienli",
+      segmentUrl.searchParams.get("sessionId") ?? "",
+      segmentUrl.searchParams.get("resourceUrl") ?? "",
+      new Headers({ range: "bytes=0-3" }),
+      fetcher as typeof fetch
+    );
+
+    expect(await segmentResponse.text()).toBe("segment");
+    expect(segmentResponse.headers.get("content-type")).toBe("video/mp2t");
+    expect(requestedRanges).toEqual(["bytes=0-3"]);
+
+    const remoteSegmentUrl = new URL(resourceMatches.find((url) => url.includes("media.example.test")) ?? "", "https://dorigumi.test");
+    await expect(
+      proxyVideoResource(
+        "enlienli",
+        remoteSegmentUrl.searchParams.get("sessionId") ?? "",
+        remoteSegmentUrl.searchParams.get("resourceUrl") ?? "",
+        new Headers(),
+        fetcher as typeof fetch
+      )
+    ).resolves.toEqual(expect.objectContaining({ status: 200 }));
+
+    expect(requestedUrls).toContain("https://enlienli.link/vod/play/id/373029/sid/1/nid/1.html");
+    expect(requestedUrls).toContain("https://cdn.example.test/hls/index.m3u8");
+    expect(requestedUrls).toContain("https://cdn.example.test/hls/segment0.ts");
+    expect(requestedUrls).toContain("https://media.example.test/hls/segment1.ts");
+  });
+
   it("parses Huazi API search, episode, and playback payloads", () => {
     const searchPayload = {
       list: [
@@ -238,6 +334,41 @@ describe("videoSources", () => {
         }
       })
     );
+  });
+
+  it("prefers Huazi CTR episodes over the Q line for browser-compatible playback", () => {
+    const detailPayload = {
+      detail: {
+        vod_id: 3298,
+        play_sources: [
+          {
+            code: "q",
+            name: "Q线",
+            episodes: [{ name: "第1集" }]
+          },
+          {
+            code: "ctr",
+            name: "花子动漫ctr",
+            episodes: [{ name: "第01集" }]
+          }
+        ]
+      }
+    };
+
+    expect(parseHuaziEpisodes(detailPayload).slice(0, 2)).toEqual([
+      expect.objectContaining({
+        sort: 1,
+        sourceOrder: 2,
+        lineName: "花子动漫ctr",
+        url: "https://www.huazidm.com/w/3298#s=2&ep=1"
+      }),
+      expect.objectContaining({
+        sort: 1,
+        sourceOrder: 1,
+        lineName: "Q线",
+        url: "https://www.huazidm.com/w/3298#s=1&ep=1"
+      })
+    ]);
   });
 
   it("parses YHDM search results, episodes, and direct video playback", async () => {

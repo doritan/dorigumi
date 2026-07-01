@@ -31,6 +31,12 @@ type VideoProxyResolution = {
   videoUrl: string;
   headers?: Record<string, string>;
 };
+type VideoProxySession = {
+  sourceId: VideoSourceId;
+  allowedOrigins: Set<string>;
+  headers?: Record<string, string>;
+  expiresAt: number;
+};
 
 const REQUEST_HEADERS = {
   accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
@@ -42,6 +48,8 @@ const HUAZI_ORIGIN = "https://www.huazidm.com";
 const HUAZI_SOURCE_LABEL = "花子动漫";
 const YHDM_ORIGIN = "https://yhdm.one";
 const YHDM_SOURCE_LABEL = "樱花动漫";
+const VIDEO_PROXY_SESSION_TTL_MS = 2 * 60 * 60 * 1000;
+const videoProxySessions = new Map<string, VideoProxySession>();
 
 function sourceIdFromUrl(url: string): string {
   return encodeURIComponent(url);
@@ -139,6 +147,110 @@ function uniqueEpisodesByUrl(episodes: VideoEpisodeSource[]): VideoEpisodeSource
     }
   });
   return Array.from(byUrl.values());
+}
+
+function isHlsUrl(url: string): boolean {
+  return /\.m3u8(?:[?#]|$)/i.test(url);
+}
+
+function isHlsResponse(url: string, headers: Headers): boolean {
+  const contentType = headers.get("content-type") ?? "";
+  return isHlsUrl(url) || /mpegurl|application\/vnd\.apple\.mpegurl/i.test(contentType);
+}
+
+function isPrivateIpv4(hostname: string): boolean {
+  const parts = hostname.split(".").map((part) => Number(part));
+  if (parts.length !== 4 || parts.some((part) => !Number.isInteger(part) || part < 0 || part > 255)) return false;
+  const [first, second] = parts;
+  return (
+    first === 0 ||
+    first === 10 ||
+    first === 127 ||
+    first === 169 && second === 254 ||
+    first === 172 && second >= 16 && second <= 31 ||
+    first === 192 && second === 168
+  );
+}
+
+function isUnsafeProxyHostname(hostname: string): boolean {
+  const normalized = hostname.toLowerCase().replace(/^\[|\]$/g, "");
+  const isIpv6 = normalized.includes(":");
+  return (
+    normalized === "localhost" ||
+    normalized.endsWith(".localhost") ||
+    isIpv6 && (
+      normalized === "::1" ||
+      normalized.startsWith("fc") ||
+      normalized.startsWith("fd") ||
+      normalized.startsWith("fe80")
+    ) ||
+    isPrivateIpv4(normalized)
+  );
+}
+
+function isSafeProxyResourceUrl(url: URL): boolean {
+  return (url.protocol === "https:" || url.protocol === "http:") && !isUnsafeProxyHostname(url.hostname);
+}
+
+function videoProxySessionId(): string {
+  const cryptoApi = globalThis.crypto;
+  if (typeof cryptoApi?.randomUUID === "function") {
+    return cryptoApi.randomUUID().replace(/-/g, "");
+  }
+  return huaziClientId();
+}
+
+function cleanupVideoProxySessions(now = Date.now()): void {
+  videoProxySessions.forEach((session, sessionId) => {
+    if (session.expiresAt <= now) {
+      videoProxySessions.delete(sessionId);
+    }
+  });
+}
+
+function createVideoProxySession(sourceId: VideoSourceId, resolution: VideoProxyResolution): string {
+  cleanupVideoProxySessions();
+  const sessionId = videoProxySessionId();
+  videoProxySessions.set(sessionId, {
+    sourceId,
+    allowedOrigins: new Set([new URL(resolution.videoUrl).origin]),
+    headers: resolution.headers,
+    expiresAt: Date.now() + VIDEO_PROXY_SESSION_TTL_MS
+  });
+  return sessionId;
+}
+
+function videoProxyResourceUrl(sourceId: VideoSourceId, sessionId: string, resourceUrl: string): string {
+  const params = new URLSearchParams({ sourceId, sessionId, resourceUrl });
+  return `/api/video-sources/proxy?${params}`;
+}
+
+function proxiedHlsResourceUrl(sourceId: VideoSourceId, sessionId: string, baseUrl: string, resourceUrl: string): string | null {
+  const trimmed = htmlDecode(resourceUrl);
+  if (!trimmed || /^(?:data|blob|javascript):/i.test(trimmed)) return null;
+  const parsed = new URL(trimmed, baseUrl);
+  if (!isSafeProxyResourceUrl(parsed)) return null;
+  videoProxySessions.get(sessionId)?.allowedOrigins.add(parsed.origin);
+  return videoProxyResourceUrl(sourceId, sessionId, parsed.toString());
+}
+
+function rewriteHlsAttributeUris(line: string, sourceId: VideoSourceId, sessionId: string, baseUrl: string): string {
+  return line.replace(/URI=(["'])(.*?)\1/g, (match, quote: string, resourceUrl: string) => {
+    const proxied = proxiedHlsResourceUrl(sourceId, sessionId, baseUrl, resourceUrl);
+    return proxied ? `URI=${quote}${proxied}${quote}` : match;
+  });
+}
+
+function rewriteHlsManifest(manifest: string, sourceId: VideoSourceId, sessionId: string, baseUrl: string): string {
+  return manifest
+    .split(/\r?\n/)
+    .map((line) => {
+      const trimmed = line.trim();
+      if (!trimmed) return line;
+      if (trimmed.startsWith("#")) return rewriteHlsAttributeUris(line, sourceId, sessionId, baseUrl);
+      return proxiedHlsResourceUrl(sourceId, sessionId, baseUrl, trimmed) ?? line;
+    })
+    .join("\n");
 }
 
 function parseEpisodeSort(title: string, fallback: number): number {
@@ -674,10 +786,12 @@ export function parseHuaziEpisodes(payload: unknown): VideoEpisodeSource[] {
   if (!vodId) return [];
 
   const episodes: VideoEpisodeSource[] = [];
+  const sourcePreferences = new Map<number, number>();
   readArrayField(detail, "play_sources").forEach((source, sourceIndex) => {
     const sourceRecord = asRecord(source);
     const lineName = readStringField(sourceRecord, "name", "source_name");
     const sourceOrder = sourceIndex + 1;
+    sourcePreferences.set(sourceOrder, huaziSourcePreference(sourceRecord, sourceOrder));
 
     readArrayField(sourceRecord, "episodes").forEach((episode, episodeIndex) => {
       const episodeRecord = asRecord(episode);
@@ -693,7 +807,11 @@ export function parseHuaziEpisodes(payload: unknown): VideoEpisodeSource[] {
     });
   });
 
-  return uniqueEpisodesByUrl(episodes);
+  return uniqueEpisodesByUrl(episodes).sort((left, right) => {
+    const leftPreference = sourcePreferences.get(left.sourceOrder ?? 0) ?? left.sourceOrder ?? 0;
+    const rightPreference = sourcePreferences.get(right.sourceOrder ?? 0) ?? right.sourceOrder ?? 0;
+    return leftPreference - rightPreference || left.sort - right.sort;
+  });
 }
 
 export function parseHuaziPlayback(payload: unknown, pageUrl: string): VideoPlaybackResolution {
@@ -720,6 +838,16 @@ export function parseHuaziPlayback(payload: unknown, pageUrl: string): VideoPlay
     videoUrl: decodedPlayUrl,
     headers: mergedHeaders
   };
+}
+
+function huaziSourcePreference(source: JsonRecord | null, sourceOrder: number): number {
+  const sourceKey = [readStringField(source, "code", "source_code"), readStringField(source, "name", "source_name")]
+    .filter((value): value is string => Boolean(value))
+    .join(" ")
+    .toLowerCase();
+
+  if (sourceKey.includes("ctr")) return 0;
+  return sourceOrder;
 }
 
 export function parseYhdmSearchResults(html: string): VideoSourceResult[] {
@@ -988,9 +1116,16 @@ export async function resolveVideoEpisode(
 
 async function resolveVideoProxy(sourceId: string, episodeUrl: string, fetcher: FetchLike): Promise<VideoProxyResolution> {
   const rule = getRule(sourceId);
-  assertSourceUrl(rule, episodeUrl);
+  const resolution = await rule.resolve(assertSourceUrl(rule, episodeUrl), fetcher);
 
-  throw new Error("Video source does not support proxy playback");
+  if (resolution.kind !== "video" || !resolution.videoUrl) {
+    throw new Error("Video source does not support proxy playback");
+  }
+
+  return {
+    videoUrl: resolution.videoUrl,
+    headers: resolution.headers
+  };
 }
 
 function proxyRequestHeaders(resolution: VideoProxyResolution, requestHeaders: Headers): Headers {
@@ -1027,6 +1162,13 @@ function proxyResponseHeaders(upstreamHeaders: Headers): Headers {
   return headers;
 }
 
+function proxyHlsResponse(body: string, upstreamHeaders: Headers): Response {
+  const headers = proxyResponseHeaders(upstreamHeaders);
+  headers.delete("content-length");
+  headers.set("content-type", "application/vnd.apple.mpegurl; charset=utf-8");
+  return new Response(body, { headers });
+}
+
 export async function proxyVideoEpisode(
   sourceId: string,
   episodeUrl: string,
@@ -1034,6 +1176,7 @@ export async function proxyVideoEpisode(
   fetcher: FetchLike = fetch
 ): Promise<Response> {
   const resolution = await resolveVideoProxy(sourceId, episodeUrl, fetcher);
+  const sessionId = createVideoProxySession(getRule(sourceId).id, resolution);
   const upstream = await fetcher(resolution.videoUrl, {
     headers: proxyRequestHeaders(resolution, requestHeaders),
     redirect: "follow"
@@ -1042,6 +1185,53 @@ export async function proxyVideoEpisode(
   if (!upstream.ok) throw new Error(`Video proxy request failed: ${upstream.status}`);
   if (/text\/html/i.test(upstream.headers.get("content-type") ?? "")) {
     throw new Error("Video proxy resolved to an HTML page");
+  }
+  if (isHlsResponse(resolution.videoUrl, upstream.headers)) {
+    return proxyHlsResponse(
+      rewriteHlsManifest(await upstream.text(), getRule(sourceId).id, sessionId, resolution.videoUrl),
+      upstream.headers
+    );
+  }
+
+  return new Response(upstream.body, {
+    status: upstream.status,
+    headers: proxyResponseHeaders(upstream.headers)
+  });
+}
+
+export async function proxyVideoResource(
+  sourceId: string,
+  sessionId: string,
+  resourceUrl: string,
+  requestHeaders: Headers,
+  fetcher: FetchLike = fetch
+): Promise<Response> {
+  const rule = getRule(sourceId);
+  cleanupVideoProxySessions();
+
+  const session = videoProxySessions.get(sessionId);
+  if (!session || session.sourceId !== rule.id) throw new Error("Video proxy session is invalid");
+
+  const parsed = new URL(resourceUrl);
+  if (!isSafeProxyResourceUrl(parsed) || !session.allowedOrigins.has(parsed.origin)) {
+    throw new Error("Video proxy resource is not allowed");
+  }
+
+  const resolution = { videoUrl: parsed.toString(), headers: session.headers };
+  const upstream = await fetcher(resolution.videoUrl, {
+    headers: proxyRequestHeaders(resolution, requestHeaders),
+    redirect: "follow"
+  });
+
+  if (!upstream.ok) throw new Error(`Video proxy request failed: ${upstream.status}`);
+  if (/text\/html/i.test(upstream.headers.get("content-type") ?? "")) {
+    throw new Error("Video proxy resolved to an HTML page");
+  }
+  if (isHlsResponse(resolution.videoUrl, upstream.headers)) {
+    return proxyHlsResponse(
+      rewriteHlsManifest(await upstream.text(), rule.id, sessionId, resolution.videoUrl),
+      upstream.headers
+    );
   }
 
   return new Response(upstream.body, {

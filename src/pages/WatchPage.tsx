@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, RefreshCw } from "lucide-react";
+import Hls from "hls.js";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import {
   getSubject,
@@ -44,6 +45,45 @@ function pickSourceEpisode(episodes: VideoEpisodeSource[], currentEpisode: Episo
 
 function episodeLabel(episode: Episode): string {
   return `${episode.sort}. ${episode.nameCn || episode.name || "未命名"}`;
+}
+
+function isHlsVideoUrl(url: string): boolean {
+  return /\.m3u8(?:[?#]|$)/i.test(url);
+}
+
+function playableVideoUrl(sourceId: string, episodeUrl: string, playback: VideoPlaybackResolution): string {
+  if (playback.kind !== "video" || !isHlsVideoUrl(playback.videoUrl)) {
+    return playback.kind === "video" ? playback.videoUrl : "";
+  }
+
+  const params = new URLSearchParams({ sourceId, episodeUrl });
+  return `/api/video-sources/proxy?${params}`;
+}
+
+function HlsVideo({ isHls, videoUrl }: { isHls: boolean; videoUrl: string }) {
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video || !videoUrl) return;
+
+    if (isHls && Hls.isSupported() && !video.canPlayType("application/vnd.apple.mpegurl")) {
+      const hls = new Hls();
+      hls.loadSource(videoUrl);
+      hls.attachMedia(video);
+      return () => {
+        hls.destroy();
+        video.removeAttribute("src");
+      };
+    }
+
+    video.src = videoUrl;
+    return () => {
+      video.removeAttribute("src");
+    };
+  }, [isHls, videoUrl]);
+
+  return <video ref={videoRef} className="watch-video" controls playsInline autoPlay />;
 }
 
 export function WatchPage() {
@@ -243,6 +283,14 @@ export function WatchPage() {
   const anime = subjectState.data;
   const episodes = Array.isArray(anime.episodes) ? anime.episodes : [];
   const playbackElementKey = `${sourceEpisode?.url ?? currentEpisode.id}:${playbackReloadKey}`;
+  const videoUrl =
+    playbackState.status === "success" && playbackState.data.kind === "video" && sourceEpisode
+      ? playableVideoUrl(sourceId, sourceEpisode.url, playbackState.data)
+      : "";
+  const isHlsPlayback =
+    playbackState.status === "success" && playbackState.data.kind === "video"
+      ? isHlsVideoUrl(playbackState.data.videoUrl)
+      : false;
 
   return (
     <main className="page-stack watch-page">
@@ -279,14 +327,7 @@ export function WatchPage() {
         ) : null}
 
         {playbackState.status === "success" && playbackState.data.kind === "video" ? (
-          <video
-            key={playbackElementKey}
-            className="watch-video"
-            src={playbackState.data.videoUrl}
-            controls
-            playsInline
-            autoPlay
-          />
+          <HlsVideo key={playbackElementKey} isHls={isHlsPlayback} videoUrl={videoUrl} />
         ) : null}
 
         {playbackState.status === "success" && playbackState.data.kind === "iframe" ? (
