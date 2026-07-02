@@ -22496,6 +22496,9 @@ var HUAZI_ORIGIN = "https://www.huazidm.com";
 var HUAZI_SOURCE_LABEL = "花子动漫";
 var YHDM_ORIGIN = "https://yhdm.one";
 var YHDM_SOURCE_LABEL = "樱花动漫";
+var SOTVLA_ORIGIN = "https://www.sotvla.cc";
+var SOTVLA_PLAYER_ORIGIN = "https://ppl.sotvla6.cc";
+var SOTVLA_SOURCE_LABEL = "SOTVLA";
 var VIDEO_PROXY_SESSION_TTL_MS = 7200 * 1e3;
 var videoProxySessions = /* @__PURE__ */ new Map();
 function sourceIdFromUrl(url) {
@@ -22513,8 +22516,8 @@ function group(sourceId, sourceLabel, results, message, status) {
 function ruleOrigin(rule) {
 	return typeof rule.origin === "function" ? rule.origin() : rule.origin;
 }
-async function fetchText(fetcher, url) {
-	const response = await fetcher(url, {
+async function fetchText(fetcher, url, init) {
+	const response = await fetcher(url, init ?? {
 		headers: REQUEST_HEADERS,
 		redirect: "follow"
 	});
@@ -22527,7 +22530,9 @@ function absoluteUrl(base, href) {
 		"www.agedm.io",
 		"enlienli.link",
 		"www.huazidm.com",
-		"yhdm.one"
+		"yhdm.one",
+		"www.sotvla.cc",
+		"ppl.sotvla6.cc"
 	].includes(url.hostname)) url.protocol = "https:";
 	return url.toString();
 }
@@ -22763,8 +22768,8 @@ async function fetchJson(fetcher, url, init) {
 	if (!response.ok) throw new Error(`Video source request failed: ${response.status}`);
 	return response.json();
 }
-async function fetchJsonValue(fetcher, url) {
-	const response = await fetcher(url, {
+async function fetchJsonValue(fetcher, url, init) {
+	const response = await fetcher(url, init ?? {
 		headers: REQUEST_HEADERS,
 		redirect: "follow"
 	});
@@ -23188,6 +23193,116 @@ function yhdmPlaybackEndpoint(episodeUrl) {
 async function resolveYhdmPlayback(episodeUrl, fetcher) {
 	return parseYhdmPlaybackData(await fetchJsonValue(fetcher, yhdmPlaybackEndpoint(episodeUrl)), episodeUrl);
 }
+function parseSotvlaSearchResults(html) {
+	const results = [];
+	const articleRegex = /<article\b[^>]*class=["'][^"']*\bsearch-result-item\b[^"']*["'][^>]*>([\s\S]*?)<\/article>/g;
+	let articleMatch;
+	while (articleMatch = articleRegex.exec(html)) {
+		const item = articleMatch[1];
+		const titleAnchor = item.match(/<a\b[^>]*class=["'][^"']*\bsr-title\b[^"']*["'][^>]*>[\s\S]*?<\/a>/i)?.[0];
+		const detailHref = titleAnchor ? readAttribute(titleAnchor, "href") : void 0;
+		const title = titleAnchor ? stripTags(titleAnchor) : "";
+		if (!detailHref || !title) continue;
+		const detailUrl = absoluteUrl(`${SOTVLA_ORIGIN}/`, detailHref);
+		const cover = readImageSource(item.match(/<img\b[^>]*class=["'][^"']*\bsotv-poster-img\b[^"']*["'][^>]*>/i)?.[0] ?? item.match(/<img\b[^>]*>/i)?.[0] ?? "");
+		const description = item.match(/<div\b[^>]*class=["'][^"']*\bsr-source-line\b[^"']*["'][^>]*>([\s\S]*?)<\/div>/i)?.[1];
+		results.push({
+			id: sourceIdFromUrl(detailUrl),
+			sourceId: "sotvla",
+			sourceLabel: SOTVLA_SOURCE_LABEL,
+			title,
+			detailUrl,
+			cover: cover ? absoluteUrl(`${SOTVLA_ORIGIN}/`, cover) : void 0,
+			description: description ? stripTags(description) : void 0
+		});
+	}
+	return uniqueByUrl(results);
+}
+function parseSotvlaEpisodes(html) {
+	const lineNames = /* @__PURE__ */ new Map();
+	const tabRegex = /<button\b[^>]*data-src=["']([^"']+)["'][^>]*>[\s\S]*?<\/button>/g;
+	let tabMatch;
+	while (tabMatch = tabRegex.exec(html)) {
+		const sourceIndex = Number(tabMatch[1]);
+		const lineName = stripTags(tabMatch[0]);
+		if (Number.isFinite(sourceIndex) && lineName) lineNames.set(Math.floor(sourceIndex) + 1, lineName);
+	}
+	const episodes = [];
+	const anchorRegex = /<a\b[^>]*class=["'][^"']*\bplay-ep-pill\b[^"']*["'][^>]*>[\s\S]*?<\/a>/g;
+	let anchorMatch;
+	let fallbackSort = 1;
+	while (anchorMatch = anchorRegex.exec(html)) {
+		const anchor = anchorMatch[0];
+		const href = readAttribute(anchor, "href");
+		if (!href || !/\/play\.php\?/i.test(href)) continue;
+		const title = stripTags(anchor);
+		if (!title) continue;
+		const url = absoluteUrl(`${SOTVLA_ORIGIN}/`, href);
+		const parsed = new URL(url);
+		const rawSourceIndex = readAttribute(anchor, "data-progress-src") ?? parsed.searchParams.get("src");
+		const rawEpisodeIndex = readAttribute(anchor, "data-progress-ep") ?? parsed.searchParams.get("ep");
+		const sourceIndex = Number(rawSourceIndex);
+		const episodeIndex = Number(rawEpisodeIndex);
+		const sourceOrder = Number.isFinite(sourceIndex) ? Math.floor(sourceIndex) + 1 : void 0;
+		const sortFallback = Number.isFinite(episodeIndex) ? Math.floor(episodeIndex) + 1 : fallbackSort;
+		episodes.push({
+			title,
+			sort: parseEpisodeSort(title, sortFallback),
+			url,
+			lineName: sourceOrder ? lineNames.get(sourceOrder) : void 0,
+			sourceOrder
+		});
+		fallbackSort += 1;
+	}
+	return uniqueEpisodesByUrl(episodes);
+}
+function parseSotvlaPlayback(html, pageUrl) {
+	const iframe = html.match(/<iframe\b[^>]*id=["']play-player-iframe["'][^>]*>/i)?.[0] ?? html.match(/<iframe\b[^>]*>/i)?.[0];
+	const iframeSrc = iframe ? readAttribute(iframe, "src") : void 0;
+	if (!iframeSrc) throw new Error("SOTVLA playback iframe missing");
+	return {
+		kind: "iframe",
+		pageUrl,
+		iframeUrl: absoluteUrl(`${SOTVLA_ORIGIN}/`, iframeSrc)
+	};
+}
+function sotvlaPlayerApiToken(html) {
+	const token = html.match(/\bapiToken\s*:\s*(["'])(.*?)\1/)?.[2];
+	if (!token) throw new Error("SOTVLA player token missing");
+	return htmlDecode(token);
+}
+function parseSotvlaResolvedPlayback(payload, pageUrl) {
+	const record = asRecord(payload);
+	const code = readNumberField(record, "code");
+	if (code && code !== 200) throw new Error(readStringField(record, "msg", "message") ?? "SOTVLA playback resolve failed");
+	const videoUrl = readStringField(record, "url");
+	if (!videoUrl) throw new Error("SOTVLA playback URL missing");
+	return {
+		kind: "video",
+		pageUrl,
+		videoUrl: htmlDecode(videoUrl),
+		headers: { referer: `${SOTVLA_PLAYER_ORIGIN}/` }
+	};
+}
+async function resolveSotvlaPlayback(episodeUrl, fetcher) {
+	const iframe = parseSotvlaPlayback(await fetchText(fetcher, episodeUrl), episodeUrl);
+	if (iframe.kind !== "iframe") throw new Error("SOTVLA playback iframe missing");
+	const token = sotvlaPlayerApiToken(await fetchText(fetcher, iframe.iframeUrl, {
+		headers: {
+			...REQUEST_HEADERS,
+			referer: `${SOTVLA_ORIGIN}/`
+		},
+		redirect: "follow"
+	}));
+	return parseSotvlaResolvedPlayback(await fetchJsonValue(fetcher, `${SOTVLA_PLAYER_ORIGIN}/api/resolve.php?token=${encodeURIComponent(token)}`, {
+		headers: {
+			...REQUEST_HEADERS,
+			accept: "application/json,text/plain,*/*",
+			referer: `${SOTVLA_PLAYER_ORIGIN}/`
+		},
+		redirect: "follow"
+	}), episodeUrl);
+}
 function huaziSourceCode(payload, sourceOrder) {
 	const sourceCode = readStringField(asRecord(readArrayField(huaziDetailFromPayload(payload), "play_sources")[sourceOrder - 1]), "code", "source_code");
 	if (!sourceCode) throw new Error("Huazi source code missing");
@@ -23276,6 +23391,20 @@ var rules = [
 		async resolve(episodeUrl, fetcher) {
 			return resolveYhdmPlayback(episodeUrl, fetcher);
 		}
+	},
+	{
+		id: "sotvla",
+		label: SOTVLA_SOURCE_LABEL,
+		origin: SOTVLA_ORIGIN,
+		async search(keyword, fetcher) {
+			return group("sotvla", SOTVLA_SOURCE_LABEL, parseSotvlaSearchResults(await fetchText(fetcher, `${SOTVLA_ORIGIN}/search.php?q=${encodeURIComponent(keyword)}`)));
+		},
+		async loadEpisodes(detailUrl, fetcher) {
+			return parseSotvlaEpisodes(await fetchText(fetcher, detailUrl));
+		},
+		async resolve(episodeUrl, fetcher) {
+			return resolveSotvlaPlayback(episodeUrl, fetcher);
+		}
 	}
 ];
 function getRule(sourceId) {
@@ -23351,6 +23480,110 @@ function proxyHlsResponse(body, upstreamHeaders) {
 	headers.set("content-type", "application/vnd.apple.mpegurl; charset=utf-8");
 	return new Response(body, { headers });
 }
+function isPotentialPngWrappedMedia(sourceId, url, headers) {
+	const contentType = headers.get("content-type") ?? "";
+	return (sourceId === "sotvla" || sourceId === "enlienli") && (/image\/png/i.test(contentType) || /\.png(?:[?#]|$)/i.test(url.pathname));
+}
+function readUint32BE(bytes, offset) {
+	return (bytes[offset] << 24 | bytes[offset + 1] << 16 | bytes[offset + 2] << 8 | bytes[offset + 3]) >>> 0;
+}
+function pngPayloadOffset(bytes) {
+	const signature = [
+		137,
+		80,
+		78,
+		71,
+		13,
+		10,
+		26,
+		10
+	];
+	if (bytes.length < signature.length || signature.some((byte, index) => bytes[index] !== byte)) return null;
+	let offset = signature.length;
+	while (offset + 12 <= bytes.length) {
+		const length = readUint32BE(bytes, offset);
+		const typeOffset = offset + 4;
+		const chunkEnd = offset + 12 + length;
+		if (chunkEnd > bytes.length) return null;
+		if (bytes[typeOffset] === 73 && bytes[typeOffset + 1] === 69 && bytes[typeOffset + 2] === 78 && bytes[typeOffset + 3] === 68) return chunkEnd < bytes.length ? chunkEnd : null;
+		offset = chunkEnd;
+	}
+	return null;
+}
+function findTsPayloadOffset(bytes, offset) {
+	const limit = Math.min(bytes.length - 377, offset + 512);
+	for (let index = offset; index <= limit; index += 1) if (bytes[index] === 71 && bytes[index + 188] === 71 && bytes[index + 376] === 71) return index;
+	return null;
+}
+function findFmp4PayloadOffset(bytes, offset) {
+	const limit = Math.min(bytes.length - 8, offset + 512);
+	for (let index = offset; index <= limit; index += 1) {
+		const boxSize = readUint32BE(bytes, index);
+		if (boxSize >= 8 && index + boxSize <= bytes.length && bytes[index + 4] === 102 && bytes[index + 5] === 116 && bytes[index + 6] === 121 && bytes[index + 7] === 112) return index;
+	}
+	return null;
+}
+function unwrapPngWrappedMedia(bytes) {
+	const payloadOffset = pngPayloadOffset(bytes);
+	if (payloadOffset === null) return null;
+	const tsOffset = findTsPayloadOffset(bytes, payloadOffset);
+	if (tsOffset !== null) return {
+		body: bytes.subarray(tsOffset),
+		contentType: "video/mp2t"
+	};
+	const fmp4Offset = findFmp4PayloadOffset(bytes, payloadOffset);
+	if (fmp4Offset !== null) return {
+		body: bytes.subarray(fmp4Offset),
+		contentType: "video/mp4"
+	};
+	return null;
+}
+function parseByteRange(rangeHeader, totalLength) {
+	const match = rangeHeader?.match(/^bytes=(\d*)-(\d*)$/);
+	if (!match || totalLength <= 0) return null;
+	const [, rawStart, rawEnd] = match;
+	if (!rawStart && !rawEnd) return null;
+	let start;
+	let end;
+	if (!rawStart) {
+		const suffixLength = Number(rawEnd);
+		if (!Number.isInteger(suffixLength) || suffixLength <= 0) return null;
+		start = Math.max(totalLength - suffixLength, 0);
+		end = totalLength - 1;
+	} else {
+		start = Number(rawStart);
+		end = rawEnd ? Number(rawEnd) : totalLength - 1;
+	}
+	if (!Number.isInteger(start) || !Number.isInteger(end) || start < 0 || start >= totalLength || end < start) return null;
+	return {
+		start,
+		end: Math.min(end, totalLength - 1)
+	};
+}
+function arrayBufferFromBytes(bytes) {
+	const buffer = new ArrayBuffer(bytes.byteLength);
+	new Uint8Array(buffer).set(bytes);
+	return buffer;
+}
+function binaryProxyResponse(body, contentType, requestHeaders) {
+	const headers = new Headers({
+		"accept-ranges": "bytes",
+		"cache-control": "no-store",
+		"content-type": contentType
+	});
+	const range = parseByteRange(requestHeaders.get("range"), body.byteLength);
+	if (range) {
+		const partial = body.subarray(range.start, range.end + 1);
+		headers.set("content-length", String(partial.byteLength));
+		headers.set("content-range", `bytes ${range.start}-${range.end}/${body.byteLength}`);
+		return new Response(arrayBufferFromBytes(partial), {
+			status: 206,
+			headers
+		});
+	}
+	headers.set("content-length", String(body.byteLength));
+	return new Response(arrayBufferFromBytes(body), { headers });
+}
 async function proxyVideoEpisode(sourceId, episodeUrl, requestHeaders, fetcher = fetch) {
 	const resolution = await resolveVideoProxy(sourceId, episodeUrl, fetcher);
 	const sessionId = createVideoProxySession(getRule(sourceId).id, resolution);
@@ -23384,6 +23617,15 @@ async function proxyVideoResource(sourceId, sessionId, resourceUrl, requestHeade
 	if (!upstream.ok) throw new Error(`Video proxy request failed: ${upstream.status}`);
 	if (/text\/html/i.test(upstream.headers.get("content-type") ?? "")) throw new Error("Video proxy resolved to an HTML page");
 	if (isHlsResponse(resolution.videoUrl, upstream.headers)) return proxyHlsResponse(rewriteHlsManifest(await upstream.text(), rule.id, sessionId, resolution.videoUrl), upstream.headers);
+	if (isPotentialPngWrappedMedia(rule.id, parsed, upstream.headers)) {
+		const body = new Uint8Array(await upstream.arrayBuffer());
+		const unwrapped = unwrapPngWrappedMedia(body);
+		if (unwrapped) return binaryProxyResponse(unwrapped.body, unwrapped.contentType, requestHeaders);
+		return new Response(arrayBufferFromBytes(body), {
+			status: upstream.status,
+			headers: proxyResponseHeaders(upstream.headers)
+		});
+	}
 	return new Response(upstream.body, {
 		status: upstream.status,
 		headers: proxyResponseHeaders(upstream.headers)

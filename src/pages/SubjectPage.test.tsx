@@ -279,6 +279,42 @@ describe("SubjectPage", () => {
     expect(screen.getAllByText("国内用户推荐该网站").length).toBeGreaterThan(0);
   });
 
+  it("labels SOTVLA as recommended for TV dramas in the source picker", async () => {
+    getSubjectMock.mockResolvedValue(subjectFixture());
+    searchVideoResourcesMock.mockResolvedValue([
+      {
+        sourceId: "sotvla",
+        sourceLabel: "SOTVLA",
+        status: "ready",
+        results: [
+          {
+            id: "sotvla-resource",
+            sourceId: "sotvla",
+            sourceLabel: "SOTVLA",
+            title: "SOTVLA Result",
+            detailUrl: "https://www.sotvla.cc/detail.php?api_id=1&vod_id=66253"
+          }
+        ]
+      }
+    ]);
+
+    const { container } = render(
+      <MemoryRouter initialEntries={["/subject/42"]}>
+        <Routes>
+          <Route path="/subject/:id" element={<SubjectPage />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    await waitFor(() => expect(container.querySelector("button.play-action")).not.toBeNull());
+
+    fireEvent.click(container.querySelector("button.play-action") as HTMLButtonElement);
+
+    expect(await screen.findByText("SOTVLA Result")).toBeInTheDocument();
+    expect(screen.getAllByText("\u7535\u89c6\u5267\u63a8\u8350").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("\u7535\u89c6\u5267\u63a8\u8350\u8be5\u7f51\u7ad9").length).toBeGreaterThan(0);
+  });
+
   it("opens follow status actions from the follow button", async () => {
     getSubjectMock.mockResolvedValue(subjectFixture());
 

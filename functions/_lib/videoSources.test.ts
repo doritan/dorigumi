@@ -8,6 +8,9 @@ import {
   parseHuaziEpisodes,
   parseHuaziPlayback,
   parseHuaziSearchResults,
+  parseSotvlaEpisodes,
+  resolveSotvlaPlayback,
+  parseSotvlaSearchResults,
   parseYhdmEpisodes,
   parseYhdmPlaybackData,
   parseYhdmSearchResults,
@@ -18,6 +21,38 @@ import {
   resolveYhdmPlayback,
   searchVideoSources
 } from "./videoSources";
+
+function testTsSegment(): Uint8Array {
+  const segment = new Uint8Array(188 * 3);
+  segment[0] = 0x47;
+  segment[188] = 0x47;
+  segment[376] = 0x47;
+  return segment;
+}
+
+function testPngWrappedMedia(payload: Uint8Array): Uint8Array {
+  const png = new Uint8Array([
+    0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
+    0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52,
+    0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01,
+    0x08, 0x04, 0x00, 0x00, 0x00, 0xb5, 0x1c, 0x0c,
+    0x02, 0x00, 0x00, 0x00, 0x0b, 0x49, 0x44, 0x41,
+    0x54, 0x78, 0x9c, 0x63, 0xfa, 0xcf, 0x00, 0x00,
+    0x02, 0x07, 0x01, 0x02, 0x9a, 0x1c, 0x31, 0x71,
+    0x00, 0x00, 0x00, 0x00, 0x49, 0x45, 0x4e, 0x44,
+    0xae, 0x42, 0x60, 0x82
+  ]);
+  const wrapped = new Uint8Array(png.length + payload.length);
+  wrapped.set(png, 0);
+  wrapped.set(payload, png.length);
+  return wrapped;
+}
+
+function testArrayBuffer(bytes: Uint8Array): ArrayBuffer {
+  const buffer = new ArrayBuffer(bytes.byteLength);
+  new Uint8Array(buffer).set(bytes);
+  return buffer;
+}
 
 describe("videoSources", () => {
   it("parses AGE search results and grouped episode links", () => {
@@ -72,7 +107,7 @@ describe("videoSources", () => {
 
     const groups = await searchVideoSources("齐木楠雄的灾难第二季", fetcher as typeof fetch);
 
-    expect(groups.map((group) => group.sourceId)).toEqual(["age", "enlienli", "huazi", "yhdm"]);
+    expect(groups.map((group) => group.sourceId)).toEqual(["age", "enlienli", "huazi", "yhdm", "sotvla"]);
     expect(requestedUrls.some((url) => url.includes("eacg1.com"))).toBe(false);
     expect(requestedUrls.some((url) => url.includes("r.jina.ai"))).toBe(false);
   });
@@ -261,6 +296,130 @@ describe("videoSources", () => {
     expect(requestedUrls).toContain("https://media.example.test/hls/segment1.ts");
   });
 
+  it("unwraps SOTVLA PNG-wrapped TS resources for desktop HLS playback", async () => {
+    const tsSegment = testTsSegment();
+    const requestedUrls: string[] = [];
+    const fetcher = vi.fn(async (url: RequestInfo | URL) => {
+      const requestedUrl = String(url);
+      requestedUrls.push(requestedUrl);
+
+      if (requestedUrl === "https://www.sotvla.cc/play.php?api_id=1&vod_id=66253&src=0&ep=0") {
+        return new Response(
+          '<iframe id="play-player-iframe" src="https://ppl.sotvla6.cc/?url=&amp;url=https%3A%2F%2Fwww.iqiyi.com%2Fv_test.html"></iframe>',
+          { status: 200 }
+        );
+      }
+
+      if (requestedUrl === "https://ppl.sotvla6.cc/?url=&url=https%3A%2F%2Fwww.iqiyi.com%2Fv_test.html") {
+        return new Response('<script>const playerConfig = { apiToken: "public-player-token" };</script>', {
+          status: 200
+        });
+      }
+
+      if (requestedUrl === "https://ppl.sotvla6.cc/api/resolve.php?token=public-player-token") {
+        return new Response(JSON.stringify({ code: 200, type: "m3u8", url: "https://png.ruyijx.com/m3u8/test.m3u8" }), {
+          status: 200,
+          headers: { "content-type": "application/json" }
+        });
+      }
+
+      if (requestedUrl === "https://png.ruyijx.com/m3u8/test.m3u8") {
+        return new Response(
+          ["#EXTM3U", "#EXT-X-TARGETDURATION:10", "#EXTINF:6,", "https://static.yximgs.com/udata/pkg/test.png"].join("\n"),
+          { status: 200, headers: { "content-type": "application/vnd.apple.mpegurl" } }
+        );
+      }
+
+      if (requestedUrl === "https://static.yximgs.com/udata/pkg/test.png") {
+        return new Response(testArrayBuffer(testPngWrappedMedia(tsSegment)), {
+          status: 200,
+          headers: { "content-length": String(tsSegment.length + 68), "content-type": "image/png" }
+        });
+      }
+
+      throw new Error(`Unexpected request: ${requestedUrl}`);
+    });
+
+    const manifestResponse = await proxyVideoEpisode(
+      "sotvla",
+      "https://www.sotvla.cc/play.php?api_id=1&vod_id=66253&src=0&ep=0",
+      new Headers(),
+      fetcher as typeof fetch
+    );
+    const manifest = await manifestResponse.text();
+    const resourceMatch = manifest.match(/\/api\/video-sources\/proxy\?[^"\n]+/);
+    expect(resourceMatch).not.toBeNull();
+
+    const resourceUrl = new URL(resourceMatch?.[0] ?? "", "https://dorigumi.test");
+    const segmentResponse = await proxyVideoResource(
+      "sotvla",
+      resourceUrl.searchParams.get("sessionId") ?? "",
+      resourceUrl.searchParams.get("resourceUrl") ?? "",
+      new Headers(),
+      fetcher as typeof fetch
+    );
+    const body = new Uint8Array(await segmentResponse.arrayBuffer());
+
+    expect(segmentResponse.headers.get("content-type")).toBe("video/mp2t");
+    expect(segmentResponse.headers.get("content-length")).toBe(String(tsSegment.length));
+    expect(body).toEqual(tsSegment);
+    expect(requestedUrls).toContain("https://static.yximgs.com/udata/pkg/test.png");
+  });
+
+  it("unwraps Enlienli PNG-wrapped TS resources for desktop HLS playback", async () => {
+    const tsSegment = testTsSegment();
+    const fetcher = vi.fn(async (url: RequestInfo | URL) => {
+      const requestedUrl = String(url);
+
+      if (requestedUrl === "https://enlienli.link/vod/play/id/353401/sid/8/nid/1.html") {
+        return new Response(
+          '<script>var player_aaaa={"url":"https:\\/\\/qp.omofun111.top\\/m3u8\\/1777803924.m3u8","from":"lzm3u8"};</script>',
+          { status: 200, headers: { "content-type": "text/html; charset=utf-8" } }
+        );
+      }
+
+      if (requestedUrl === "https://qp.omofun111.top/m3u8/1777803924.m3u8") {
+        return new Response(
+          ["#EXTM3U", "#EXT-X-VERSION:3", "#EXTINF:4.629622,", "https://ali-ec.static.yximgs.com/bs2/imageGameZone/image/test.png"].join("\n"),
+          { status: 200, headers: { "content-type": "application/vnd.apple.mpegurl" } }
+        );
+      }
+
+      if (requestedUrl === "https://ali-ec.static.yximgs.com/bs2/imageGameZone/image/test.png") {
+        return new Response(testArrayBuffer(testPngWrappedMedia(tsSegment)), {
+          status: 200,
+          headers: { "content-length": String(tsSegment.length + 68), "content-type": "image/png" }
+        });
+      }
+
+      throw new Error(`Unexpected request: ${requestedUrl}`);
+    });
+
+    const manifestResponse = await proxyVideoEpisode(
+      "enlienli",
+      "https://enlienli.link/vod/play/id/353401/sid/8/nid/1.html",
+      new Headers(),
+      fetcher as typeof fetch
+    );
+    const manifest = await manifestResponse.text();
+    const resourceMatch = manifest.match(/\/api\/video-sources\/proxy\?[^"\n]+/);
+    expect(resourceMatch).not.toBeNull();
+
+    const resourceUrl = new URL(resourceMatch?.[0] ?? "", "https://dorigumi.test");
+    const segmentResponse = await proxyVideoResource(
+      "enlienli",
+      resourceUrl.searchParams.get("sessionId") ?? "",
+      resourceUrl.searchParams.get("resourceUrl") ?? "",
+      new Headers(),
+      fetcher as typeof fetch
+    );
+    const body = new Uint8Array(await segmentResponse.arrayBuffer());
+
+    expect(segmentResponse.headers.get("content-type")).toBe("video/mp2t");
+    expect(segmentResponse.headers.get("content-length")).toBe(String(tsSegment.length));
+    expect(body).toEqual(tsSegment);
+  });
+
   it("parses Huazi API search, episode, and playback payloads", () => {
     const searchPayload = {
       list: [
@@ -447,6 +606,103 @@ describe("videoSources", () => {
     expect(requestedUrls).toEqual(["https://yhdm.one/_get_plays/2025004257/ep1"]);
   });
 
+  it("parses SOTVLA search results, episodes, and direct HLS playback", async () => {
+    const searchHtml = `
+      <article class="search-result-item">
+        <a href="/detail.php?api_id=1&amp;vod_id=66253" class="sr-poster">
+          <img class="sotv-poster-img" src="https://img.example.test/poster.jpg" alt="">
+        </a>
+        <div class="sr-main">
+          <a href="/detail.php?api_id=1&amp;vod_id=66253" class="sr-title">狂飙</a>
+          <div class="sr-line sr-source-line">
+            <span class="sr-label sr-label-accent">播放源：</span>
+            <span class="sr-value">无广告资源</span>
+          </div>
+        </div>
+      </article>
+    `;
+    const detailHtml = `
+      <div class="play-source-tabs">
+        <button type="button" class="play-source-tab is-active" data-src="0">QY</button>
+      </div>
+      <div class="play-ep-panel" data-src-panel="0">
+        <a class="play-ep-pill play-ep-pill--track" href="/play.php?api_id=1&amp;vod_id=66253&amp;src=0&amp;ep=0" data-progress-src="0" data-progress-ep="0">第1集</a>
+        <a class="play-ep-pill play-ep-pill--track" href="/play.php?api_id=1&amp;vod_id=66253&amp;src=0&amp;ep=1" data-progress-src="0" data-progress-ep="1">第2集</a>
+      </div>
+    `;
+    const playbackHtml = `
+      <iframe id="play-player-iframe" src="https://ppl.sotvla6.cc/?url=&amp;url=https%3A%2F%2Fwww.iqiyi.com%2Fv_xkt6z3z798.html" allowfullscreen></iframe>
+    `;
+    const playerHtml = `
+      <script>
+        const playerConfig = {
+          videoUrl: "https://www.iqiyi.com/v_xkt6z3z798.html",
+          apiToken: "public-player-token"
+        };
+      </script>
+    `;
+    const requestedUrls: string[] = [];
+    const fetcher = async (url: RequestInfo | URL) => {
+      requestedUrls.push(String(url));
+      if (String(url) === "https://www.sotvla.cc/play.php?api_id=1&vod_id=66253&src=0&ep=0") {
+        return new Response(playbackHtml, { status: 200 });
+      }
+      if (String(url) === "https://ppl.sotvla6.cc/?url=&url=https%3A%2F%2Fwww.iqiyi.com%2Fv_xkt6z3z798.html") {
+        return new Response(playerHtml, { status: 200 });
+      }
+      if (String(url) === "https://ppl.sotvla6.cc/api/resolve.php?token=public-player-token") {
+        return new Response(JSON.stringify({ code: 200, type: "m3u8", url: "https://cdn.example.test/sotvla/index.m3u8" }), {
+          status: 200,
+          headers: { "content-type": "application/json" }
+        });
+      }
+      throw new Error(`Unexpected request: ${String(url)}`);
+    };
+
+    expect(parseSotvlaSearchResults(searchHtml)).toEqual([
+      expect.objectContaining({
+        sourceId: "sotvla",
+        sourceLabel: "SOTVLA",
+        title: "狂飙",
+        detailUrl: "https://www.sotvla.cc/detail.php?api_id=1&vod_id=66253",
+        cover: "https://img.example.test/poster.jpg",
+        description: "播放源： 无广告资源"
+      })
+    ]);
+    expect(parseSotvlaEpisodes(detailHtml)).toEqual([
+      expect.objectContaining({
+        title: "第1集",
+        sort: 1,
+        sourceOrder: 1,
+        lineName: "QY",
+        url: "https://www.sotvla.cc/play.php?api_id=1&vod_id=66253&src=0&ep=0"
+      }),
+      expect.objectContaining({
+        title: "第2集",
+        sort: 2,
+        sourceOrder: 1,
+        lineName: "QY",
+        url: "https://www.sotvla.cc/play.php?api_id=1&vod_id=66253&src=0&ep=1"
+      })
+    ]);
+    await expect(
+      resolveSotvlaPlayback("https://www.sotvla.cc/play.php?api_id=1&vod_id=66253&src=0&ep=0", fetcher as typeof fetch)
+    ).resolves.toEqual(
+      expect.objectContaining({
+        kind: "video",
+        videoUrl: "https://cdn.example.test/sotvla/index.m3u8",
+        headers: {
+          referer: "https://ppl.sotvla6.cc/"
+        }
+      })
+    );
+    expect(requestedUrls).toEqual([
+      "https://www.sotvla.cc/play.php?api_id=1&vod_id=66253&src=0&ep=0",
+      "https://ppl.sotvla6.cc/?url=&url=https%3A%2F%2Fwww.iqiyi.com%2Fv_xkt6z3z798.html",
+      "https://ppl.sotvla6.cc/api/resolve.php?token=public-player-token"
+    ]);
+  });
+
   it("keeps Huazi and YHDM in source order and does not request removed sources", async () => {
     const requestedUrls: string[] = [];
     const fetcher = async (url: RequestInfo | URL) => {
@@ -456,11 +712,12 @@ describe("videoSources", () => {
 
     const groups = await searchVideoSources("杖与剑的魔剑谭 第二季", fetcher as typeof fetch);
 
-    expect(groups.map((group) => group.sourceId)).toEqual(["age", "enlienli", "huazi", "yhdm"]);
+    expect(groups.map((group) => group.sourceId)).toEqual(["age", "enlienli", "huazi", "yhdm", "sotvla"]);
     expect(requestedUrls.some((url) => url.includes("gugu3.com"))).toBe(false);
     expect(requestedUrls.some((url) => url.includes("eacg1.com"))).toBe(false);
     expect(requestedUrls.some((url) => url.includes("huazidm.com"))).toBe(true);
     expect(requestedUrls.some((url) => url.includes("yhdm.one"))).toBe(true);
+    expect(requestedUrls.some((url) => url.includes("sotvla.cc"))).toBe(true);
     expect(requestedUrls.some((url) => url.includes("libvio.host"))).toBe(false);
   });
 

@@ -75,11 +75,13 @@ function updateScheduleLabel(airing: AiringInfo): string | null {
 
 function sourceRecommendation(sourceId: string): string | null {
   if (sourceId === "huazi") return "国内用户推荐该网站";
+  if (sourceId === "sotvla") return "\u7535\u89c6\u5267\u63a8\u8350\u8be5\u7f51\u7ad9";
   return null;
 }
 
 function sourceRecommendationBadge(sourceId: string): string | null {
   if (sourceId === "huazi") return "国内推荐";
+  if (sourceId === "sotvla") return "\u7535\u89c6\u5267\u63a8\u8350";
   return null;
 }
 
