@@ -458,7 +458,7 @@ describe("SubjectPage", () => {
     fireEvent.click(screen.getByRole("button", { name: /1\./ }));
 
     expect(screen.queryByText("第 1 集")).not.toBeInTheDocument();
-    expect(screen.getByText("已选择 1 集")).toBeInTheDocument();
+    expect(screen.getByText("已选 1 集")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /1\./ })).toHaveClass("selected");
   });
 

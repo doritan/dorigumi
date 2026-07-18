@@ -589,7 +589,7 @@ export function SubjectPage() {
 
       {isSelectingEpisodes ? (
         <div className="episode-bulk-bar" role="region" aria-label="批量设置集数状态">
-          <span>已选择 {selectedEpisodeCount} 集</span>
+          <span>已选 {selectedEpisodeCount} 集</span>
           <button type="button" disabled={!selectedEpisodeCount} onClick={() => void markSelectedEpisodesWatched()}>
             标记看过
           </button>

@@ -17,10 +17,13 @@ function cssRules(selector: string): string {
 }
 
 describe("global styles", () => {
-  it("matches the page chrome background to the logo black", () => {
-    expect(cssRule(":root")).toContain("--bg: #000000");
-    expect(cssRule(".top-bar")).toContain("background: rgba(0, 0, 0, 0.92)");
-    expect(cssRule(".bottom-nav")).toContain("background: rgba(0, 0, 0, 0.94)");
+  it("uses a fully opaque top bar over the dark app canvas", () => {
+    expect(cssRule(":root")).toContain("--bg: #05080a");
+    expect(cssRule(".top-bar")).toContain("background: var(--bg)");
+    expect(cssRule(".top-bar")).toContain("backdrop-filter: none");
+    expect(cssRule(".top-bar")).not.toContain("background: linear-gradient");
+    expect(cssRule(".bottom-nav")).toContain("background: rgba(14, 19, 23, 0.8)");
+    expect(cssRule(".bottom-nav")).toContain("border-radius: var(--radius-large)");
   });
 
   it("uses vertical rectangular character images", () => {
@@ -33,7 +36,7 @@ describe("global styles", () => {
 
   it("keeps the top navigation visible above subject overlays", () => {
     expect(cssRule(".top-bar")).toContain("z-index: 50");
-    expect(cssRule(".subject-overlay")).toContain("top: calc(74px + env(safe-area-inset-top))");
+    expect(cssRule(".subject-overlay")).toContain("top: calc(78px + env(safe-area-inset-top))");
     expect(cssRule(".subject-overlay")).not.toContain("inset: 0");
   });
 
@@ -43,7 +46,7 @@ describe("global styles", () => {
 
     expect(buttonRule).toContain("padding: 0");
     expect(buttonRule).toContain("aspect-ratio: 1 / 1");
-    expect(buttonRule).toContain("flex: 0 0 42px");
+    expect(buttonRule).toContain("flex: 0 0 44px");
     expect(buttonRule).toContain("overflow: hidden");
     expect(avatarRule).toContain("width: 100%");
     expect(avatarRule).toContain("height: 100%");
@@ -62,8 +65,8 @@ describe("global styles", () => {
   it("styles watched episode buttons as selected", () => {
     const rule = cssRule(".episode-grid button.watched");
 
-    expect(rule).toContain("background: var(--brand)");
-    expect(rule).toContain("color: #001113");
+    expect(rule).toContain("background: rgba(40, 214, 208, 0.16)");
+    expect(rule).toContain("color: var(--brand-strong)");
   });
 
   it("styles subject airing metadata and staff rows", () => {
@@ -77,8 +80,16 @@ describe("global styles", () => {
 
     expect(cssRule(".episode-grid button.selected")).toContain("box-shadow");
     expect(bulkRule).toContain("position: fixed");
-    expect(bulkRule).toContain("bottom: calc(82px + env(safe-area-inset-bottom))");
+    expect(bulkRule).toContain("bottom: calc(96px + env(safe-area-inset-bottom))");
     expect(cssRule(".subject-page.selecting-episodes")).toContain("padding-bottom");
+  });
+
+  it("keeps the mobile episode multi-select bar compact and on one row", () => {
+    expect(css).toContain("@media (max-width: 480px)");
+    expect(cssRules(".episode-bulk-bar")).toContain("flex-wrap: nowrap");
+    expect(cssRules(".episode-bulk-bar")).toContain("padding: 6px");
+    expect(cssRules(".episode-bulk-bar span")).toContain("white-space: nowrap");
+    expect(cssRules(".episode-bulk-bar button")).toContain("font-size: 13px");
   });
 
   it("lets source picker names wrap instead of clipping labels", () => {
@@ -93,5 +104,64 @@ describe("global styles", () => {
     expect(tabButtonRule).toContain("white-space: normal");
     expect(labelRule).toContain("overflow-wrap: anywhere");
     expect(labelRule).not.toContain("text-overflow: ellipsis");
+  });
+
+  it("provides press feedback and accessible motion alternatives", () => {
+    expect(cssRule(".anime-card:active")).toContain("transform: scale(0.985)");
+    expect(css).toContain("@media (prefers-reduced-motion: reduce)");
+    expect(css).toContain("@media (prefers-reduced-transparency: reduce)");
+    expect(css).toContain("@media (prefers-contrast: more)");
+  });
+
+  it("avoids repaint-heavy effects in the desktop recommendation scroll path", () => {
+    const hoverRule = cssRule(".anime-card:hover");
+    const coverImageRule = cssRule(".anime-card__cover img");
+
+    expect(cssRule("body")).not.toContain("background-attachment: fixed");
+    expect(hoverRule).toContain("background: rgba(255, 255, 255, 0.052)");
+    expect(hoverRule).not.toContain("transform");
+    expect(coverImageRule).not.toContain("transition: transform");
+    expect(css).toContain("@media (min-width: 1040px) and (hover: hover) and (pointer: fine)");
+    expect(cssRules(".top-bar")).toContain("backdrop-filter: none");
+    expect(cssRules(".bottom-nav")).toContain("backdrop-filter: none");
+  });
+
+  it("keeps narrow phones free of horizontal page overflow", () => {
+    expect(cssRules("body")).toContain("min-width: 0");
+    expect(css).toContain("@media (max-width: 360px)");
+    expect(cssRules(".bottom-nav")).toContain("width: calc(100% - 16px)");
+    expect(cssRule(".logo-button")).toContain("width: min(360px, calc(100% - 224px))");
+  });
+
+  it("keeps the logo centered in the mobile top bar", () => {
+    const logoRules = cssRules(".logo-button");
+
+    expect(cssRule(".logo-button")).toContain("left: 50%");
+    expect(cssRule(".logo-button")).toContain("transform: translateX(-50%)");
+    expect(logoRules).not.toContain("left: max(14px, env(safe-area-inset-left))");
+  });
+
+  it("uses proportional content widths across tablet and desktop layouts", () => {
+    expect(cssRule(".search-panel")).toContain("width: min(720px, 100%)");
+    expect(cssRule(".account-page")).toContain("margin-inline: auto");
+    expect(css).toContain("@media (min-width: 900px)");
+    expect(cssRules(".anime-grid")).toContain("grid-template-columns: repeat(5, minmax(0, 1fr))");
+  });
+
+  it("keeps primary touch targets at least 44 pixels tall", () => {
+    expect(cssRules(".icon-button")).toContain("height: 44px");
+    expect(cssRule(".secondary-action")).toContain("min-height: 44px");
+    expect(cssRule(".episode-grid button")).toContain("min-height: 44px");
+    expect(cssRules(".watch-refresh-button")).toContain("min-height: 44px");
+  });
+
+  it("preserves the video player ratio and wraps long playback titles", () => {
+    const playerRule = cssRule(".watch-player-panel");
+
+    expect(playerRule).toContain("width: 100%");
+    expect(playerRule).toContain("aspect-ratio: 16 / 9");
+    expect(playerRule).not.toContain("min-height");
+    expect(cssRule(".watch-title-row")).toContain("flex-wrap: wrap");
+    expect(cssRule(".watch-title-row h1")).toContain("overflow-wrap: anywhere");
   });
 });

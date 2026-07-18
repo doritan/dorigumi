@@ -1,7 +1,7 @@
 import "@testing-library/jest-dom/vitest";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useAuth } from "../contexts/AuthContext";
@@ -70,6 +70,41 @@ describe("AppShell", () => {
     const size = readJpegSize(resolve(process.cwd(), "public/profilepic.jpg"));
 
     expect(size.width).toBe(size.height);
+  });
+
+  it("closes the user interface back to the page that opened it", () => {
+    render(
+      <MemoryRouter initialEntries={["/schedule"]}>
+        <Routes>
+          <Route element={<AppShell />}>
+            <Route path="/schedule" element={<p>Schedule</p>} />
+            <Route path="/user" element={<p>User interface</p>} />
+          </Route>
+        </Routes>
+      </MemoryRouter>
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "用户已登录" }));
+    expect(screen.getByText("User interface")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "关闭用户界面" }));
+    expect(screen.getByText("Schedule")).toBeInTheDocument();
+  });
+
+  it("closes a directly opened user interface to the recommendation page", () => {
+    render(
+      <MemoryRouter initialEntries={["/user"]}>
+        <Routes>
+          <Route element={<AppShell />}>
+            <Route path="/" element={<p>Recommendations</p>} />
+            <Route path="/user" element={<p>User interface</p>} />
+          </Route>
+        </Routes>
+      </MemoryRouter>
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "关闭用户界面" }));
+    expect(screen.getByText("Recommendations")).toBeInTheDocument();
   });
 
   it("keeps the header on playback pages while hiding search and user actions", () => {

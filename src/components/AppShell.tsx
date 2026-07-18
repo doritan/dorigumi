@@ -1,4 +1,4 @@
-import { CalendarDays, Search, User, Tv } from "lucide-react";
+import { CalendarDays, Heart, Search, User, Tv, X } from "lucide-react";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../contexts/AuthContext";
 
@@ -10,6 +10,21 @@ export function AppShell() {
   const auth = useAuth();
   const isAuthenticated = auth.status === "authenticated";
   const isPlaybackPage = location.pathname.startsWith("/watch/");
+  const isUserPage = location.pathname === "/user";
+
+  function handleUserAction() {
+    if (!isUserPage) {
+      navigate("/user");
+      return;
+    }
+
+    if (location.key !== "default") {
+      navigate(-1);
+      return;
+    }
+
+    navigate("/", { replace: true });
+  }
 
   return (
     <div className="app-shell">
@@ -24,11 +39,17 @@ export function AppShell() {
             </button>
             <button
               type="button"
-              className={`icon-button${isAuthenticated ? " active" : ""}`}
-              onClick={() => navigate("/user")}
-              aria-label={isAuthenticated ? "用户已登录" : "用户"}
+              className={`icon-button${isAuthenticated && !isUserPage ? " active" : ""}`}
+              onClick={handleUserAction}
+              aria-label={isUserPage ? "关闭用户界面" : isAuthenticated ? "用户已登录" : "用户"}
             >
-              {isAuthenticated ? <img src={profileAvatarSrc} alt="用户头像" className="profile-avatar" /> : <User size={22} />}
+              {isUserPage ? (
+                <X size={22} aria-hidden="true" />
+              ) : isAuthenticated ? (
+                <img src={profileAvatarSrc} alt="用户头像" className="profile-avatar" />
+              ) : (
+                <User size={22} />
+              )}
             </button>
           </nav>
         ) : null}
@@ -46,7 +67,7 @@ export function AppShell() {
           <span>时间表</span>
         </NavLink>
         <NavLink to="/following">
-          <User size={20} />
+          <Heart size={20} />
           <span>追番</span>
         </NavLink>
       </nav>
