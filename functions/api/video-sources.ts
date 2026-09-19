@@ -2,7 +2,7 @@ import { apiError, json, noStoreHeaders, readSearchParam } from "../_lib/http";
 import { searchVideoSources } from "../_lib/videoSources";
 import type { VideoSourceId } from "../../src/types/video";
 
-const VIDEO_SOURCE_IDS: VideoSourceId[] = ["age", "dmbus", "yhdm", "sotvla"];
+const VIDEO_SOURCE_IDS: VideoSourceId[] = ["age", "dmbus", "yhdm", "sotvla", "moonci"];
 
 export const onRequestGet: PagesFunction = async ({ request }) => {
   const title = readSearchParam(request, "title");

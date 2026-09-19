@@ -28,6 +28,9 @@ describe("Node server adapter", () => {
         if (url.includes("sotvla.cc")) {
           return htmlResponse('<article class="search-result-item"><a href="/detail.php?api_id=1&amp;vod_id=5" class="sr-title">SOTVLA Result</a></article>');
         }
+        if (url.includes("moonci.com")) {
+          return htmlResponse('<ul class="hl-one-list"><li class="hl-list-item"><div class="hl-item-title"><a href="/anime/1.html">MoonCI Result</a></div></li></ul>');
+        }
         return htmlResponse("");
       })
     );
@@ -36,7 +39,7 @@ describe("Node server adapter", () => {
     const body = (await response.json()) as { data: Array<{ sourceId: string }> };
 
     expect(response.status).toBe(200);
-    expect(body.data.map((group) => group.sourceId)).toEqual(["age", "dmbus", "yhdm", "sotvla"]);
+    expect(body.data.map((group) => group.sourceId)).toEqual(["age", "dmbus", "yhdm", "sotvla", "moonci"]);
   });
 
   it("routes invite-backed registration requests", async () => {
