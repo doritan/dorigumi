@@ -22567,6 +22567,8 @@ var YHDM_SOURCE_LABEL = "樱花动漫";
 var SOTVLA_ORIGIN = "https://www.sotvla.cc";
 var SOTVLA_PLAYER_ORIGIN = "https://ppl.sotvla6.cc";
 var SOTVLA_SOURCE_LABEL = "SOTVLA";
+var MOONCI_ORIGIN = "https://www.moonci.com";
+var MOONCI_SOURCE_LABEL = "月之祠";
 var VIDEO_PROXY_SESSION_TTL_MS = 7200 * 1e3;
 var VIDEO_SOURCE_SEARCH_TIMEOUT_MS = 4e3;
 var VIDEO_SOURCE_SEARCH_CACHE_TTL_MS = 6e4;
@@ -22603,7 +22605,8 @@ function absoluteUrl(base, href) {
 		"dmbus.cc",
 		"yhdm.one",
 		"www.sotvla.cc",
-		"ppl.sotvla6.cc"
+		"ppl.sotvla6.cc",
+		"www.moonci.com"
 	].includes(url.hostname)) url.protocol = "https:";
 	return url.toString();
 }
@@ -23149,6 +23152,66 @@ async function resolveSotvlaPlayback(episodeUrl, fetcher) {
 		redirect: "follow"
 	}), episodeUrl);
 }
+function parseMoonciSearchResults(html) {
+	const results = [];
+	const itemStarts = Array.from(html.matchAll(/<li\b[^>]*class=["'][^"']*\bhl-list-item\b[^"']*["'][^>]*>/gi)).map((match) => match.index ?? 0);
+	itemStarts.forEach((start, index) => {
+		const item = html.slice(start, itemStarts[index + 1] ?? html.length);
+		const anchor = (item.match(/<div\b[^>]*class=["'][^"']*\bhl-item-title\b[^"']*["'][^>]*>([\s\S]*?)<\/div>/i)?.[1] ?? "").match(/<a\b[^>]*href=["']([^"']*\/anime\/\d+\.html)["'][^>]*>([\s\S]*?)<\/a>/i);
+		if (!anchor) return;
+		const title = stripTags(anchor[2]);
+		if (!title) return;
+		const image = item.match(/<img\b[^>]*>/i)?.[0] ?? "";
+		const description = item.match(/<div\b[^>]*class=["'][^"']*\bhl-item-sub\b[^"']*["'][^>]*>([\s\S]*?)<\/div>/i)?.[1];
+		const detailUrl = absoluteUrl(`${MOONCI_ORIGIN}/`, anchor[1]);
+		const cover = readImageSource(image);
+		results.push({
+			id: sourceIdFromUrl(detailUrl),
+			sourceId: "moonci",
+			sourceLabel: MOONCI_SOURCE_LABEL,
+			title,
+			detailUrl,
+			cover: cover ? absoluteUrl(`${MOONCI_ORIGIN}/`, cover) : void 0,
+			description: description ? stripTags(description) : void 0
+		});
+	});
+	return uniqueByUrl(results);
+}
+function parseMoonciEpisodes(html) {
+	const episodes = [];
+	const sourceStarts = Array.from(html.matchAll(/<div\b[^>]*class=["'][^"']*\bhl-play-source\b[^"']*["'][^>]*>/gi)).map((match) => match.index ?? 0);
+	sourceStarts.forEach((start, sourceIndex) => {
+		const sourceHtml = html.slice(start, sourceStarts[sourceIndex + 1] ?? html.length);
+		const lineName = stripTags(sourceHtml.match(/<[^>]+class=["'][^"']*\bhl-plays-from\b[^"']*["'][^>]*>([\s\S]*?)<\//i)?.[1] ?? "") || `线路${sourceIndex + 1}`;
+		const listRegex = /<ul\b[^>]*class=["'][^"']*\bhl-plays-list\b[^"']*["'][^>]*>([\s\S]*?)<\/ul>/gi;
+		let listMatch;
+		let fallbackSort = 1;
+		while (listMatch = listRegex.exec(sourceHtml)) {
+			const anchorRegex = /<a\b[^>]*href=["']([^"']*\/anime\/\d+\/play\/[^"']+\.html)["'][^>]*>([\s\S]*?)<\/a>/gi;
+			let anchorMatch;
+			while (anchorMatch = anchorRegex.exec(listMatch[1])) {
+				const title = stripTags(anchorMatch[2]);
+				if (!title) continue;
+				episodes.push({
+					title,
+					sort: parseEpisodeSort(title, fallbackSort),
+					url: absoluteUrl(`${MOONCI_ORIGIN}/`, anchorMatch[1]),
+					lineName,
+					sourceOrder: sourceIndex + 1
+				});
+				fallbackSort += 1;
+			}
+		}
+	});
+	return uniqueEpisodesByUrl(episodes);
+}
+async function resolveMoonciPlayback(episodeUrl, _fetcher) {
+	return {
+		kind: "iframe",
+		pageUrl: episodeUrl,
+		iframeUrl: episodeUrl
+	};
+}
 var rules = [
 	{
 		id: "age",
@@ -23204,6 +23267,20 @@ var rules = [
 		},
 		async resolve(episodeUrl, fetcher) {
 			return resolveSotvlaPlayback(episodeUrl, fetcher);
+		}
+	},
+	{
+		id: "moonci",
+		label: MOONCI_SOURCE_LABEL,
+		origin: MOONCI_ORIGIN,
+		async search(keyword, fetcher) {
+			return group("moonci", MOONCI_SOURCE_LABEL, parseMoonciSearchResults(await fetchText(fetcher, `${MOONCI_ORIGIN}/search/-------------.html?wd=${encodeURIComponent(keyword)}`)));
+		},
+		async loadEpisodes(detailUrl, fetcher) {
+			return parseMoonciEpisodes(await fetchText(fetcher, detailUrl));
+		},
+		async resolve(episodeUrl, fetcher) {
+			return resolveMoonciPlayback(episodeUrl, fetcher);
 		}
 	}
 ];
@@ -23435,7 +23512,8 @@ var VIDEO_SOURCE_IDS = [
 	"age",
 	"dmbus",
 	"yhdm",
-	"sotvla"
+	"sotvla",
+	"moonci"
 ];
 var onRequestGet$3 = async ({ request }) => {
 	const title = readSearchParam(request, "title");

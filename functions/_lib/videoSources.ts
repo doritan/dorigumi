@@ -918,8 +918,11 @@ export function parseMoonciPlayback(html: string, pageUrl: string): VideoPlaybac
   return { kind: "iframe", pageUrl, iframeUrl };
 }
 
-export async function resolveMoonciPlayback(episodeUrl: string, fetcher: FetchLike): Promise<VideoPlaybackResolution> {
-  return parseMoonciPlayback(await fetchText(fetcher, episodeUrl), episodeUrl);
+export async function resolveMoonciPlayback(episodeUrl: string, _fetcher: FetchLike): Promise<VideoPlaybackResolution> {
+  // MoonCI creates the player iframe in page JavaScript, so its raw server HTML
+  // does not consistently contain the iframe tag. Let the browser load the
+  // publicly accessible episode page, which then initializes the site player.
+  return { kind: "iframe", pageUrl: episodeUrl, iframeUrl: episodeUrl };
 }
 
 const rules: VideoSourceRule[] = [

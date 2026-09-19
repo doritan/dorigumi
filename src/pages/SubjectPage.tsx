@@ -120,6 +120,19 @@ export function SubjectPage() {
   const lastUserPlayback = lastPlayback?.user_id === auth.user?.id && lastPlayback?.subject_id === subjectId ? lastPlayback : null;
 
   useEffect(() => {
+    const rememberedSourceId = lastUserPlayback?.source_id;
+    const defaultSourceId = VIDEO_SOURCE_CATALOG[0]?.sourceId;
+    if (
+      sheet?.type === "episode" &&
+      rememberedSourceId &&
+      selectedSourceId === defaultSourceId &&
+      VIDEO_SOURCE_CATALOG.some(({ sourceId }) => sourceId === rememberedSourceId)
+    ) {
+      setSelectedSourceId(rememberedSourceId);
+    }
+  }, [lastUserPlayback?.source_id, selectedSourceId, sheet?.type]);
+
+  useEffect(() => {
     let active = true;
     setLastPlayback(null);
     if (auth.status === "authenticated" && auth.user && subjectId) {

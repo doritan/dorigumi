@@ -8,6 +8,7 @@ import {
   parseMoonciEpisodes,
   parseMoonciPlayback,
   parseMoonciSearchResults,
+  resolveMoonciPlayback,
   resolveDmbusPlayback,
   parseSotvlaEpisodes,
   resolveSotvlaPlayback,
@@ -98,7 +99,7 @@ describe("videoSources", () => {
     ]);
   });
 
-  it("parses MoonCI search results, grouped episodes, and its public iframe player", () => {
+  it("parses MoonCI search results, grouped episodes, and its public iframe player", async () => {
     const searchHtml = `
       <ul class="hl-one-list hl-sort-list">
         <li class="hl-list-item">
@@ -130,6 +131,13 @@ describe("videoSources", () => {
       kind: "iframe",
       pageUrl: "https://www.moonci.com/anime/2158/play/1-1.html",
       iframeUrl: "https://www.moonci.com/player/?url=https%3A%2F%2Fplay.example.test%2Fviolet-01.mp4&next=%2Fanime%2F2158%2Fplay%2F1-2.html"
+    });
+    await expect(
+      resolveMoonciPlayback("https://www.moonci.com/anime/2158/play/1-1.html", vi.fn())
+    ).resolves.toEqual({
+      kind: "iframe",
+      pageUrl: "https://www.moonci.com/anime/2158/play/1-1.html",
+      iframeUrl: "https://www.moonci.com/anime/2158/play/1-1.html"
     });
   });
 
