@@ -20,9 +20,6 @@ describe("Node server adapter", () => {
         if (url.includes("agedm.io")) {
           return htmlResponse('<h5 class="card-title"><a href="http://www.agedm.io/detail/1">AGE Result</a></h5>');
         }
-        if (url.includes("enlienli.link")) {
-          return htmlResponse('<a href="/vod/detail/id/2.html"><strong>Enlienli Result</strong></a>');
-        }
         if (url.includes("yhdm.one")) {
           return htmlResponse(
             '<div id="search_list"><li><h6><a href="/vod/4.html" title="YHDM Result">YHDM Result</a></h6></li></div>'
@@ -39,7 +36,7 @@ describe("Node server adapter", () => {
     const body = (await response.json()) as { data: Array<{ sourceId: string }> };
 
     expect(response.status).toBe(200);
-    expect(body.data.map((group) => group.sourceId)).toEqual(["age", "enlienli", "huazi", "yhdm", "sotvla"]);
+    expect(body.data.map((group) => group.sourceId)).toEqual(["age", "dmbus", "yhdm", "sotvla"]);
   });
 
   it("routes invite-backed registration requests", async () => {
@@ -58,6 +55,26 @@ describe("Node server adapter", () => {
 
     expect(response.status).toBe(400);
     expect(body.error.message).toBe("邀请码不正确");
+  });
+
+  it("routes progressive video source requests to only the requested source", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        expect(url).toContain("agedm.io");
+        expect(url).not.toContain("dmbus.cc");
+        expect(url).not.toContain("yhdm.one");
+        expect(url).not.toContain("sotvla.cc");
+        return htmlResponse('<h5 class="card-title"><a href="http://www.agedm.io/detail/1">AGE Result</a></h5>');
+      })
+    );
+
+    const response = await handleRequest(new Request("http://dorigumi.test/api/video-sources?title=Test&sourceId=age"));
+    const body = (await response.json()) as { data: Array<{ sourceId: string }> };
+
+    expect(response.status).toBe(200);
+    expect(body.data.map((group) => group.sourceId)).toEqual(["age"]);
   });
 
   it("routes admin invite code generation requests", async () => {

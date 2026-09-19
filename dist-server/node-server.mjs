@@ -21677,7 +21677,7 @@ function createSupabaseAdmin(env) {
 }
 var INVITE_CODE_PATTERN = /^[A-Za-z0-9_-]{24}$/;
 var INVITE_BYTES = 18;
-function bytesToBase64Url$1(bytes) {
+function bytesToBase64Url(bytes) {
 	const binary = Array.from(bytes, (byte) => String.fromCharCode(byte)).join("");
 	if (typeof btoa === "function") return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
 	return Buffer.from(bytes).toString("base64url");
@@ -21685,7 +21685,7 @@ function bytesToBase64Url$1(bytes) {
 function randomInviteCode() {
 	const bytes = new Uint8Array(INVITE_BYTES);
 	crypto.getRandomValues(bytes);
-	return bytesToBase64Url$1(bytes);
+	return bytesToBase64Url(bytes);
 }
 function isInviteCodeFormatValid(inviteCode) {
 	return INVITE_CODE_PATTERN.test(inviteCode);
@@ -21878,6 +21878,13 @@ var onRequestPost = async ({ request, env }) => {
 //#endregion
 //#region functions/_lib/bangumi.ts
 var BANGUMI_BASE = "https://api.bgm.tv";
+var BangumiHttpError = class extends Error {
+	status;
+	constructor(status) {
+		super(`Bangumi request failed: ${status}`);
+		this.status = status;
+	}
+};
 async function bangumiFetch(path, init = {}, env = {}) {
 	const headers = new Headers(init.headers);
 	headers.set("accept", "application/json");
@@ -21887,7 +21894,7 @@ async function bangumiFetch(path, init = {}, env = {}) {
 		...init,
 		headers
 	});
-	if (!response.ok) throw new Error(`Bangumi request failed: ${response.status}`);
+	if (!response.ok) throw new BangumiHttpError(response.status);
 	return response.json();
 }
 function asPagedData(raw) {
@@ -22446,17 +22453,73 @@ var onRequestGet$6 = async ({ request, env }) => {
 	}
 };
 //#endregion
+//#region functions/_lib/subjectData.ts
+var TIMEOUT_MS = 6e3;
+var MAX_CACHE_ENTRIES = 256;
+var MAX_STALE_MS = 1440 * 60 * 1e3;
+var cache = /* @__PURE__ */ new Map();
+async function loadSubjectData(path, env, valid) {
+	const key = JSON.stringify([
+		env.BANGUMI_TOKEN ?? "",
+		env.BANGUMI_FALLBACK_URL ?? "",
+		path
+	]);
+	const remember = (value, source) => {
+		if (!valid(value)) throw new Error("Invalid subject data");
+		cache.delete(key);
+		cache.set(key, {
+			value,
+			savedAt: Date.now()
+		});
+		if (cache.size > MAX_CACHE_ENTRIES) cache.delete(cache.keys().next().value);
+		return {
+			value,
+			source
+		};
+	};
+	try {
+		return remember(await bangumiFetch(path, { signal: AbortSignal.timeout(TIMEOUT_MS) }, env), "primary");
+	} catch (error) {
+		if (error instanceof BangumiHttpError && error.status < 500) throw error;
+		if (env.BANGUMI_FALLBACK_URL) try {
+			const base = new URL(env.BANGUMI_FALLBACK_URL);
+			if (base.protocol !== "https:" || base.username || base.password || base.search || base.hash) throw new Error("Invalid fallback URL");
+			const response = await fetch(`${base.href.replace(/\/$/, "")}${path}`, {
+				headers: {
+					accept: "application/json",
+					"user-agent": "dorigumi/0.1"
+				},
+				signal: AbortSignal.timeout(TIMEOUT_MS),
+				redirect: "error"
+			});
+			if (!response.ok) throw new Error("Fallback unavailable");
+			return remember(await response.json(), "fallback");
+		} catch {}
+		const previous = cache.get(key);
+		if (previous && Date.now() - previous.savedAt <= MAX_STALE_MS) return {
+			value: previous.value,
+			source: "cache"
+		};
+		cache.delete(key);
+		throw error;
+	}
+}
+//#endregion
 //#region functions/api/subjects/[id].ts
 var onRequestGet$5 = async ({ params, env }) => {
 	const id = String(params.id ?? "");
 	if (!/^\d+$/.test(id)) return apiError("番剧 ID 无效。", 400);
 	try {
-		const [subjectRaw, episodesRaw, charactersRaw, staffRaw] = await Promise.all([
-			bangumiFetch(`/v0/subjects/${id}`, {}, env),
-			bangumiFetch(`/v0/episodes?subject_id=${id}&type=0&limit=200`, {}, env),
-			bangumiFetch(`/v0/subjects/${id}/characters`, {}, env).catch(() => []),
-			bangumiFetch(`/v0/subjects/${id}/persons`, {}, env).catch(() => [])
+		const [subjectResult, episodesResult, charactersResult, staffResult] = await Promise.all([
+			loadSubjectData(`/v0/subjects/${id}`, env, (raw) => !!raw && typeof raw === "object" && raw.id === Number(id)),
+			loadSubjectData(`/v0/episodes?subject_id=${id}&type=0&limit=200`, env, (raw) => !!raw && typeof raw === "object" && Array.isArray(raw.data) && raw.data.every((episode) => !!episode && Number.isInteger(episode.id) && episode.id > 0 && Number.isFinite(episode.sort))).catch(() => null),
+			loadSubjectData(`/v0/subjects/${id}/characters`, env, Array.isArray).catch(() => null),
+			loadSubjectData(`/v0/subjects/${id}/persons`, env, Array.isArray).catch(() => null)
 		]);
+		const subjectRaw = subjectResult.value;
+		const episodesRaw = episodesResult?.value;
+		const charactersRaw = charactersResult?.value;
+		const staffRaw = staffResult?.value;
 		const subject = normalizeSubject(subjectRaw);
 		const subjectRecord = subjectRaw;
 		const episodes = asPagedData(episodesRaw).map(normalizeEpisode).sort((left, right) => left.sort - right.sort);
@@ -22465,6 +22528,11 @@ var onRequestGet$5 = async ({ params, env }) => {
 			platform: subjectRecord.platform,
 			totalEpisodes: subjectRecord.total_episodes,
 			episodes,
+			episodesUnavailable: !episodesResult,
+			dataSource: {
+				subject: subjectResult.source,
+				episodes: episodesResult?.source ?? "unavailable"
+			},
 			characters: (Array.isArray(charactersRaw) ? charactersRaw : []).map(normalizeCharacter).filter((character) => character.id),
 			staff: (Array.isArray(staffRaw) ? staffRaw : []).map(normalizeStaff).filter((staff) => staff.id && staff.name),
 			airing: normalizeAiringInfo(subjectRaw, episodes),
@@ -22475,7 +22543,7 @@ var onRequestGet$5 = async ({ params, env }) => {
 				onHold: subjectRecord.collection.on_hold ?? 0,
 				dropped: subjectRecord.collection.dropped ?? 0
 			} : void 0
-		} }, { headers: cacheHeaders(900) });
+		} }, { headers: noStoreHeaders() });
 	} catch {
 		return apiError("番剧详情加载失败，请稍后重试。", 502);
 	}
@@ -22492,15 +22560,19 @@ var REQUEST_HEADERS = {
 	"accept-language": "zh-CN,zh;q=0.9,en;q=0.6",
 	"user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36"
 };
-var HUAZI_ORIGIN = "https://www.huazidm.com";
-var HUAZI_SOURCE_LABEL = "花子动漫";
+var DMBUS_ORIGIN = "https://dmbus.cc";
+var DMBUS_SOURCE_LABEL = "动漫巴士";
 var YHDM_ORIGIN = "https://yhdm.one";
 var YHDM_SOURCE_LABEL = "樱花动漫";
 var SOTVLA_ORIGIN = "https://www.sotvla.cc";
 var SOTVLA_PLAYER_ORIGIN = "https://ppl.sotvla6.cc";
 var SOTVLA_SOURCE_LABEL = "SOTVLA";
 var VIDEO_PROXY_SESSION_TTL_MS = 7200 * 1e3;
+var VIDEO_SOURCE_SEARCH_TIMEOUT_MS = 4e3;
+var VIDEO_SOURCE_SEARCH_CACHE_TTL_MS = 6e4;
 var videoProxySessions = /* @__PURE__ */ new Map();
+var videoSourceSearchCache = /* @__PURE__ */ new WeakMap();
+var videoSourceSearchInFlight = /* @__PURE__ */ new WeakMap();
 function sourceIdFromUrl(url) {
 	return encodeURIComponent(url);
 }
@@ -22528,8 +22600,7 @@ function absoluteUrl(base, href) {
 	const url = new URL(htmlDecode(href), base);
 	if ([
 		"www.agedm.io",
-		"enlienli.link",
-		"www.huazidm.com",
+		"dmbus.cc",
 		"yhdm.one",
 		"www.sotvla.cc",
 		"ppl.sotvla6.cc"
@@ -22549,16 +22620,6 @@ function readAttribute(html, name) {
 function readImageSource(img) {
 	return readAttribute(img, "data-original") ?? readAttribute(img, "data-src") ?? readAttribute(img, "src");
 }
-function titlePriority(title) {
-	const normalized = title.replace(/\s+/g, "");
-	if (!normalized) return 0;
-	if (/^(播放|详情|资源详情|在线播放)$/.test(normalized)) return 0;
-	if (/^(更新至|连载|已完结|第\d+[集话]?$)/.test(normalized)) return 1;
-	return 2;
-}
-function chooseBetterTitle(candidate, existing) {
-	return titlePriority(candidate) > titlePriority(existing ?? "") ? candidate : existing ?? candidate;
-}
 function uniqueByUrl(results) {
 	const seen = /* @__PURE__ */ new Set();
 	return results.filter((result) => {
@@ -22566,6 +22627,94 @@ function uniqueByUrl(results) {
 		seen.add(result.detailUrl);
 		return true;
 	});
+}
+function videoSearchKeywords(input) {
+	const keywords = /* @__PURE__ */ new Set();
+	const addKeyword = (value) => {
+		const keyword = value.trim();
+		if (keyword) keywords.add(keyword);
+	};
+	const inputKeywords = (Array.isArray(input) ? input : [input]).map((value) => value.trim()).filter(Boolean);
+	const primaryKeyword = inputKeywords[0];
+	if (primaryKeyword && /[\u4e00-\u9fff]/.test(primaryKeyword)) {
+		addKeyword(primaryKeyword);
+		if (/[和与]/.test(primaryKeyword)) {
+			const conjunctionVariant = primaryKeyword.replace(/和/g, "与");
+			addKeyword(conjunctionVariant.endsWith("们") ? conjunctionVariant : `${conjunctionVariant}们`);
+		}
+		return Array.from(keywords);
+	}
+	inputKeywords.forEach(addKeyword);
+	return Array.from(keywords);
+}
+function sourceSearchKeyword(sourceId, keyword, primaryKeyword) {
+	if (sourceId === "sotvla" && keyword !== primaryKeyword && /[和与]/.test(keyword)) return `${keyword}OVA`;
+	return keyword;
+}
+async function withSearchTimeout(promise, timeoutMs = VIDEO_SOURCE_SEARCH_TIMEOUT_MS) {
+	let timeoutId;
+	const timeout = new Promise((_, reject) => {
+		timeoutId = setTimeout(() => reject(/* @__PURE__ */ new Error("Video source search timed out")), timeoutMs);
+	});
+	try {
+		return await Promise.race([promise, timeout]);
+	} finally {
+		if (timeoutId) clearTimeout(timeoutId);
+	}
+}
+function sourceSearchKeywords(sourceId, keywords) {
+	return keywords;
+}
+function sourceSearchCacheKey(sourceId, keywords) {
+	return `${sourceId}\u0000${keywords.join("\0")}`;
+}
+function getSourceSearchCache(fetcher) {
+	const existing = videoSourceSearchCache.get(fetcher);
+	if (existing) return existing;
+	const created = /* @__PURE__ */ new Map();
+	videoSourceSearchCache.set(fetcher, created);
+	return created;
+}
+function getSourceSearchInFlight(fetcher) {
+	const existing = videoSourceSearchInFlight.get(fetcher);
+	if (existing) return existing;
+	const created = /* @__PURE__ */ new Map();
+	videoSourceSearchInFlight.set(fetcher, created);
+	return created;
+}
+async function searchVideoSourceGroup(rule, keywords, fetcher) {
+	const cacheKey = sourceSearchCacheKey(rule.id, keywords);
+	const cache = getSourceSearchCache(fetcher);
+	const cached = cache.get(cacheKey);
+	if (cached) {
+		if (cached.expiresAt > Date.now()) return cached.value;
+		cache.delete(cacheKey);
+	}
+	const inFlight = getSourceSearchInFlight(fetcher);
+	const existing = inFlight.get(cacheKey);
+	if (existing) return existing;
+	const request = (async () => {
+		const attempts = [];
+		for (const searchKeyword of sourceSearchKeywords(rule.id, keywords)) try {
+			const sourceKeyword = sourceSearchKeyword(rule.id, searchKeyword, keywords[0]);
+			const timeoutMs = rule.id === "sotvla" ? 6e3 : VIDEO_SOURCE_SEARCH_TIMEOUT_MS;
+			const result = await withSearchTimeout(rule.search(sourceKeyword, fetcher), timeoutMs);
+			attempts.push(result);
+		} catch {}
+		const results = uniqueByUrl(attempts.flatMap((result) => result.results));
+		const result = attempts.length ? group(rule.id, rule.label, results) : group(rule.id, rule.label, [], "片源搜索失败，请稍后重试。", "error");
+		if (result.status === "ready") cache.set(cacheKey, {
+			expiresAt: Date.now() + VIDEO_SOURCE_SEARCH_CACHE_TTL_MS,
+			value: result
+		});
+		return result;
+	})();
+	inFlight.set(cacheKey, request);
+	try {
+		return await request;
+	} finally {
+		inFlight.delete(cacheKey);
+	}
 }
 function uniqueEpisodesByUrl(episodes) {
 	const byUrl = /* @__PURE__ */ new Map();
@@ -22599,7 +22748,7 @@ function isSafeProxyResourceUrl(url) {
 function videoProxySessionId() {
 	const cryptoApi = globalThis.crypto;
 	if (typeof cryptoApi?.randomUUID === "function") return cryptoApi.randomUUID().replace(/-/g, "");
-	return huaziClientId();
+	return randomId();
 }
 function cleanupVideoProxySessions(now = Date.now()) {
 	videoProxySessions.forEach((session, sessionId) => {
@@ -22679,94 +22828,11 @@ function readArrayField(record, ...fields) {
 	}
 	return [];
 }
-function readStringMap(value) {
-	const record = asRecord(value);
-	if (!record) return void 0;
-	const entries = Object.entries(record).filter((entry) => typeof entry[1] === "string").filter(([, entryValue]) => entryValue.trim().length > 0);
-	return entries.length ? Object.fromEntries(entries) : void 0;
-}
-function bytesToBase64Url(source) {
-	const bytes = source instanceof Uint8Array ? source : new Uint8Array(source);
-	if (typeof btoa === "function") {
-		let binary = "";
-		bytes.forEach((byte) => {
-			binary += String.fromCharCode(byte);
-		});
-		return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
-	}
-	return Buffer.from(bytes).toString("base64url");
-}
-function base64UrlToBytes(value) {
-	const normalized = value.replace(/-/g, "+").replace(/_/g, "/");
-	const padded = normalized + "=".repeat((4 - (normalized.length % 4 || 4)) % 4);
-	if (typeof atob === "function") {
-		const binary = atob(padded);
-		const bytes = new Uint8Array(binary.length);
-		for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index);
-		return bytes;
-	}
-	return new Uint8Array(Buffer.from(padded, "base64"));
-}
-function byteArrayBuffer(bytes) {
-	return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
-}
-function pemToArrayBuffer(pem) {
-	return byteArrayBuffer(base64UrlToBytes(pem.replace("-----BEGIN PUBLIC KEY-----", "").replace("-----END PUBLIC KEY-----", "").replace(/\s+/g, "")));
-}
-function huaziNonce() {
-	return Math.random().toString(36).slice(2) + Date.now().toString(36);
-}
-function huaziClientId() {
+function randomId() {
 	const cryptoApi = globalThis.crypto;
 	if (typeof cryptoApi?.randomUUID === "function") return cryptoApi.randomUUID().replace(/-/g, "");
 	const bytes = cryptoApi.getRandomValues(/* @__PURE__ */ new Uint8Array(16));
 	return Array.from(bytes).map((byte) => byte.toString(16).padStart(2, "0")).join("");
-}
-function assertWebCrypto() {
-	if (!globalThis.crypto?.subtle) throw new Error("WebCrypto is required for Huazi video source requests");
-	return globalThis.crypto;
-}
-function normalizeHuaziRecordAliases(record) {
-	const mapped = { ...record };
-	[
-		["id", "vod_id"],
-		["category_id", "type_id"],
-		["parent_category_id", "type_id_1"],
-		["name", "vod_name"],
-		["subtitle", "vod_sub"],
-		["poster", "vod_pic"],
-		["poster_thumb", "vod_pic_thumb"],
-		["poster_slide", "vod_pic_slide"],
-		["remark", "vod_remarks"],
-		["state", "vod_state"],
-		["year", "vod_year"],
-		["serial", "vod_serial"],
-		["score", "vod_score"],
-		["genre", "vod_class"],
-		["area", "vod_area"],
-		["lang", "vod_lang"],
-		["version", "vod_version"],
-		["actor", "vod_actor"],
-		["director", "vod_director"]
-	].forEach(([from, to]) => {
-		if (from in record && !(to in mapped)) mapped[to] = record[from];
-	});
-	return mapped;
-}
-function normalizeHuaziData(value) {
-	if (Array.isArray(value)) return value.map((item) => normalizeHuaziData(item));
-	const record = asRecord(value);
-	if (!record) return value;
-	const normalized = {};
-	Object.entries(record).forEach(([key, entryValue]) => {
-		normalized[key] = normalizeHuaziData(entryValue);
-	});
-	return normalizeHuaziRecordAliases(normalized);
-}
-async function fetchJson(fetcher, url, init) {
-	const response = await fetcher(url, init);
-	if (!response.ok) throw new Error(`Video source request failed: ${response.status}`);
-	return response.json();
 }
 async function fetchJsonValue(fetcher, url, init) {
 	const response = await fetcher(url, init ?? {
@@ -22775,141 +22841,6 @@ async function fetchJsonValue(fetcher, url, init) {
 	});
 	if (!response.ok) throw new Error(`Video source request failed: ${response.status}`);
 	return response.json();
-}
-var HuaziEncryptedClient = class {
-	fetcher;
-	aesKey = null;
-	boot = null;
-	rawAesKey = null;
-	sessionId = "";
-	clientId = huaziClientId();
-	constructor(fetcher) {
-		this.fetcher = fetcher;
-	}
-	async post(path, payload) {
-		return normalizeHuaziData(await this.request(`${HUAZI_ORIGIN}${path}`, payload));
-	}
-	async ensureSession() {
-		if (this.aesKey && this.rawAesKey && this.sessionId) return;
-		const cryptoApi = assertWebCrypto();
-		if (!this.boot) {
-			const config = await fetchJson(this.fetcher, `${HUAZI_ORIGIN}/api/public/config`, {
-				headers: { accept: "application/json" },
-				redirect: "follow"
-			});
-			const configData = asRecord(config.data);
-			if (config.code !== 1 || !configData) throw new Error(config.msg || "Huazi config request failed");
-			this.boot = configData;
-		}
-		const publicKey = readStringField(this.boot, "public_key");
-		if (!publicKey) throw new Error("Huazi public key missing");
-		this.aesKey = await cryptoApi.subtle.generateKey({
-			name: "AES-GCM",
-			length: 256
-		}, true, ["encrypt", "decrypt"]);
-		this.rawAesKey = await cryptoApi.subtle.exportKey("raw", this.aesKey);
-		const rsaKey = await cryptoApi.subtle.importKey("spki", pemToArrayBuffer(publicKey), {
-			name: "RSA-OAEP",
-			hash: "SHA-1"
-		}, false, ["encrypt"]);
-		const encryptedKey = await cryptoApi.subtle.encrypt({ name: "RSA-OAEP" }, rsaKey, this.rawAesKey);
-		const handshake = await fetchJson(this.fetcher, `${HUAZI_ORIGIN}/api/public/handshake`, {
-			method: "POST",
-			headers: { "content-type": "application/json" },
-			body: JSON.stringify({
-				client_id: this.clientId,
-				encrypted_key: bytesToBase64Url(encryptedKey),
-				fingerprint: REQUEST_HEADERS["user-agent"]
-			}),
-			redirect: "follow"
-		});
-		const session = asRecord(handshake.data);
-		this.sessionId = readStringField(session, "session_id") ?? "";
-		if (handshake.code !== 1 || !this.sessionId) throw new Error(handshake.msg || "Huazi handshake failed");
-	}
-	async encryptPayload(payload) {
-		await this.ensureSession();
-		if (!this.aesKey) throw new Error("Huazi AES key missing");
-		const cryptoApi = assertWebCrypto();
-		const iv = cryptoApi.getRandomValues(/* @__PURE__ */ new Uint8Array(12));
-		const encoded = new TextEncoder().encode(JSON.stringify(payload));
-		const encrypted = await cryptoApi.subtle.encrypt({
-			name: "AES-GCM",
-			iv
-		}, this.aesKey, encoded);
-		const data = new Uint8Array(encrypted.slice(0, encrypted.byteLength - 16));
-		const tag = new Uint8Array(encrypted.slice(encrypted.byteLength - 16));
-		return {
-			iv: bytesToBase64Url(iv),
-			data: bytesToBase64Url(data),
-			tag: bytesToBase64Url(tag)
-		};
-	}
-	async decryptPayload(payload) {
-		await this.ensureSession();
-		if (!this.aesKey) throw new Error("Huazi AES key missing");
-		const iv = byteArrayBuffer(base64UrlToBytes(payload.iv));
-		const data = base64UrlToBytes(payload.data);
-		const tag = base64UrlToBytes(payload.tag);
-		const packed = new Uint8Array(data.length + tag.length);
-		packed.set(data, 0);
-		packed.set(tag, data.length);
-		const decrypted = await assertWebCrypto().subtle.decrypt({
-			name: "AES-GCM",
-			iv
-		}, this.aesKey, packed);
-		return JSON.parse(new TextDecoder().decode(decrypted));
-	}
-	async sign(data, timestamp, nonce) {
-		await this.ensureSession();
-		if (!this.rawAesKey) throw new Error("Huazi AES key missing");
-		const cryptoApi = assertWebCrypto();
-		const hmacKey = await cryptoApi.subtle.importKey("raw", this.rawAesKey, {
-			name: "HMAC",
-			hash: "SHA-256"
-		}, false, ["sign"]);
-		const signature = await cryptoApi.subtle.sign("HMAC", hmacKey, new TextEncoder().encode(`${data}|${timestamp}|${nonce}`));
-		return Array.from(new Uint8Array(signature)).map((byte) => byte.toString(16).padStart(2, "0")).join("");
-	}
-	async request(url, payload) {
-		await this.ensureSession();
-		const encrypted = await this.encryptPayload(payload);
-		const timestamp = String(Math.floor(Date.now() / 1e3));
-		const nonce = huaziNonce();
-		const response = await fetchJson(this.fetcher, url, {
-			method: "POST",
-			headers: {
-				"content-type": "application/json",
-				"x-client-id": this.clientId,
-				"x-session-id": this.sessionId
-			},
-			body: JSON.stringify({
-				client_id: this.clientId,
-				session_id: this.sessionId,
-				ts: timestamp,
-				nonce,
-				sign: await this.sign(encrypted.data, timestamp, nonce),
-				payload: encrypted
-			}),
-			redirect: "follow"
-		});
-		if (response.code !== 1) throw new Error(response.msg || "Huazi request failed");
-		const encryptedPayload = asRecord(asRecord(response.data)?.payload);
-		const iv = readStringField(encryptedPayload, "iv");
-		const encryptedData = readStringField(encryptedPayload, "data");
-		const tag = readStringField(encryptedPayload, "tag");
-		if (!iv || !encryptedData || !tag) throw new Error("Huazi encrypted response missing");
-		return this.decryptPayload({
-			iv,
-			data: encryptedData,
-			tag
-		});
-	}
-};
-function parsePlayerPayload(html) {
-	const playerMatch = html.match(/var\s+player_aaaa=(\{[\s\S]*?\})\s*;?\s*<\/script>/);
-	if (!playerMatch) return null;
-	return JSON.parse(playerMatch[1]);
 }
 function parseAgeSearchResults(html) {
 	const results = [];
@@ -22966,163 +22897,78 @@ function parseAgePlayback(html, pageUrl) {
 		iframeUrl: htmlDecode(iframe[1])
 	};
 }
-function parseEnlienliSearchResults(html) {
-	const byUrl = /* @__PURE__ */ new Map();
-	const regex = /<a[^>]+href=["']([^"']*\/vod\/detail\/id\/\d+\.html)["'][^>]*>([\s\S]*?)<\/a>/g;
-	let match;
-	while (match = regex.exec(html)) {
-		const detailUrl = absoluteUrl("https://enlienli.link/", match[1]);
-		const body = match[2];
-		const img = body.match(/<img\b[^>]*>/i)?.[0] ?? "";
-		const title = [
-			stripTags(body),
-			readAttribute(img, "alt"),
-			readAttribute(match[0], "title")
-		].filter((value) => Boolean(value)).sort((left, right) => titlePriority(right) - titlePriority(left))[0] ?? "";
-		const cover = readImageSource(img);
-		const existing = byUrl.get(detailUrl);
-		const nextTitle = chooseBetterTitle(title, existing?.title);
-		byUrl.set(detailUrl, {
-			id: sourceIdFromUrl(detailUrl),
-			sourceId: "enlienli",
-			sourceLabel: "Enlienli",
-			title: nextTitle || "未命名资源",
-			detailUrl,
-			cover: cover ? absoluteUrl("https://enlienli.link/", cover) : existing?.cover
-		});
+function firstIframeUrl(html, baseUrl, errorMessage) {
+	const iframeRegex = /<iframe\b[^>]*>/gi;
+	let iframeMatch;
+	while (iframeMatch = iframeRegex.exec(html)) {
+		const src = readAttribute(iframeMatch[0], "src");
+		if (src && !/^(?:about:blank|javascript:)/i.test(src)) return absoluteUrl(baseUrl, src);
 	}
-	return Array.from(byUrl.values()).filter((result) => titlePriority(result.title) > 0);
+	throw new Error(errorMessage);
 }
-function parseEnlienliEpisodes(html) {
-	const episodes = [];
-	const regex = /<a[^>]+class=["'][^"']*module-play-list-link[^"']*["'][^>]+href=["']([^"']*\/vod\/play\/id\/\d+\/sid\/(\d+)\/nid\/(\d+)\.html)["'][^>]*>([\s\S]*?)<\/a>/g;
-	let match;
-	while (match = regex.exec(html)) {
-		const title = stripTags(match[4]);
-		if (!title) continue;
-		const sourceOrder = Number(match[2]);
-		const sort = parseEpisodeSort(title, Number(match[3]));
-		episodes.push({
-			title,
-			sort,
-			sourceOrder,
-			url: absoluteUrl("https://enlienli.link/", match[1])
-		});
-	}
-	return uniqueEpisodesByUrl(episodes);
-}
-function parseEnlienliPlayback(html, pageUrl) {
-	const payload = parsePlayerPayload(html);
-	const videoUrl = payload?.url ? htmlDecode(payload.url) : "";
-	if (!videoUrl) throw new Error("Enlienli playback URL missing");
-	return {
-		kind: "video",
-		pageUrl,
-		videoUrl,
-		headers: { referer: "https://enlienli.link/" }
-	};
-}
-function huaziDetailFromPayload(payload) {
-	const record = asRecord(normalizeHuaziData(payload));
-	return asRecord(record?.detail) ?? record;
-}
-function huaziVodIdFromUrl(url) {
-	const match = new URL(url).pathname.match(/\/[vw]\/(\d+)/);
-	const vodId = match ? Number(match[1]) : NaN;
-	if (!Number.isFinite(vodId)) throw new Error("Huazi video id missing");
-	return vodId;
-}
-function huaziEpisodeUrl(vodId, sourceOrder, episodeIndex) {
-	return `${HUAZI_ORIGIN}/w/${vodId}#s=${sourceOrder}&ep=${episodeIndex}`;
-}
-function positiveInteger(value, fallback) {
-	const parsed = Number(value);
-	if (!Number.isFinite(parsed) || parsed < 1) return fallback;
-	return Math.floor(parsed);
-}
-function parseHuaziEpisodeUrl(url) {
-	const parsed = new URL(url);
-	const hashParams = new URLSearchParams(parsed.hash.replace(/^#/, ""));
-	return {
-		vodId: huaziVodIdFromUrl(url),
-		sourceOrder: positiveInteger(hashParams.get("s") ?? parsed.searchParams.get("s"), 1),
-		episodeIndex: positiveInteger(hashParams.get("ep") ?? parsed.searchParams.get("episode"), 1)
-	};
-}
-function parseHuaziSearchResults(payload) {
-	const record = asRecord(normalizeHuaziData(payload));
+function parseDmbusSearchResults(html) {
 	const results = [];
-	readArrayField(record, "list", "items").forEach((item) => {
-		const itemRecord = asRecord(normalizeHuaziData(item));
-		const vodId = readNumberField(itemRecord, "vod_id", "id");
-		const title = readStringField(itemRecord, "vod_name", "name");
-		if (!vodId || !title) return;
-		const detailUrl = `${HUAZI_ORIGIN}/v/${vodId}`;
-		const cover = readStringField(itemRecord, "vod_pic", "poster");
-		const description = readStringField(itemRecord, "vod_remarks", "vod_state", "vod_sub", "remark", "state", "subtitle");
+	const itemStarts = Array.from(html.matchAll(/<div\b[^>]*class=["'][^"']*\bitem\b[^"']*["'][^>]*>/gi)).map((match) => match.index ?? 0);
+	itemStarts.forEach((start, index) => {
+		const item = html.slice(start, itemStarts[index + 1] ?? html.length);
+		const anchor = item.match(/<a\b[^>]*class=["'][^"']*\btitle\b[^"']*["'][^>]*href=["']([^"']*\/v\/[^"']+\.html)["'][^>]*>([\s\S]*?)<\/a>/i);
+		if (!anchor) return;
+		const title = stripTags(anchor[2]);
+		if (!title) return;
+		const detailUrl = absoluteUrl(`${DMBUS_ORIGIN}/`, anchor[1]);
+		const coverAnchor = item.match(/<a\b[^>]*class=["'][^"']*\bcover\b[^"']*["'][^>]*>/i)?.[0] ?? "";
+		const cover = readAttribute(coverAnchor, "data-bg") ?? readAttribute(coverAnchor, "data-original");
+		const description = item.match(/<span\b[^>]*class=["'][^"']*\bdesc\b[^"']*["'][^>]*>([\s\S]*?)<\/span>/i)?.[1];
 		results.push({
 			id: sourceIdFromUrl(detailUrl),
-			sourceId: "huazi",
-			sourceLabel: HUAZI_SOURCE_LABEL,
+			sourceId: "dmbus",
+			sourceLabel: DMBUS_SOURCE_LABEL,
 			title,
 			detailUrl,
-			cover: cover ? absoluteUrl(`${HUAZI_ORIGIN}/`, cover) : void 0,
-			description
+			cover: cover ? absoluteUrl(`${DMBUS_ORIGIN}/`, cover) : void 0,
+			description: description ? stripTags(description) : void 0
 		});
 	});
-	return uniqueByUrl(results).slice(0, 1);
+	return uniqueByUrl(results);
 }
-function parseHuaziEpisodes(payload) {
-	const detail = huaziDetailFromPayload(payload);
-	const vodId = readNumberField(detail, "vod_id", "id");
-	if (!vodId) return [];
+function parseDmbusEpisodes(html) {
+	const playFromHtml = html.match(/<ul\b[^>]*class=["'][^"']*\bplay_from\b[^"']*["'][^>]*>([\s\S]*?)<\/ul>/i)?.[1] ?? "";
+	const lineNames = Array.from(playFromHtml.matchAll(/<li\b[^>]*>([\s\S]*?)<\/li>/gi)).map((match) => stripTags(match[1])).filter(Boolean);
 	const episodes = [];
-	const sourcePreferences = /* @__PURE__ */ new Map();
-	readArrayField(detail, "play_sources").forEach((source, sourceIndex) => {
-		const sourceRecord = asRecord(source);
-		const lineName = readStringField(sourceRecord, "name", "source_name");
-		const sourceOrder = sourceIndex + 1;
-		sourcePreferences.set(sourceOrder, huaziSourcePreference(sourceRecord, sourceOrder));
-		readArrayField(sourceRecord, "episodes").forEach((episode, episodeIndex) => {
-			const episodeRecord = asRecord(episode);
-			const fallback = episodeIndex + 1;
-			const title = readStringField(episodeRecord, "name", "episode_name", "title") ?? `第${fallback}集`;
+	const listRegex = /<ul\b[^>]*class=["'][^"']*\bplay_list\b[^"']*["'][^>]*>([\s\S]*?)<\/ul>/gi;
+	let listMatch;
+	let sourceOrder = 0;
+	while (listMatch = listRegex.exec(html)) {
+		sourceOrder += 1;
+		const lineName = lineNames[sourceOrder - 1] ?? `线路${sourceOrder}`;
+		const anchorRegex = /<a\b[^>]+href=["']([^"']*\/p\/[^"']+\.html)["'][^>]*>([\s\S]*?)<\/a>/gi;
+		let anchorMatch;
+		let fallbackSort = 1;
+		while (anchorMatch = anchorRegex.exec(listMatch[1])) {
+			const title = stripTags(anchorMatch[2]) || `第${fallbackSort}集`;
+			const urlSort = anchorMatch[1].match(/-\d+-(\d+)\.html(?:[?#].*)?$/i)?.[1];
+			const sort = parseEpisodeSort(title, urlSort ? Number(urlSort) : fallbackSort);
 			episodes.push({
 				title,
-				sort: parseEpisodeSort(title, fallback),
-				url: huaziEpisodeUrl(vodId, sourceOrder, fallback),
+				sort,
+				url: absoluteUrl(`${DMBUS_ORIGIN}/`, anchorMatch[1]),
 				lineName,
 				sourceOrder
 			});
-		});
-	});
-	return uniqueEpisodesByUrl(episodes).sort((left, right) => {
-		return (sourcePreferences.get(left.sourceOrder ?? 0) ?? left.sourceOrder ?? 0) - (sourcePreferences.get(right.sourceOrder ?? 0) ?? right.sourceOrder ?? 0) || left.sort - right.sort;
-	});
+			fallbackSort += 1;
+		}
+	}
+	return uniqueEpisodesByUrl(episodes);
 }
-function parseHuaziPlayback(payload, pageUrl) {
-	const record = asRecord(normalizeHuaziData(payload));
-	const playUrl = readStringField(record, "play_url", "video_url", "url");
-	if (!playUrl) throw new Error("Huazi playback URL missing");
-	const playbackType = (readStringField(record, "play_type", "type") ?? "").toLowerCase();
-	const decodedPlayUrl = htmlDecode(playUrl);
-	if (playbackType === "iframe" || playbackType === "html") return {
+function parseDmbusPlayback(html, pageUrl) {
+	return {
 		kind: "iframe",
 		pageUrl,
-		iframeUrl: decodedPlayUrl
-	};
-	const headers = readStringMap(record?.headers);
-	const referrer = readStringField(record, "referrer", "referer");
-	return {
-		kind: "video",
-		pageUrl,
-		videoUrl: decodedPlayUrl,
-		headers: headers ?? (referrer ? { referer: referrer } : void 0)
+		iframeUrl: firstIframeUrl(html, pageUrl, "DMBUS playback iframe missing")
 	};
 }
-function huaziSourcePreference(source, sourceOrder) {
-	if ([readStringField(source, "code", "source_code"), readStringField(source, "name", "source_name")].filter((value) => Boolean(value)).join(" ").toLowerCase().includes("ctr")) return 0;
-	return sourceOrder;
+async function resolveDmbusPlayback(episodeUrl, fetcher) {
+	return parseDmbusPlayback(await fetchText(fetcher, episodeUrl), episodeUrl);
 }
 function parseYhdmSearchResults(html) {
 	const results = [];
@@ -23303,33 +23149,6 @@ async function resolveSotvlaPlayback(episodeUrl, fetcher) {
 		redirect: "follow"
 	}), episodeUrl);
 }
-function huaziSourceCode(payload, sourceOrder) {
-	const sourceCode = readStringField(asRecord(readArrayField(huaziDetailFromPayload(payload), "play_sources")[sourceOrder - 1]), "code", "source_code");
-	if (!sourceCode) throw new Error("Huazi source code missing");
-	return sourceCode;
-}
-function huaziTicketRequired(payload) {
-	const enabled = asRecord(asRecord(normalizeHuaziData(payload))?.play_security)?.play_ticket_check_enabled;
-	return enabled === true || enabled === 1 || enabled === "1" || enabled === "true";
-}
-async function resolveHuaziPlayback(episodeUrl, fetcher) {
-	const { vodId, sourceOrder, episodeIndex } = parseHuaziEpisodeUrl(episodeUrl);
-	const client = new HuaziEncryptedClient(fetcher);
-	const detail = await client.post("/api/site/detail", { vod_id: vodId });
-	const sourceCode = huaziSourceCode(detail, sourceOrder);
-	let playTicket = "";
-	if (huaziTicketRequired(detail)) playTicket = readStringField(asRecord(await client.post("/api/site/play-ticket", {
-		vod_id: vodId,
-		source_code: sourceCode,
-		episode_index: episodeIndex
-	})), "play_ticket") ?? "";
-	return parseHuaziPlayback(await client.post("/api/site/play-resolve", {
-		vod_id: vodId,
-		source_code: sourceCode,
-		episode_index: episodeIndex,
-		play_ticket: playTicket
-	}), episodeUrl);
-}
 var rules = [
 	{
 		id: "age",
@@ -23346,36 +23165,17 @@ var rules = [
 		}
 	},
 	{
-		id: "enlienli",
-		label: "Enlienli",
-		origin: "https://enlienli.link",
+		id: "dmbus",
+		label: DMBUS_SOURCE_LABEL,
+		origin: DMBUS_ORIGIN,
 		async search(keyword, fetcher) {
-			return group("enlienli", "Enlienli", parseEnlienliSearchResults(await fetchText(fetcher, `https://enlienli.link/vod/search.html?wd=${encodeURIComponent(keyword)}`)));
+			return group("dmbus", DMBUS_SOURCE_LABEL, parseDmbusSearchResults(await fetchText(fetcher, `${DMBUS_ORIGIN}/s----------.html?wd=${encodeURIComponent(keyword)}`)));
 		},
 		async loadEpisodes(detailUrl, fetcher) {
-			return parseEnlienliEpisodes(await fetchText(fetcher, detailUrl));
+			return parseDmbusEpisodes(await fetchText(fetcher, detailUrl));
 		},
 		async resolve(episodeUrl, fetcher) {
-			return parseEnlienliPlayback(await fetchText(fetcher, episodeUrl), episodeUrl);
-		}
-	},
-	{
-		id: "huazi",
-		label: HUAZI_SOURCE_LABEL,
-		origin: HUAZI_ORIGIN,
-		async search(keyword, fetcher) {
-			return group("huazi", HUAZI_SOURCE_LABEL, parseHuaziSearchResults(await new HuaziEncryptedClient(fetcher).post("/api/site/search", {
-				keyword,
-				page: 1,
-				limit: 18,
-				access_ticket: ""
-			})));
-		},
-		async loadEpisodes(detailUrl, fetcher) {
-			return parseHuaziEpisodes(await new HuaziEncryptedClient(fetcher).post("/api/site/detail", { vod_id: huaziVodIdFromUrl(detailUrl) }));
-		},
-		async resolve(episodeUrl, fetcher) {
-			return resolveHuaziPlayback(episodeUrl, fetcher);
+			return resolveDmbusPlayback(episodeUrl, fetcher);
 		}
 	},
 	{
@@ -23418,14 +23218,12 @@ function assertSourceUrl(rule, url) {
 	if (parsed.hostname !== origin.hostname) throw new Error("Video source URL does not match source");
 	return parsed.toString();
 }
-async function searchVideoSources(keyword, fetcher = fetch) {
-	if (!keyword.trim()) return rules.map((rule) => group(rule.id, rule.label, []));
-	return await Promise.all(rules.map(async (rule) => {
-		try {
-			return await rule.search(keyword.trim(), fetcher);
-		} catch {
-			return group(rule.id, rule.label, [], "片源搜索失败，请稍后重试。", "error");
-		}
+async function searchVideoSources(keyword, fetcher = fetch, sourceId) {
+	const activeRules = sourceId ? rules.filter((rule) => rule.id === sourceId) : rules;
+	const keywords = videoSearchKeywords(keyword);
+	if (!keywords.length) return activeRules.map((rule) => group(rule.id, rule.label, []));
+	return await Promise.all(activeRules.map(async (rule) => {
+		return searchVideoSourceGroup(rule, keywords, fetcher);
 	}));
 }
 async function loadVideoEpisodes(sourceId, detailUrl, fetcher = fetch) {
@@ -23482,7 +23280,7 @@ function proxyHlsResponse(body, upstreamHeaders) {
 }
 function isPotentialPngWrappedMedia(sourceId, url, headers) {
 	const contentType = headers.get("content-type") ?? "";
-	return (sourceId === "sotvla" || sourceId === "enlienli") && (/image\/png/i.test(contentType) || /\.png(?:[?#]|$)/i.test(url.pathname));
+	return sourceId === "sotvla" && (/image\/png/i.test(contentType) || /\.png(?:[?#]|$)/i.test(url.pathname));
 }
 function readUint32BE(bytes, offset) {
 	return (bytes[offset] << 24 | bytes[offset + 1] << 16 | bytes[offset + 2] << 8 | bytes[offset + 3]) >>> 0;
@@ -23633,13 +23431,21 @@ async function proxyVideoResource(sourceId, sessionId, resourceUrl, requestHeade
 }
 //#endregion
 //#region functions/api/video-sources.ts
+var VIDEO_SOURCE_IDS = [
+	"age",
+	"dmbus",
+	"yhdm",
+	"sotvla"
+];
 var onRequestGet$3 = async ({ request }) => {
 	const title = readSearchParam(request, "title");
 	const originalTitle = readSearchParam(request, "originalTitle");
-	const keyword = title || originalTitle;
-	if (!keyword) return apiError("Video source keyword is required.", 400);
+	const requestedSourceId = readSearchParam(request, "sourceId");
+	const keywords = [title, originalTitle].filter((value) => Boolean(value?.trim()));
+	if (!keywords.length) return apiError("Video source keyword is required.", 400);
+	if (requestedSourceId && !VIDEO_SOURCE_IDS.includes(requestedSourceId)) return apiError("Unknown video source.", 400);
 	try {
-		return json({ data: await searchVideoSources(keyword) }, { headers: noStoreHeaders() });
+		return json({ data: await searchVideoSources(keywords, fetch, requestedSourceId) }, { headers: noStoreHeaders() });
 	} catch {
 		return apiError("Video source search failed. Please try again later.", 502);
 	}
@@ -23702,6 +23508,7 @@ var distDir = resolve(process.env.DORIGUMI_DIST_DIR ?? "dist");
 function runtimeEnv(input = process.env) {
 	return {
 		BANGUMI_TOKEN: input.BANGUMI_TOKEN,
+		BANGUMI_FALLBACK_URL: input.BANGUMI_FALLBACK_URL,
 		SUPABASE_SERVICE_ROLE_KEY: input.SUPABASE_SERVICE_ROLE_KEY,
 		SUPABASE_URL: input.SUPABASE_URL
 	};

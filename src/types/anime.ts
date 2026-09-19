@@ -48,6 +48,11 @@ export type StaffPreview = {
 };
 
 export type AnimeDetail = AnimeCard & {
+  episodesUnavailable?: boolean;
+  dataSource?: {
+    subject: "primary" | "fallback" | "cache";
+    episodes: "primary" | "fallback" | "cache" | "unavailable";
+  };
   platform?: string;
   totalEpisodes?: number;
   episodes: Episode[];

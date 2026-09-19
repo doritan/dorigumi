@@ -1,4 +1,11 @@
-export type VideoSourceId = "age" | "enlienli" | "huazi" | "yhdm" | "sotvla";
+export type VideoSourceId = "age" | "dmbus" | "yhdm" | "sotvla";
+
+export const VIDEO_SOURCE_CATALOG: ReadonlyArray<{ sourceId: VideoSourceId; sourceLabel: string }> = [
+  { sourceId: "age", sourceLabel: "AGE 动漫" },
+  { sourceId: "dmbus", sourceLabel: "动漫巴士" },
+  { sourceId: "yhdm", sourceLabel: "樱花动漫" },
+  { sourceId: "sotvla", sourceLabel: "SOTVLA" }
+];
 
 export type VideoSourceResult = {
   id: string;

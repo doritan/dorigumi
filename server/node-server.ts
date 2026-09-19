@@ -20,6 +20,7 @@ import { apiError } from "../functions/_lib/http";
 
 type NodeEnv = {
   BANGUMI_TOKEN?: string;
+  BANGUMI_FALLBACK_URL?: string;
   SUPABASE_URL?: string;
   SUPABASE_SERVICE_ROLE_KEY?: string;
 };
@@ -51,6 +52,7 @@ const distDir = resolve(process.env.DORIGUMI_DIST_DIR ?? "dist");
 function runtimeEnv(input: NodeJS.ProcessEnv = process.env): NodeEnv {
   return {
     BANGUMI_TOKEN: input.BANGUMI_TOKEN,
+    BANGUMI_FALLBACK_URL: input.BANGUMI_FALLBACK_URL,
     SUPABASE_SERVICE_ROLE_KEY: input.SUPABASE_SERVICE_ROLE_KEY,
     SUPABASE_URL: input.SUPABASE_URL
   };

@@ -6,6 +6,8 @@ import { getRecommendations } from "../api/client";
 import type { AnimeCard as AnimeCardType } from "../types/anime";
 import { HomePage } from "./HomePage";
 
+vi.mock("../contexts/AuthContext", () => ({ useAuth: () => ({ status: "anonymous", user: null }) }));
+
 vi.mock("../api/client", () => ({
   getRecommendations: vi.fn()
 }));

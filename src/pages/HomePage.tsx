@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { getRecommendations } from "../api/client";
 import { AnimeCard } from "../components/AnimeCard";
 import { StateBlock } from "../components/StateBlock";
+import { RecentPlayback } from "../components/RecentPlayback";
 import type { AnimeCard as AnimeCardType } from "../types/anime";
 
 const PAGE_SIZE = 24;
@@ -75,15 +76,15 @@ export function HomePage() {
     return () => observer.disconnect();
   }, [hasMore, loadMore, status]);
 
-  if (status === "loading") return <StateBlock title="加载中" detail="正在获取推荐番剧" />;
-  if (status === "error") return <StateBlock title="加载失败，请重试" detail="Bangumi 数据暂时不可用" />;
-
   return (
     <main className="page-stack">
+      <RecentPlayback />
       <header className="page-heading">
         <h1>推荐</h1>
         <p>当前热门番剧</p>
       </header>
+      {status === "loading" ? <StateBlock title="加载中" detail="正在获取推荐番剧" /> : null}
+      {status === "error" ? <StateBlock title="加载失败，请重试" detail="Bangumi 数据暂时不可用" /> : null}
       <section className="anime-grid">
         {items.map((anime) => (
           <AnimeCard anime={anime} key={anime.id} showHeat={false} />

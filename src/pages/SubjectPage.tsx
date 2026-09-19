@@ -1,10 +1,14 @@
-import { useEffect, useState, type MouseEvent } from "react";
+import { useEffect, useRef, useState, type MouseEvent } from "react";
 import { ArrowLeft, Play } from "lucide-react";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 import { getSubject, searchVideoResources } from "../api/client";
 import { StateBlock } from "../components/StateBlock";
+import { SubjectSummary } from "../components/SubjectSummary";
+import { SourceResourceButton } from "../components/SourceResourceButton";
+import { getLastSubjectPlayback, type PlaybackProgress } from "../lib/playback/progressService";
 import { useAuth } from "../contexts/AuthContext";
 import { useAsyncResource } from "../hooks/useAsyncResource";
+import { latestAiredEpisode } from "../lib/bangumi/normalize";
 import {
   cancelFollowedSubject,
   getSubjectUserState,
@@ -18,7 +22,7 @@ import {
 } from "../lib/following/followingService";
 import { requestFollowingRefresh } from "../lib/following/followingRefresh";
 import type { AiringInfo, Episode } from "../types/anime";
-import type { VideoSourceGroup, VideoSourceResult } from "../types/video";
+import { VIDEO_SOURCE_CATALOG, type VideoSourceGroup, type VideoSourceId, type VideoSourceResult } from "../types/video";
 
 type SubjectRouteState = {
   backgroundLocation?: unknown;
@@ -74,15 +78,22 @@ function updateScheduleLabel(airing: AiringInfo): string | null {
 }
 
 function sourceRecommendation(sourceId: string): string | null {
-  if (sourceId === "huazi") return "国内用户推荐该网站";
   if (sourceId === "sotvla") return "\u7535\u89c6\u5267\u63a8\u8350\u8be5\u7f51\u7ad9";
   return null;
 }
 
 function sourceRecommendationBadge(sourceId: string): string | null {
-  if (sourceId === "huazi") return "国内推荐";
   if (sourceId === "sotvla") return "\u7535\u89c6\u5267\u63a8\u8350";
   return null;
+}
+
+function emptySourceGroups(): VideoSourceGroup[] {
+  return VIDEO_SOURCE_CATALOG.map(({ sourceId, sourceLabel }) => ({
+    sourceId,
+    sourceLabel,
+    status: "empty",
+    results: []
+  }));
 }
 
 export function SubjectPage() {
@@ -90,25 +101,43 @@ export function SubjectPage() {
   const navigate = useNavigate();
   const location = useLocation();
   const routeState = location.state as SubjectRouteState | null;
-  const state = useAsyncResource(() => getSubject(id), [id]);
+  const [retryCount, setRetryCount] = useState(0);
+  const state = useAsyncResource(() => getSubject(id), [id, retryCount]);
   const auth = useAuth();
   const [userState, setUserState] = useState<LocalSubjectUserState>(() => emptySubjectUserState());
   const [sheet, setSheet] = useState<SheetState>(null);
   const [playbackIntent, setPlaybackIntent] = useState<PlaybackIntent | null>(null);
   const [sourceGroups, setSourceGroups] = useState<VideoSourceGroup[]>([]);
   const [sourceStatus, setSourceStatus] = useState<SourcePickerStatus>("idle");
+  const [sourceLoadingIds, setSourceLoadingIds] = useState<Set<VideoSourceId>>(() => new Set());
   const [selectedSourceId, setSelectedSourceId] = useState<string>("");
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [isSelectingEpisodes, setIsSelectingEpisodes] = useState(false);
   const [selectedEpisodeIds, setSelectedEpisodeIds] = useState<Set<number>>(() => new Set());
+  const sourceSearchRequestRef = useRef(0);
   const subjectId = state.status === "success" ? state.data.id : null;
+  const [lastPlayback, setLastPlayback] = useState<PlaybackProgress | null>(null);
+  const lastUserPlayback = lastPlayback?.user_id === auth.user?.id && lastPlayback?.subject_id === subjectId ? lastPlayback : null;
 
   useEffect(() => {
     let active = true;
+    setLastPlayback(null);
+    if (auth.status === "authenticated" && auth.user && subjectId) {
+      void getLastSubjectPlayback(auth.client, auth.user.id, subjectId)
+        .then((record) => { if (active) setLastPlayback(record); })
+        .catch(() => { if (active) setLastPlayback(null); });
+    }
+    return () => { active = false; };
+  }, [auth.client, auth.status, auth.user?.id, subjectId]);
+
+  useEffect(() => {
+    let active = true;
+    sourceSearchRequestRef.current += 1;
     setSheet(null);
     setPlaybackIntent(null);
     setSourceGroups([]);
     setSourceStatus("idle");
+    setSourceLoadingIds(new Set());
     setSelectedSourceId("");
     setStatusMessage(null);
     setIsSelectingEpisodes(false);
@@ -347,10 +376,11 @@ export function SubjectPage() {
   }
 
   function getDefaultPlaybackEpisode(): Episode | null {
-    return episodes.find((episode) => episode.id === userState.latestWatchedEpisodeId) ?? episodes[0] ?? null;
+    return episodes.find((episode) => episode.id === lastUserPlayback?.episode_id)
+      ?? episodes.find((episode) => episode.id === userState.latestWatchedEpisodeId) ?? episodes[0] ?? null;
   }
 
-  async function openSourcePicker(episode?: Episode) {
+  function openSourcePicker(episode?: Episode) {
     if (state.status !== "success") {
       return;
     }
@@ -367,19 +397,41 @@ export function SubjectPage() {
 
     setSheet(null);
     setPlaybackIntent({ episode: targetEpisode });
-    setSourceGroups([]);
-    setSelectedSourceId("");
-    setSourceStatus("loading");
+    const requestId = sourceSearchRequestRef.current + 1;
+    sourceSearchRequestRef.current = requestId;
+    const sourceIds = VIDEO_SOURCE_CATALOG.map(({ sourceId }) => sourceId);
+    setSourceGroups(emptySourceGroups());
+    setSourceLoadingIds(new Set(sourceIds));
+    setSelectedSourceId(sourceIds.find((source) => source === lastUserPlayback?.source_id) ?? sourceIds[0] ?? "");
+    setSourceStatus("success");
     setStatusMessage(null);
 
-    try {
-      const groups = await searchVideoResources(state.data.title, state.data.originalTitle);
-      setSourceGroups(groups);
-      setSelectedSourceId(groups.find((group) => group.results.length)?.sourceId ?? groups[0]?.sourceId ?? "");
-      setSourceStatus("success");
-    } catch {
-      setSourceStatus("error");
-    }
+    void Promise.all(
+      VIDEO_SOURCE_CATALOG.map(async ({ sourceId }) => {
+        try {
+          const [group] = await searchVideoResources(state.data.title, state.data.originalTitle, sourceId);
+          if (sourceSearchRequestRef.current !== requestId || !group) return;
+          setSourceGroups((current) => current.map((item) => (item.sourceId === sourceId ? group : item)));
+        } catch {
+          if (sourceSearchRequestRef.current !== requestId) return;
+          setSourceGroups((current) =>
+            current.map((item) =>
+              item.sourceId === sourceId
+                ? { ...item, status: "error", message: "片源搜索失败，请稍后重试。" }
+                : item
+            )
+          );
+        } finally {
+          if (sourceSearchRequestRef.current === requestId) {
+            setSourceLoadingIds((current) => {
+              const next = new Set(current);
+              next.delete(sourceId);
+              return next;
+            });
+          }
+        }
+      })
+    );
   }
 
   function startPlaybackWithResource(resource: VideoSourceResult) {
@@ -397,9 +449,11 @@ export function SubjectPage() {
   }
 
   function closeSourcePicker() {
+    sourceSearchRequestRef.current += 1;
     setPlaybackIntent(null);
     setSourceGroups([]);
     setSourceStatus("idle");
+    setSourceLoadingIds(new Set());
     setSelectedSourceId("");
   }
 
@@ -436,6 +490,7 @@ export function SubjectPage() {
       <main className="page-stack subject-page">
         {backButton}
         <StateBlock title="加载失败，请重试" />
+        <button type="button" className="secondary-action" onClick={() => setRetryCount((value) => value + 1)}>重试</button>
       </main>
     );
   }
@@ -447,6 +502,13 @@ export function SubjectPage() {
   const staff = Array.isArray(anime.staff) ? anime.staff : [];
   const summary = anime.summary || anime.summaryOriginal || "暂无简介";
   const updateLabel = anime.airing ? updateScheduleLabel(anime.airing) : null;
+  const latestEpisode = latestAiredEpisode(episodes);
+  const episodeUpdateLabel =
+    anime.airing?.status === "upcoming"
+      ? "尚未开播"
+      : latestEpisode !== null
+        ? `更新至第 ${latestEpisode} 集`
+        : "更新集数未知";
   const totalEpisodes = anime.totalEpisodes ?? episodes.length;
   const followStatus = userState.follow?.status ?? null;
   const followButtonLabel =
@@ -464,6 +526,7 @@ export function SubjectPage() {
   const selectedEpisodeCount = selectedEpisodeIds.size;
   const activeSourceGroup = sourceGroups.find((group) => group.sourceId === selectedSourceId) ?? sourceGroups[0] ?? null;
   const activeSourceRecommendation = activeSourceGroup ? sourceRecommendation(activeSourceGroup.sourceId) : null;
+  const activeSourceLoading = activeSourceGroup ? sourceLoadingIds.has(activeSourceGroup.sourceId) : false;
 
   return (
     <main className={`page-stack subject-page${isSelectingEpisodes ? " selecting-episodes" : ""}`}>
@@ -480,14 +543,14 @@ export function SubjectPage() {
             <span>排名 {anime.rank ?? "暂无"}</span>
             <span>热度 {anime.heat ?? 0}</span>
           </div>
-          {anime.airing ? (
-            <div className="airing-panel" aria-label="播出信息">
-              {anime.airing.firstAirDate ? <span>首播 {anime.airing.firstAirDate}</span> : null}
-              {updateLabel ? <span>{updateLabel}</span> : null}
-              <span>状态 {airingStatusLabel(anime.airing.status)}</span>
-            </div>
-          ) : null}
-          <p className="summary">{summary}</p>
+          <div className="airing-panel" aria-label="播出信息">
+            <span className="episode-update-badge" title="根据 Bangumi 剧集播出日期统计">{episodeUpdateLabel}</span>
+            {anime.airing?.firstAirDate ? <span>首播 {anime.airing.firstAirDate}</span> : null}
+            {updateLabel ? <span>{updateLabel}</span> : null}
+            {anime.airing ? <span>状态 {airingStatusLabel(anime.airing.status)}</span> : null}
+          </div>
+          <SubjectSummary key={anime.id} summary={summary} />
+          {anime.dataSource?.subject === "cache" ? <p className="detail-note">正在显示最近一次成功加载的番剧资料。</p> : null}
           <div className="subject-actions">
             <button type="button" className="primary-action" onClick={openFollowSheet}>
               {followButtonLabel}
@@ -511,12 +574,14 @@ export function SubjectPage() {
           <button
             type="button"
             className="secondary-action"
+            disabled={!episodes.length}
             onClick={isSelectingEpisodes ? closeEpisodeSelection : openEpisodeSelection}
           >
             {isSelectingEpisodes ? "完成" : "多选"}
           </button>
         </div>
         <p className="detail-note">{totalEpisodes ? `目前共有 ${totalEpisodes} 集` : "目前集数未知"}</p>
+        {anime.dataSource?.episodes === "cache" ? <p className="detail-note">正在显示最近一次成功加载的集数，更新可能延迟。</p> : null}
         {episodes.length ? (
           <div className="episode-grid">
             {episodes.map((episode) => (
@@ -537,6 +602,11 @@ export function SubjectPage() {
                 {episode.sort}. {episode.nameCn || episode.name || "未命名"}
               </button>
             ))}
+          </div>
+        ) : anime.episodesUnavailable ? (
+          <div role="status">
+            <p className="empty-detail">集数暂时无法加载，番剧资料仍可浏览。</p>
+            <button type="button" className="secondary-action" onClick={() => setRetryCount((value) => value + 1)}>重新加载集数</button>
           </div>
         ) : (
           <p className="empty-detail">暂无集数信息</p>
@@ -687,7 +757,7 @@ export function SubjectPage() {
                           <span>{group.sourceLabel}</span>
                           {recommendationBadge ? <small className="source-tab-badge">{recommendationBadge}</small> : null}
                         </span>
-                        <strong>{group.results.length}</strong>
+                        <strong>{sourceLoadingIds.has(group.sourceId) ? "…" : group.results.length}</strong>
                       </button>
                     );
                   })}
@@ -700,14 +770,13 @@ export function SubjectPage() {
                     ) : null}
                     {activeSourceGroup.results.length ? (
                       activeSourceGroup.results.map((resource) => (
-                        <button type="button" key={resource.id} onClick={() => startPlaybackWithResource(resource)}>
-                          <strong>{resource.title}</strong>
-                          {resource.description ? <span>{resource.description}</span> : null}
-                        </button>
+                        <SourceResourceButton key={`${resource.sourceId}:${resource.id}`} resource={resource}
+                          preferred={resource.sourceId === lastUserPlayback?.source_id && resource.detailUrl === lastUserPlayback?.detail_url}
+                          episodeSort={playbackIntent.episode.sort} onSelect={startPlaybackWithResource} />
                       ))
                     ) : (
                       <p className="source-picker-message">
-                        {activeSourceGroup.message ?? "该视频源暂未搜索到匹配资源。"}
+                        {activeSourceLoading ? "正在搜索该视频源..." : activeSourceGroup.message ?? "该视频源暂未搜索到匹配资源。"}
                       </p>
                     )}
                   </div>

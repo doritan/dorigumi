@@ -4,6 +4,7 @@ import { onRequestGet as scheduleRoute, resetScheduleCacheForTests } from "./sch
 import { onRequestGet as searchRoute } from "./search";
 import { onRequestGet as subjectRoute } from "./subjects/[id]";
 import { onRequestGet as commentsRoute } from "./subjects/[id]/comments";
+import { resetSubjectDataCacheForTests } from "../_lib/subjectData";
 
 function mockBangumiFetch(...payloads: unknown[]) {
   const calls: Array<{ input: RequestInfo | URL; init?: RequestInit }> = [];
@@ -39,12 +40,24 @@ async function readData<T>(response: Response): Promise<T> {
 }
 
 afterEach(() => {
+  resetSubjectDataCacheForTests();
   resetRecommendationCacheForTests();
   resetScheduleCacheForTests();
   vi.unstubAllGlobals();
 });
 
 describe("Bangumi API routes", () => {
+  it("keeps subject details available when episodes fail without a cache", async () => {
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("/episodes?")) return new Response("unavailable", { status: 502 });
+      return Response.json(url.endsWith("/42") ? subjectDetail(42, "Subject", "条目") : []);
+    }));
+    const response = await subjectRoute({ params: { id: "42" }, env: {} } as unknown as Parameters<typeof subjectRoute>[0]);
+    expect(response.status).toBe(200);
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(await response.json()).toMatchObject({ data: { id: 42, title: "条目", episodes: [], episodesUnavailable: true } });
+  });
   it("returns trending recommendations after filtering invalid subjects", async () => {
     mockBangumiFetch(
       {

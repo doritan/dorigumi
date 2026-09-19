@@ -14,9 +14,13 @@ import {
   unmarkEpisodesWatched
 } from "../lib/following/followingService";
 import { SubjectPage } from "./SubjectPage";
+import { getLastSubjectPlayback } from "../lib/playback/progressService";
+
+vi.mock("../lib/playback/progressService", () => ({ getLastSubjectPlayback: vi.fn().mockResolvedValue(null) }));
 
 vi.mock("../api/client", () => ({
   getSubject: vi.fn(),
+  getVideoResourceEpisodes: vi.fn().mockResolvedValue([]),
   searchVideoResources: vi.fn()
 }));
 
@@ -68,6 +72,32 @@ function subjectFixture() {
 }
 
 describe("SubjectPage", () => {
+  it("keeps details visible during an episode outage and retries successfully", async () => {
+    getSubjectMock.mockResolvedValueOnce({ ...subjectFixture(), episodes: [], episodesUnavailable: true })
+      .mockResolvedValueOnce(subjectFixture());
+    render(<MemoryRouter initialEntries={["/subject/42"]}><Routes><Route path="/subject/:id" element={<SubjectPage />} /></Routes></MemoryRouter>);
+    expect(await screen.findByText("测试番剧")).toBeInTheDocument();
+    expect(screen.getByText("集数暂时无法加载，番剧资料仍可浏览。")).toBeInTheDocument();
+    expect(screen.queryByText("加载失败，请重试")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "重新加载集数" }));
+    expect(await screen.findByRole("button", { name: "1. 第一集" })).toBeInTheDocument();
+    expect(getSubjectMock).toHaveBeenCalledTimes(2);
+  });
+  it("remembers the last source and labels the resource previously used", async () => {
+    getSubjectMock.mockResolvedValue(subjectFixture());
+    vi.mocked(getLastSubjectPlayback).mockResolvedValueOnce({ user_id: "user-1", subject_id: 42, episode_id: 2, episode_sort: 2,
+      title: "测试番剧", cover: "", source_id: "sotvla", detail_url: "https://example.test/remembered", source_label: "SOTVLA",
+      resource_title: "上次资源", source_episode_url: null, position_seconds: 124, duration_seconds: 1400, updated_at: "2026-09-10T00:00:00Z" });
+    searchVideoResourcesMock.mockImplementation(async (_title, _original, sourceId = "age") => [{ sourceId, sourceLabel: sourceId, status: "ready",
+      results: [{ id: "remembered", sourceId, sourceLabel: sourceId, title: "上次资源", detailUrl: "https://example.test/remembered" }] }]);
+    const view = render(<MemoryRouter initialEntries={["/subject/42"]}><Routes><Route path="/subject/:id" element={<SubjectPage />} /></Routes></MemoryRouter>);
+    await waitFor(() => expect(getLastSubjectPlayback).toHaveBeenCalled());
+    await waitFor(() => expect(view.container.querySelector("button.play-action")).not.toBeNull());
+    fireEvent.click(view.container.querySelector("button.play-action")!);
+    expect(await screen.findByRole("tab", { name: /SOTVLA/ })).toHaveAttribute("aria-selected", "true");
+    expect(await screen.findByText("上次使用")).toBeInTheDocument();
+    expect(screen.getByText("将从第 2 集开始播放")).toBeInTheDocument();
+  });
   beforeEach(() => {
     getSubjectMock.mockReset();
     searchVideoResourcesMock.mockReset();
@@ -90,18 +120,18 @@ describe("SubjectPage", () => {
       refreshProfile: vi.fn()
     } as unknown as ReturnType<typeof useAuth>);
     getSubjectUserStateMock.mockResolvedValue({ follow: null, watchedEpisodeIds: new Set(), latestWatchedEpisodeId: null });
-    searchVideoResourcesMock.mockResolvedValue([
+    searchVideoResourcesMock.mockImplementation(async (_title, _originalTitle, sourceId = "age") => [
       {
-        sourceId: "age",
-        sourceLabel: "AGE 动漫",
+        sourceId,
+        sourceLabel: sourceId,
         status: "ready",
         results: [
           {
-            id: "age-resource",
-            sourceId: "age",
-            sourceLabel: "AGE 动漫",
+            id: `${sourceId}-resource`,
+            sourceId,
+            sourceLabel: sourceId,
             title: "测试资源",
-            detailUrl: "https://www.agedm.io/detail/42"
+            detailUrl: `https://${sourceId}.example.test/detail/42`
           }
         ]
       }
@@ -127,6 +157,45 @@ describe("SubjectPage", () => {
 
     expect(await screen.findByText("测试番剧")).toBeInTheDocument();
     expect(screen.getByText("目前共有 12 集")).toBeInTheDocument();
+    expect(screen.getByText("更新集数未知")).toBeInTheDocument();
+  });
+
+  it.each(["airing", "completed"] as const)("shows aired progress in the hero for a %s subject", async (status) => {
+    getSubjectMock.mockResolvedValue({
+      ...subjectFixture(),
+      airing: { status },
+      episodes: [
+        { id: 8, sort: 8, name: "Aired", airdate: "2000-01-01" },
+        { id: 9, sort: 9, name: "Future", airdate: "2999-01-01" },
+        { id: 10, sort: 10, name: "Undated" }
+      ]
+    });
+
+    render(
+      <MemoryRouter initialEntries={["/subject/42"]}>
+        <Routes>
+          <Route path="/subject/:id" element={<SubjectPage />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    const badge = await screen.findByText("更新至第 8 集");
+    expect(badge.closest(".subject-hero")).toBeInTheDocument();
+    expect(screen.getByText("目前共有 12 集")).toBeInTheDocument();
+    expect(screen.queryByText("更新至第 12 集")).not.toBeInTheDocument();
+  });
+
+  it("shows an upcoming label when the subject has not started", async () => {
+    getSubjectMock.mockResolvedValue({ ...subjectFixture(), airing: { status: "upcoming" } });
+    render(
+      <MemoryRouter initialEntries={["/subject/42"]}>
+        <Routes>
+          <Route path="/subject/:id" element={<SubjectPage />} />
+        </Routes>
+      </MemoryRouter>
+    );
+    expect(await screen.findByText("尚未开播")).toBeInTheDocument();
+    expect(screen.queryByText("更新集数未知")).not.toBeInTheDocument();
   });
 
   it("returns to the previous page from the subject page button", async () => {
@@ -232,71 +301,37 @@ describe("SubjectPage", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "开始观看" }));
 
-    await waitFor(() => expect(searchVideoResourcesMock).toHaveBeenCalledWith("测试番剧", "Test Anime"));
-    fireEvent.click(await screen.findByRole("button", { name: "测试资源" }));
+    await waitFor(() => expect(searchVideoResourcesMock).toHaveBeenCalledWith("测试番剧", "Test Anime", "age"));
+    expect(searchVideoResourcesMock).toHaveBeenCalledWith("测试番剧", "Test Anime", "dmbus");
+    expect(searchVideoResourcesMock).toHaveBeenCalledWith("测试番剧", "Test Anime", "yhdm");
+    expect(searchVideoResourcesMock).toHaveBeenCalledWith("测试番剧", "Test Anime", "sotvla");
+    fireEvent.click(await screen.findByRole("button", { name: /测试资源/ }));
 
     expect(screen.getByText("Playback route")).toBeInTheDocument();
   });
 
-  it("labels Huazi as recommended for domestic users in the source picker", async () => {
-    getSubjectMock.mockResolvedValue(subjectFixture());
-    searchVideoResourcesMock.mockResolvedValue([
-      {
-        sourceId: "age",
-        sourceLabel: "AGE 动漫",
-        status: "empty",
-        results: []
-      },
-      {
-        sourceId: "huazi",
-        sourceLabel: "花子动漫",
-        status: "ready",
-        results: [
-          {
-            id: "huazi-resource",
-            sourceId: "huazi",
-            sourceLabel: "花子动漫",
-            title: "孤独摇滚！",
-            detailUrl: "https://www.huazidm.com/v/1201"
-          }
-        ]
-      }
-    ]);
-
-    render(
-      <MemoryRouter initialEntries={["/subject/42"]}>
-        <Routes>
-          <Route path="/subject/:id" element={<SubjectPage />} />
-        </Routes>
-      </MemoryRouter>
-    );
-
-    expect(await screen.findByText("测试番剧")).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole("button", { name: "开始播放" }));
-
-    expect(await screen.findByText("孤独摇滚！")).toBeInTheDocument();
-    expect(screen.getAllByText("国内用户推荐该网站").length).toBeGreaterThan(0);
-  });
-
   it("labels SOTVLA as recommended for TV dramas in the source picker", async () => {
     getSubjectMock.mockResolvedValue(subjectFixture());
-    searchVideoResourcesMock.mockResolvedValue([
-      {
-        sourceId: "sotvla",
-        sourceLabel: "SOTVLA",
-        status: "ready",
-        results: [
-          {
-            id: "sotvla-resource",
-            sourceId: "sotvla",
-            sourceLabel: "SOTVLA",
-            title: "SOTVLA Result",
-            detailUrl: "https://www.sotvla.cc/detail.php?api_id=1&vod_id=66253"
-          }
-        ]
-      }
-    ]);
+    searchVideoResourcesMock.mockImplementation(async (_title, _originalTitle, sourceId = "age") =>
+      sourceId === "sotvla"
+        ? [
+            {
+              sourceId: "sotvla",
+              sourceLabel: "SOTVLA",
+              status: "ready",
+              results: [
+                {
+                  id: "sotvla-resource",
+                  sourceId: "sotvla",
+                  sourceLabel: "SOTVLA",
+                  title: "SOTVLA Result",
+                  detailUrl: "https://www.sotvla.cc/detail.php?api_id=1&vod_id=66253"
+                }
+              ]
+            }
+          ]
+        : [{ sourceId, sourceLabel: sourceId, status: "empty", results: [] }]
+    );
 
     const { container } = render(
       <MemoryRouter initialEntries={["/subject/42"]}>
@@ -310,6 +345,7 @@ describe("SubjectPage", () => {
 
     fireEvent.click(container.querySelector("button.play-action") as HTMLButtonElement);
 
+    fireEvent.click(screen.getByRole("tab", { name: /SOTVLA/ }));
     expect(await screen.findByText("SOTVLA Result")).toBeInTheDocument();
     expect(screen.getAllByText("\u7535\u89c6\u5267\u63a8\u8350").length).toBeGreaterThan(0);
     expect(screen.getAllByText("\u7535\u89c6\u5267\u63a8\u8350\u8be5\u7f51\u7ad9").length).toBeGreaterThan(0);

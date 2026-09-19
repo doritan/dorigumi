@@ -2,7 +2,8 @@ import "@testing-library/jest-dom/vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, Route, Routes, useNavigate } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { getSubject, getVideoResourceEpisodes, resolveVideoEpisodeSource } from "../api/client";
+import { getSubject, getVideoResourceEpisodes, resolveVideoEpisodeSource, searchVideoResources } from "../api/client";
+import { getPlaybackProgress, savePlaybackProgress } from "../lib/playback/progressService";
 import { useAuth } from "../contexts/AuthContext";
 import { getSubjectUserState, markEpisodeWatched } from "../lib/following/followingService";
 import { WatchPage } from "./WatchPage";
@@ -16,8 +17,15 @@ const hlsMock = vi.hoisted(() => ({
 
 vi.mock("../api/client", () => ({
   getSubject: vi.fn(),
+  searchVideoResources: vi.fn(),
   getVideoResourceEpisodes: vi.fn(),
   resolveVideoEpisodeSource: vi.fn()
+}));
+
+vi.mock("../lib/playback/progressService", async (importOriginal) => ({
+  ...await importOriginal<typeof import("../lib/playback/progressService")>(),
+  getPlaybackProgress: vi.fn().mockResolvedValue(null),
+  savePlaybackProgress: vi.fn().mockResolvedValue(undefined)
 }));
 
 vi.mock("hls.js", () => ({
@@ -77,6 +85,9 @@ function subjectFixture() {
 
 describe("WatchPage", () => {
   beforeEach(() => {
+    vi.mocked(getPlaybackProgress).mockReset().mockResolvedValue(null);
+    vi.mocked(savePlaybackProgress).mockReset().mockResolvedValue(undefined);
+    vi.mocked(searchVideoResources).mockReset().mockResolvedValue([]);
     getSubjectMock.mockReset();
     getVideoResourceEpisodesMock.mockReset();
     resolveVideoEpisodeSourceMock.mockReset();
@@ -110,6 +121,48 @@ describe("WatchPage", () => {
 
     expect(screen.getByText("未登录无法观看")).toBeInTheDocument();
     expect(getSubjectMock).not.toHaveBeenCalled();
+  });
+
+  it("does not fall back to episode one and supports an explicit resource choice", async () => {
+    useAuthMock.mockReturnValue({ status: "authenticated", user: { id: "user-1" }, client: authClient } as ReturnType<typeof useAuth>);
+    getSubjectMock.mockResolvedValue(subjectFixture());
+    getSubjectUserStateMock.mockResolvedValue({ follow: null, watchedEpisodeIds: new Set(), latestWatchedEpisodeId: null });
+    getVideoResourceEpisodesMock.mockResolvedValue([{ title: "正片", sort: 1, url: "https://example.test/manual" }]);
+    resolveVideoEpisodeSourceMock.mockResolvedValue({ kind: "iframe", pageUrl: "https://example.test/manual", iframeUrl: "https://example.test/frame" });
+    markEpisodeWatchedMock.mockResolvedValue();
+    render(<MemoryRouter initialEntries={["/watch/42/2?sourceId=age&detailUrl=https%3A%2F%2Fexample.test%2Fmanual"]}>
+      <Routes><Route path="/watch/:subjectId/:episodeId" element={<WatchPage />} /></Routes>
+    </MemoryRouter>);
+    expect(await screen.findByText(/当前视频源没有匹配到这一集/)).toBeInTheDocument();
+    expect(resolveVideoEpisodeSourceMock).not.toHaveBeenCalled();
+    expect(markEpisodeWatchedMock).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "正片" }));
+    expect(await screen.findByTitle("测试番剧 2. 第二集")).toBeInTheDocument();
+    expect(resolveVideoEpisodeSourceMock).toHaveBeenCalledWith("age", "https://example.test/manual");
+    // The existing parse-success watched marker remains unchanged.
+    expect(markEpisodeWatchedMock).toHaveBeenCalledWith(authClient, "user-1", 42, expect.objectContaining({ id: 2 }));
+  });
+
+  it("switches source in place, preserves episode two and shows source update progress", async () => {
+    useAuthMock.mockReturnValue({ status: "authenticated", user: { id: "user-1" }, client: authClient } as ReturnType<typeof useAuth>);
+    getSubjectMock.mockResolvedValue(subjectFixture());
+    getSubjectUserStateMock.mockResolvedValue({ follow: null, watchedEpisodeIds: new Set(), latestWatchedEpisodeId: null });
+    getVideoResourceEpisodesMock.mockImplementation(async (source) => [{ title: "第02集", sort: 2, url: `https://example.test/${source}/2` }]);
+    resolveVideoEpisodeSourceMock.mockImplementation(async (_source, url) => ({ kind: "iframe", pageUrl: url, iframeUrl: url }));
+    markEpisodeWatchedMock.mockResolvedValue();
+    vi.mocked(searchVideoResources).mockImplementation(async (_title, _original, sourceId = "age") => [{ sourceId,
+      sourceLabel: sourceId, status: "ready", results: [{ id: "switch-test", sourceId, sourceLabel: sourceId,
+        title: `${sourceId} 测试资源`, detailUrl: `https://example.test/${sourceId}/switch-test` }] }]);
+    render(<MemoryRouter initialEntries={["/watch/42/2?sourceId=age&detailUrl=https%3A%2F%2Fexample.test%2Fage"]}>
+      <Routes><Route path="/watch/:subjectId/:episodeId" element={<WatchPage />} /></Routes>
+    </MemoryRouter>);
+    await screen.findByTitle("测试番剧 2. 第二集");
+    fireEvent.click(screen.getByRole("button", { name: "切换视频源" }));
+    fireEvent.click(screen.getByRole("tab", { name: /动漫巴士/ }));
+    const resource = await screen.findByRole("button", { name: /dmbus 测试资源.*更新至第 2 集/ });
+    fireEvent.click(resource);
+    await waitFor(() => expect(screen.getByTitle("测试番剧 2. 第二集")).toHaveAttribute("src", "https://example.test/dmbus/2"));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
   it("shows a detail back button and iframe playback without source-switch guidance", async () => {
@@ -157,7 +210,6 @@ describe("WatchPage", () => {
     const iframe = await screen.findByTitle("测试番剧 1. 第一集");
     expect(iframe).toHaveAttribute("referrerpolicy", "no-referrer");
     expect(screen.queryByText(/请勿错误调用/)).not.toBeInTheDocument();
-    expect(screen.queryByText(/Enlienli 或 E-ACG/)).not.toBeInTheDocument();
   });
 
   it("refreshes the current playback source on demand", async () => {
@@ -219,104 +271,6 @@ describe("WatchPage", () => {
       "src",
       "https://jx.example.test/?url=age_payload_retry"
     );
-  });
-
-  it("uses the same-origin proxy URL for HLS video playback", async () => {
-    hlsMock.isSupported.mockReturnValue(false);
-    useAuthMock.mockReturnValue({
-      status: "authenticated",
-      user: { id: "user-1" },
-      profile: null,
-      client: authClient,
-      signIn: vi.fn(),
-      register: vi.fn(),
-      resetPassword: vi.fn(),
-      signOut: vi.fn(),
-      refreshProfile: vi.fn()
-    } as unknown as ReturnType<typeof useAuth>);
-    getSubjectMock.mockResolvedValue(subjectFixture());
-    getSubjectUserStateMock.mockResolvedValue({
-      follow: null,
-      watchedEpisodeIds: new Set(),
-      latestWatchedEpisodeId: null
-    });
-    getVideoResourceEpisodesMock.mockResolvedValue([
-      { title: "Episode 1", sort: 1, url: "https://www.huazidm.com/w/3298#s=1&ep=1", lineName: "Q" }
-    ]);
-    resolveVideoEpisodeSourceMock.mockResolvedValue({
-      kind: "video",
-      pageUrl: "https://www.huazidm.com/w/3298#s=1&ep=1",
-      videoUrl: "https://m3u8.example.test/hls/index.m3u8"
-    });
-    markEpisodeWatchedMock.mockResolvedValue();
-
-    const { container } = render(
-      <MemoryRouter
-        initialEntries={[
-          "/watch/42/1?sourceId=huazi&detailUrl=https%3A%2F%2Fwww.huazidm.com%2Fv%2F3298&sourceLabel=%E8%8A%B1%E5%AD%90%E5%8A%A8%E6%BC%AB"
-        ]}
-      >
-        <Routes>
-          <Route path="/watch/:subjectId/:episodeId" element={<WatchPage />} />
-        </Routes>
-      </MemoryRouter>
-    );
-
-    await waitFor(() => {
-      const video = container.querySelector("video");
-      expect(video).not.toBeNull();
-      expect(video?.getAttribute("src")).toBe(
-        "/api/video-sources/proxy?sourceId=huazi&episodeUrl=https%3A%2F%2Fwww.huazidm.com%2Fw%2F3298%23s%3D1%26ep%3D1"
-      );
-    });
-  });
-
-  it("loads proxied HLS playback through hls.js on desktop browsers", async () => {
-    useAuthMock.mockReturnValue({
-      status: "authenticated",
-      user: { id: "user-1" },
-      profile: null,
-      client: authClient,
-      signIn: vi.fn(),
-      register: vi.fn(),
-      resetPassword: vi.fn(),
-      signOut: vi.fn(),
-      refreshProfile: vi.fn()
-    } as unknown as ReturnType<typeof useAuth>);
-    getSubjectMock.mockResolvedValue(subjectFixture());
-    getSubjectUserStateMock.mockResolvedValue({
-      follow: null,
-      watchedEpisodeIds: new Set(),
-      latestWatchedEpisodeId: null
-    });
-    getVideoResourceEpisodesMock.mockResolvedValue([
-      { title: "Episode 1", sort: 1, url: "https://www.huazidm.com/w/3298#s=1&ep=1", lineName: "Q" }
-    ]);
-    resolveVideoEpisodeSourceMock.mockResolvedValue({
-      kind: "video",
-      pageUrl: "https://www.huazidm.com/w/3298#s=1&ep=1",
-      videoUrl: "https://m3u8.example.test/hls/index.m3u8"
-    });
-    markEpisodeWatchedMock.mockResolvedValue();
-
-    render(
-      <MemoryRouter
-        initialEntries={[
-          "/watch/42/1?sourceId=huazi&detailUrl=https%3A%2F%2Fwww.huazidm.com%2Fv%2F3298&sourceLabel=%E8%8A%B1%E5%AD%90%E5%8A%A8%E6%BC%AB"
-        ]}
-      >
-        <Routes>
-          <Route path="/watch/:subjectId/:episodeId" element={<WatchPage />} />
-        </Routes>
-      </MemoryRouter>
-    );
-
-    await waitFor(() => {
-      expect(hlsMock.loadSource).toHaveBeenCalledWith(
-        "/api/video-sources/proxy?sourceId=huazi&episodeUrl=https%3A%2F%2Fwww.huazidm.com%2Fw%2F3298%23s%3D1%26ep%3D1"
-      );
-      expect(hlsMock.attachMedia).toHaveBeenCalledWith(expect.any(HTMLVideoElement));
-    });
   });
 
   it("replaces the current history entry when switching episodes from the watch page", async () => {

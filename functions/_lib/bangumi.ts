@@ -1,8 +1,15 @@
 const BANGUMI_BASE = "https://api.bgm.tv";
 
-type BangumiEnv = {
+export type BangumiEnv = {
   BANGUMI_TOKEN?: string;
+  BANGUMI_FALLBACK_URL?: string;
 };
+
+export class BangumiHttpError extends Error {
+  constructor(public readonly status: number) {
+    super(`Bangumi request failed: ${status}`);
+  }
+}
 
 export async function bangumiFetch(path: string, init: RequestInit = {}, env: BangumiEnv = {}): Promise<unknown> {
   const headers = new Headers(init.headers);
@@ -19,7 +26,7 @@ export async function bangumiFetch(path: string, init: RequestInit = {}, env: Ba
   });
 
   if (!response.ok) {
-    throw new Error(`Bangumi request failed: ${response.status}`);
+    throw new BangumiHttpError(response.status);
   }
 
   return response.json();

@@ -170,6 +170,17 @@ function dateOnlyTime(value: Date): number {
   return Date.UTC(value.getFullYear(), value.getMonth(), value.getDate());
 }
 
+export function latestAiredEpisode(episodes: Episode[], today = new Date()): number | null {
+  const todayTime = dateOnlyTime(today);
+  return episodes.reduce<number | null>((latest, episode) => {
+    const airTime = parseDateValue(episode.airdate);
+    if (airTime === null || airTime > todayTime || !Number.isFinite(episode.sort) || episode.sort <= 0) {
+      return latest;
+    }
+    return latest === null ? episode.sort : Math.max(latest, episode.sort);
+  }, null);
+}
+
 export function normalizeSubject(raw: unknown): AnimeCard {
   const subject = asRecord(raw);
   const images = asRecord(subject.images);

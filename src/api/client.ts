@@ -1,5 +1,5 @@
 import type { AnimeCard, AnimeDetail, ScheduleDay, SortMode } from "../types/anime";
-import type { VideoEpisodeSource, VideoPlaybackResolution, VideoSourceGroup } from "../types/video";
+import type { VideoEpisodeSource, VideoPlaybackResolution, VideoSourceGroup, VideoSourceId } from "../types/video";
 
 type ApiEnvelope<T> = { data: T };
 
@@ -30,9 +30,14 @@ export function getSubject(id: string): Promise<AnimeDetail> {
   return getJson<AnimeDetail>(`/api/subjects/${id}`);
 }
 
-export function searchVideoResources(title: string, originalTitle?: string): Promise<VideoSourceGroup[]> {
+export function searchVideoResources(
+  title: string,
+  originalTitle?: string,
+  sourceId?: VideoSourceId
+): Promise<VideoSourceGroup[]> {
   const params = new URLSearchParams({ title });
   if (originalTitle) params.set("originalTitle", originalTitle);
+  if (sourceId) params.set("sourceId", sourceId);
   return getJson<VideoSourceGroup[]>(`/api/video-sources?${params}`);
 }
 

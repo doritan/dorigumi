@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  latestAiredEpisode,
   normalizeAiringInfo,
   normalizeCharacter,
   normalizeEpisode,
@@ -8,6 +9,26 @@ import {
 } from "./normalize";
 
 describe("Bangumi normalization", () => {
+  it("finds the highest aired episode number, excluding future and undated episodes", () => {
+    expect(latestAiredEpisode([
+      { id: 8, sort: 8, name: "Today", airdate: "2026-09-09" },
+      { id: 3, sort: 3, name: "Earlier", airdate: "2026-09-01" },
+      { id: 9, sort: 9, name: "Future", airdate: "2026-09-10" },
+      { id: 10, sort: 10, name: "Undated" },
+      { id: 11, sort: 11, name: "Invalid date", airdate: "unknown" }
+    ], new Date(2026, 8, 9))).toBe(8);
+  });
+
+  it("leaves the latest aired episode unknown without a usable aired episode", () => {
+    const today = new Date(2026, 8, 9);
+    expect(latestAiredEpisode([], today)).toBeNull();
+    expect(latestAiredEpisode([
+      { id: 1, sort: 1, name: "Future", airdate: "2026-09-10" },
+      { id: 2, sort: 2, name: "Undated" },
+      { id: 3, sort: 0, name: "Unnumbered", airdate: "2026-09-01" }
+    ], today)).toBeNull();
+  });
+
   it("normalizes subject cards with Chinese title fallback and heat", () => {
     const card = normalizeSubject({
       id: 975,

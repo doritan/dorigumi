@@ -1,20 +1,22 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, RefreshCw } from "lucide-react";
-import Hls from "hls.js";
-import { useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import {
   getSubject,
   getVideoResourceEpisodes,
   resolveVideoEpisodeSource
 } from "../api/client";
 import { StateBlock } from "../components/StateBlock";
+import { ResumePlayer } from "../components/ResumePlayer";
+import { WatchSourcePicker } from "../components/WatchSourcePicker";
+import { sourceEpisodeNumber } from "../lib/playback/sourceEpisodes";
 import { useAuth } from "../contexts/AuthContext";
 import {
   getSubjectUserState,
   markEpisodeWatched
 } from "../lib/following/followingService";
 import type { AnimeDetail, Episode } from "../types/anime";
-import type { VideoEpisodeSource, VideoPlaybackResolution } from "../types/video";
+import type { VideoEpisodeSource, VideoPlaybackResolution, VideoSourceResult } from "../types/video";
 
 type LoadState<T> =
   | { status: "idle"; data: null; error: null }
@@ -35,12 +37,7 @@ function findCurrentEpisode(anime: AnimeDetail, episodeId: string | undefined): 
 }
 
 function pickSourceEpisode(episodes: VideoEpisodeSource[], currentEpisode: Episode): VideoEpisodeSource | null {
-  return (
-    episodes.find((episode) => episode.sort === currentEpisode.sort) ??
-    episodes[currentEpisode.sort - 1] ??
-    episodes[0] ??
-    null
-  );
+  return episodes.find((episode) => sourceEpisodeNumber(episode) === currentEpisode.sort) ?? null;
 }
 
 function episodeLabel(episode: Episode): string {
@@ -60,36 +57,11 @@ function playableVideoUrl(sourceId: string, episodeUrl: string, playback: VideoP
   return `/api/video-sources/proxy?${params}`;
 }
 
-function HlsVideo({ isHls, videoUrl }: { isHls: boolean; videoUrl: string }) {
-  const videoRef = useRef<HTMLVideoElement | null>(null);
-
-  useEffect(() => {
-    const video = videoRef.current;
-    if (!video || !videoUrl) return;
-
-    if (isHls && Hls.isSupported() && !video.canPlayType("application/vnd.apple.mpegurl")) {
-      const hls = new Hls();
-      hls.loadSource(videoUrl);
-      hls.attachMedia(video);
-      return () => {
-        hls.destroy();
-        video.removeAttribute("src");
-      };
-    }
-
-    video.src = videoUrl;
-    return () => {
-      video.removeAttribute("src");
-    };
-  }, [isHls, videoUrl]);
-
-  return <video ref={videoRef} className="watch-video" controls playsInline autoPlay />;
-}
-
 export function WatchPage() {
   const { subjectId = "", episodeId } = useParams();
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
+  const location = useLocation();
   const auth = useAuth();
   const sourceId = searchParams.get("sourceId") ?? "";
   const detailUrl = searchParams.get("detailUrl") ?? "";
@@ -102,6 +74,14 @@ export function WatchPage() {
   const [watchedEpisodeIds, setWatchedEpisodeIds] = useState<Set<number>>(() => new Set());
   const [watchStatusMessage, setWatchStatusMessage] = useState<string | null>(null);
   const markedEpisodeRef = useRef<string | null>(null);
+  const [showSourcePicker, setShowSourcePicker] = useState(false);
+  const [loadedSourceKey, setLoadedSourceKey] = useState("");
+  const [resolvedKey, setResolvedKey] = useState("");
+  const positionRef = useRef<number | undefined>(undefined);
+  const sourceKey = `${sourceId}:${detailUrl}`;
+  const manualSourceUrl = searchParams.get("sourceEpisodeUrl");
+  const resumeAtValue = (location.state as { resumeAt?: number } | null)?.resumeAt;
+  const resumeAt = typeof resumeAtValue === "number" && Number.isFinite(resumeAtValue) && resumeAtValue >= 0 ? resumeAtValue : undefined;
 
   useEffect(() => {
     if (auth.status !== "authenticated" || !subjectId) {
@@ -157,7 +137,10 @@ export function WatchPage() {
 
     void getVideoResourceEpisodes(sourceId, detailUrl)
       .then((data) => {
-        if (active) setSourceEpisodesState({ status: "success", data, error: null });
+        if (active) {
+          setLoadedSourceKey(`${sourceId}:${detailUrl}`);
+          setSourceEpisodesState({ status: "success", data, error: null });
+        }
       })
       .catch((error: unknown) => {
         const normalized = error instanceof Error ? error : new Error(String(error));
@@ -172,9 +155,12 @@ export function WatchPage() {
   const currentEpisode =
     subjectState.status === "success" ? findCurrentEpisode(subjectState.data, episodeId) : null;
   const sourceEpisode = useMemo(() => {
-    if (sourceEpisodesState.status !== "success" || !currentEpisode) return null;
+    if (sourceEpisodesState.status !== "success" || !currentEpisode || loadedSourceKey !== sourceKey) return null;
+    if (manualSourceUrl) return sourceEpisodesState.data.find((episode) => episode.url === manualSourceUrl) ?? null;
     return pickSourceEpisode(sourceEpisodesState.data, currentEpisode);
-  }, [currentEpisode, sourceEpisodesState]);
+  }, [currentEpisode, sourceEpisodesState, loadedSourceKey, sourceKey, manualSourceUrl]);
+  const playbackRequestKey = `${sourceKey}:${currentEpisode?.id}:${sourceEpisode?.url}:${playbackReloadKey}`;
+  const playbackReady = playbackState.status === "success" && resolvedKey === playbackRequestKey;
 
   useEffect(() => {
     if (auth.status !== "authenticated" || !sourceId || !sourceEpisode) {
@@ -187,7 +173,10 @@ export function WatchPage() {
 
     void resolveVideoEpisodeSource(sourceId, sourceEpisode.url)
       .then((data) => {
-        if (active) setPlaybackState({ status: "success", data, error: null });
+        if (active) {
+          setResolvedKey(playbackRequestKey);
+          setPlaybackState({ status: "success", data, error: null });
+        }
       })
       .catch((error: unknown) => {
         const normalized = error instanceof Error ? error : new Error(String(error));
@@ -197,7 +186,7 @@ export function WatchPage() {
     return () => {
       active = false;
     };
-  }, [auth.status, playbackReloadKey, sourceEpisode, sourceId]);
+  }, [auth.status, playbackReloadKey, sourceEpisode, sourceId, playbackRequestKey]);
 
   useEffect(() => {
     if (
@@ -205,6 +194,7 @@ export function WatchPage() {
       !auth.user ||
       subjectState.status !== "success" ||
       playbackState.status !== "success" ||
+      !playbackReady ||
       !currentEpisode
     ) {
       return;
@@ -229,7 +219,7 @@ export function WatchPage() {
         markedEpisodeRef.current = null;
         setWatchStatusMessage("保存观看记录失败，请稍后重试。");
       });
-  }, [auth.client, auth.status, auth.user, currentEpisode, playbackState, subjectState]);
+  }, [auth.client, auth.status, auth.user, currentEpisode, playbackState, subjectState, playbackReady]);
 
   function openEpisode(nextEpisode: Episode) {
     if (subjectState.status !== "success") {
@@ -237,7 +227,22 @@ export function WatchPage() {
     }
 
     const params = new URLSearchParams(searchParams);
-    navigate(`/watch/${subjectState.data.id}/${nextEpisode.id}?${params}`, { replace: true });
+    params.delete("sourceEpisodeUrl");
+    positionRef.current = undefined;
+    navigate(`/watch/${subjectState.data.id}/${nextEpisode.id}?${params}`, { replace: true, state: null });
+  }
+
+  function switchSource(resource: VideoSourceResult) {
+    const params = new URLSearchParams({ sourceId: resource.sourceId, detailUrl: resource.detailUrl,
+      sourceLabel: resource.sourceLabel, resourceTitle: resource.title });
+    setShowSourcePicker(false);
+    navigate(`/watch/${subjectId}/${episodeId}?${params}`, { replace: true, state: { resumeAt: positionRef.current } });
+  }
+
+  function selectSourceEpisode(url: string) {
+    const params = new URLSearchParams(searchParams);
+    params.set("sourceEpisodeUrl", url);
+    navigate(`/watch/${subjectId}/${episodeId}?${params}`, { replace: true, state: { resumeAt: positionRef.current } });
   }
 
   function goToSubject() {
@@ -250,6 +255,7 @@ export function WatchPage() {
     }
 
     setPlaybackReloadKey((currentKey) => currentKey + 1);
+    navigate(`${location.pathname}${location.search}`, { replace: true, state: { resumeAt: positionRef.current } });
   }
 
   if (auth.status === "loading") {
@@ -299,6 +305,7 @@ export function WatchPage() {
           <ArrowLeft size={18} aria-hidden="true" />
           <span>返回详情</span>
         </button>
+        <button type="button" className="watch-refresh-button" onClick={() => setShowSourcePicker(true)}>切换视频源</button>
         <button
           type="button"
           className="watch-refresh-button"
@@ -319,27 +326,29 @@ export function WatchPage() {
         ) : null}
 
         {sourceEpisodesState.status === "success" && !sourceEpisode ? (
-          <div className="watch-player-placeholder">当前视频源没有匹配到这一集。</div>
+          <div className="watch-player-placeholder">
+            <p>当前视频源没有匹配到这一集。请切换视频源，或确认下面的资源对应第 {currentEpisode.sort} 集后手动选择。</p>
+            <div className="source-manual-episodes">
+              {sourceEpisodesState.data.map((episode) => <button type="button" key={episode.url} onClick={() => selectSourceEpisode(episode.url)}>
+                {episode.title}{episode.lineName ? ` · ${episode.lineName}` : ""}
+              </button>)}
+            </div>
+          </div>
         ) : null}
 
         {playbackState.status === "error" ? (
           <div className="watch-player-placeholder">播放地址解析失败，请稍后重试。</div>
         ) : null}
 
-        {playbackState.status === "success" && playbackState.data.kind === "video" ? (
-          <HlsVideo key={playbackElementKey} isHls={isHlsPlayback} videoUrl={videoUrl} />
-        ) : null}
-
-        {playbackState.status === "success" && playbackState.data.kind === "iframe" ? (
-          <iframe
-            key={playbackElementKey}
-            className="watch-iframe"
-            src={playbackState.data.iframeUrl}
-            title={`${anime.title} ${episodeLabel(currentEpisode)}`}
-            allow="autoplay; fullscreen; picture-in-picture"
-            referrerPolicy="no-referrer"
-            allowFullScreen
-          />
+        {playbackReady && playbackState.status === "success" && auth.user && sourceEpisode ? (
+          <ResumePlayer key={`${auth.user.id}:${currentEpisode.id}:${sourceKey}:${playbackElementKey}`}
+            client={auth.client} record={{ user_id: auth.user.id, subject_id: anime.id, episode_id: currentEpisode.id,
+              episode_sort: currentEpisode.sort, title: anime.title, cover: anime.cover, source_id: sourceId,
+              detail_url: detailUrl, source_label: sourceLabel, resource_title: resourceTitle,
+              source_episode_url: manualSourceUrl ? sourceEpisode.url : null }}
+            isHls={isHlsPlayback} videoUrl={videoUrl} title={`${anime.title} ${episodeLabel(currentEpisode)}`}
+            iframeUrl={playbackState.data.kind === "iframe" ? playbackState.data.iframeUrl : undefined}
+            resumeAt={resumeAt} onPosition={(position) => { positionRef.current = position; }} />
         ) : null}
       </section>
 
@@ -376,6 +385,8 @@ export function WatchPage() {
           ))}
         </div>
       </section>
+      {showSourcePicker ? <WatchSourcePicker anime={anime} episode={currentEpisode} sourceId={sourceId}
+        onSelect={switchSource} onClose={() => setShowSourcePicker(false)} /> : null}
     </main>
   );
 }

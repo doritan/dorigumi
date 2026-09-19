@@ -133,12 +133,22 @@ describe("global styles", () => {
     expect(cssRule(".logo-button")).toContain("width: min(360px, calc(100% - 224px))");
   });
 
+  it("contains the recent playback scroller within the page column", () => {
+    expect(cssRule(".page-stack")).toContain("grid-template-columns: minmax(0, 1fr)");
+    expect(cssRule(".recent-playback-list")).toContain("overflow-x: auto");
+  });
+
   it("keeps the logo centered in the mobile top bar", () => {
     const logoRules = cssRules(".logo-button");
 
     expect(cssRule(".logo-button")).toContain("left: 50%");
     expect(cssRule(".logo-button")).toContain("transform: translateX(-50%)");
     expect(logoRules).not.toContain("left: max(14px, env(safe-area-inset-left))");
+  });
+
+  it("keeps the centered logo anchored during press feedback", () => {
+    expect(cssRule(".logo-button:active")).toContain("transform: translateX(-50%) scale(0.94)");
+    expect(cssRule(".icon-button:active")).toContain("transform: scale(0.94)");
   });
 
   it("uses proportional content widths across tablet and desktop layouts", () => {
@@ -159,7 +169,7 @@ describe("global styles", () => {
     const playerRule = cssRule(".watch-player-panel");
 
     expect(playerRule).toContain("width: 100%");
-    expect(playerRule).toContain("aspect-ratio: 16 / 9");
+    expect(cssRules(".watch-iframe")).toContain("aspect-ratio: 16 / 9");
     expect(playerRule).not.toContain("min-height");
     expect(cssRule(".watch-title-row")).toContain("flex-wrap: wrap");
     expect(cssRule(".watch-title-row h1")).toContain("overflow-wrap: anywhere");
