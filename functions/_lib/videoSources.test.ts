@@ -5,10 +5,6 @@ import {
   parseDmbusEpisodes,
   parseDmbusPlayback,
   parseDmbusSearchResults,
-  parseMoonciEpisodes,
-  parseMoonciPlayback,
-  parseMoonciSearchResults,
-  resolveMoonciPlayback,
   resolveDmbusPlayback,
   parseSotvlaEpisodes,
   resolveSotvlaPlayback,
@@ -99,48 +95,6 @@ describe("videoSources", () => {
     ]);
   });
 
-  it("parses MoonCI search results, grouped episodes, and its public iframe player", async () => {
-    const searchHtml = `
-      <ul class="hl-one-list hl-sort-list">
-        <li class="hl-list-item">
-          <div class="hl-item-thumb"><a href="/anime/2158.html"><img data-original="/upload/violet.jpg"></a></div>
-          <div class="hl-item-content"><div class="hl-item-title"><a href="/anime/2158.html">紫罗兰永恒花园</a></div><div class="hl-item-sub">番剧 · 2018</div></div>
-        </li>
-      </ul>
-    `;
-    const detailHtml = `
-      <div class="hl-play-source"><div class="hl-plays-from"><span>X.4</span></div><ul class="hl-plays-list"><li><a href="/anime/2158/play/1-2.html">第02集</a></li><li><a href="/anime/2158/play/1-1.html">第01集</a></li></ul></div>
-    `;
-    const playbackHtml = '<iframe src="/player/?url=https%3A%2F%2Fplay.example.test%2Fviolet-01.mp4&amp;next=%2Fanime%2F2158%2Fplay%2F1-2.html"></iframe>';
-
-    expect(parseMoonciSearchResults(searchHtml)).toEqual([
-      expect.objectContaining({
-        sourceId: "moonci",
-        sourceLabel: "月之祠",
-        title: "紫罗兰永恒花园",
-        detailUrl: "https://www.moonci.com/anime/2158.html",
-        cover: "https://www.moonci.com/upload/violet.jpg",
-        description: "番剧 · 2018"
-      })
-    ]);
-    expect(parseMoonciEpisodes(detailHtml)).toEqual([
-      expect.objectContaining({ title: "第02集", sort: 2, sourceOrder: 1, lineName: "X.4", url: "https://www.moonci.com/anime/2158/play/1-2.html" }),
-      expect.objectContaining({ title: "第01集", sort: 1, sourceOrder: 1, lineName: "X.4", url: "https://www.moonci.com/anime/2158/play/1-1.html" })
-    ]);
-    expect(parseMoonciPlayback(playbackHtml, "https://www.moonci.com/anime/2158/play/1-1.html")).toEqual({
-      kind: "iframe",
-      pageUrl: "https://www.moonci.com/anime/2158/play/1-1.html",
-      iframeUrl: "https://www.moonci.com/player/?url=https%3A%2F%2Fplay.example.test%2Fviolet-01.mp4&next=%2Fanime%2F2158%2Fplay%2F1-2.html"
-    });
-    await expect(
-      resolveMoonciPlayback("https://www.moonci.com/anime/2158/play/1-1.html", vi.fn())
-    ).resolves.toEqual({
-      kind: "iframe",
-      pageUrl: "https://www.moonci.com/anime/2158/play/1-1.html",
-      iframeUrl: "https://www.moonci.com/anime/2158/play/1-1.html"
-    });
-  });
-
   it("does not expose the removed EACG source in video source search", async () => {
     const requestedUrls: string[] = [];
     const fetcher = async (url: RequestInfo | URL) => {
@@ -151,7 +105,7 @@ describe("videoSources", () => {
 
     const groups = await searchVideoSources("齐木楠雄的灾难第二季", fetcher as typeof fetch);
 
-    expect(groups.map((group) => group.sourceId)).toEqual(["age", "dmbus", "yhdm", "sotvla", "moonci"]);
+    expect(groups.map((group) => group.sourceId)).toEqual(["age", "dmbus", "yhdm", "sotvla"]);
     expect(requestedUrls.some((url) => url.includes("eacg1.com"))).toBe(false);
     expect(requestedUrls.some((url) => url.includes("r.jina.ai"))).toBe(false);
   });
@@ -457,13 +411,12 @@ describe("videoSources", () => {
 
     const groups = await searchVideoSources("杖与剑的魔剑谭 第二季", fetcher as typeof fetch);
 
-    expect(groups.map((group) => group.sourceId)).toEqual(["age", "dmbus", "yhdm", "sotvla", "moonci"]);
+    expect(groups.map((group) => group.sourceId)).toEqual(["age", "dmbus", "yhdm", "sotvla"]);
     expect(requestedUrls.some((url) => url.includes("gugu3.com"))).toBe(false);
     expect(requestedUrls.some((url) => url.includes("eacg1.com"))).toBe(false);
     expect(requestedUrls.some((url) => url.includes("dmbus.cc"))).toBe(true);
     expect(requestedUrls.some((url) => url.includes("yhdm.one"))).toBe(true);
     expect(requestedUrls.some((url) => url.includes("sotvla.cc"))).toBe(true);
-    expect(requestedUrls.some((url) => url.includes("moonci.com"))).toBe(true);
     expect(requestedUrls.some((url) => url.includes("libvio.host"))).toBe(false);
   });
 
