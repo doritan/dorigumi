@@ -1,5 +1,5 @@
 import { apiError, json, noStoreHeaders, readSearchParam } from "../../_lib/http";
-import { resolveVideoEpisode } from "../../_lib/videoSources";
+import { resolveVideoEpisodeForPlayback } from "../../_lib/videoSources";
 
 export const onRequestGet: PagesFunction = async ({ request }) => {
   const sourceId = readSearchParam(request, "sourceId");
@@ -10,7 +10,7 @@ export const onRequestGet: PagesFunction = async ({ request }) => {
   }
 
   try {
-    return json({ data: await resolveVideoEpisode(sourceId, episodeUrl) }, { headers: noStoreHeaders() });
+    return json({ data: await resolveVideoEpisodeForPlayback(sourceId, episodeUrl) }, { headers: noStoreHeaders() });
   } catch {
     return apiError("Video playback URL failed to resolve. Please try again later.", 502);
   }

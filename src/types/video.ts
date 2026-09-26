@@ -40,6 +40,7 @@ export type VideoPlaybackResolution =
       kind: "video";
       pageUrl: string;
       videoUrl: string;
+      proxyUrl?: string;
       iframeUrl?: string;
       headers?: Record<string, string>;
     }

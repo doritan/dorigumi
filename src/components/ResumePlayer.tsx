@@ -27,6 +27,8 @@ export function ResumePlayer(props: Props) {
   const dirty = useRef(false);
   const lastSave = useRef(0);
   const restored = useRef(false);
+  const metadataReady = useRef(false);
+  const started = useRef(false);
   const mounted = useRef(true);
 
   function save() {
@@ -68,7 +70,7 @@ export function ResumePlayer(props: Props) {
 
   useEffect(() => {
     const video = videoRef.current;
-    if (!video || !initial || !props.videoUrl) return;
+    if (!video || !props.videoUrl) return;
     if (props.isHls && Hls.isSupported() && !video.canPlayType("application/vnd.apple.mpegurl")) {
       const hls = new Hls();
       hls.loadSource(props.videoUrl);
@@ -77,7 +79,11 @@ export function ResumePlayer(props: Props) {
     }
     video.src = props.videoUrl;
     return () => { video.removeAttribute("src"); };
-  }, [initial, props.isHls, props.videoUrl]);
+  }, [props.isHls, props.videoUrl]);
+
+  useEffect(() => {
+    if (initial && videoRef.current) startPlayback(videoRef.current);
+  }, [initial]);
 
   function capture(video: HTMLVideoElement, force = false) {
     if (!restored.current || video.seeking || !Number.isFinite(video.duration) || video.duration <= 0 || !Number.isFinite(video.currentTime)) return;
@@ -94,15 +100,24 @@ export function ResumePlayer(props: Props) {
     propsRef.current.onPosition(video.currentTime);
   }
 
+  function startPlayback(video: HTMLVideoElement) {
+    if (!initial || started.current || !(metadataReady.current || video.readyState >= 1)) return;
+    restore(video);
+    started.current = true;
+    void video.play().catch(() => undefined);
+  }
+
   return <>
-    {!initial ? <div className="watch-player-placeholder">正在读取续播记录…</div> : props.iframeUrl ? <>
+    {!initial ? <div className="watch-player-placeholder">正在读取续播记录…</div> : null}
+    {props.iframeUrl ? initial ? <>
       <iframe className="watch-iframe" src={props.iframeUrl} title={props.title}
         allow="autoplay; fullscreen; picture-in-picture" referrerPolicy="no-referrer" allowFullScreen
         onLoad={() => { snapshot.current = initial; dirty.current = true; save(); }} />
       <p className="playback-sync-note">此播放器仅记录最近打开的集数，暂不支持精确断点续播。</p>
-    </> : <video ref={videoRef} className="watch-video" controls playsInline autoPlay
-      onLoadedMetadata={(event) => restore(event.currentTarget)}
-      onDurationChange={(event) => restore(event.currentTarget)}
+    </> : null : <video ref={videoRef} className="watch-video" controls playsInline preload="auto"
+      style={initial ? undefined : { position: "absolute", visibility: "hidden" }}
+      onLoadedMetadata={(event) => { metadataReady.current = true; startPlayback(event.currentTarget); }}
+      onDurationChange={(event) => { metadataReady.current = true; startPlayback(event.currentTarget); }}
       onTimeUpdate={(event) => capture(event.currentTarget)}
       onPlay={(event) => capture(event.currentTarget, true)}
       onSeeked={(event) => capture(event.currentTarget, true)}

@@ -1,5 +1,5 @@
 import "@testing-library/jest-dom/vitest";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { getSubject, searchVideoResources } from "../api/client";
@@ -90,7 +90,7 @@ describe("SubjectPage", () => {
       resource_title: "上次资源", source_episode_url: null, position_seconds: 124, duration_seconds: 1400, updated_at: "2026-09-10T00:00:00Z" });
     searchVideoResourcesMock.mockImplementation(async (_title, _original, sourceId = "age") => [{ sourceId, sourceLabel: sourceId, status: "ready",
       results: [{ id: "remembered", sourceId, sourceLabel: sourceId, title: "上次资源", detailUrl: "https://example.test/remembered" }] }]);
-    const view = render(<MemoryRouter initialEntries={["/subject/42"]}><Routes><Route path="/subject/:id" element={<SubjectPage />} /></Routes></MemoryRouter>);
+    const view = await act(async () => render(<MemoryRouter initialEntries={["/subject/42"]}><Routes><Route path="/subject/:id" element={<SubjectPage />} /></Routes></MemoryRouter>));
     await waitFor(() => expect(getLastSubjectPlayback).toHaveBeenCalled());
     await waitFor(() => expect(view.container.querySelector("button.play-action")).not.toBeNull());
     fireEvent.click(view.container.querySelector("button.play-action")!);

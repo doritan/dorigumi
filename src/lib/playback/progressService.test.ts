@@ -1,12 +1,22 @@
 import { describe, expect, it, vi } from "vitest";
 import type { AppSupabaseClient } from "../supabase/client";
-import { getRecentPlayback, resumePosition, savePlaybackProgress, type PlaybackProgress } from "./progressService";
+import { getPlaybackHistoryPage, getRecentPlayback, resumePosition, savePlaybackProgress, type PlaybackProgress } from "./progressService";
 
 const record: PlaybackProgress = { user_id: "fixture-user", subject_id: 1, episode_id: 1, episode_sort: 1,
   title: "Fixture", cover: "", source_id: "age", detail_url: "https://example.test/1", source_label: "AGE",
   resource_title: "Fixture", source_episode_url: null, position_seconds: 120, duration_seconds: 1400, updated_at: "2026-09-10T00:00:00Z" };
 
 describe("playback progress persistence", () => {
+  it("reads older pages with owner filtering and propagates database errors", async () => {
+    const query = { select: vi.fn().mockReturnThis(), eq: vi.fn().mockReturnThis(), order: vi.fn().mockReturnThis(),
+      range: vi.fn().mockResolvedValue({ data: [record], error: null }) };
+    const client = { from: vi.fn(() => query) } as unknown as AppSupabaseClient;
+    expect(await getPlaybackHistoryPage(client, "fixture-user", 50)).toEqual([record]);
+    expect(query.eq).toHaveBeenCalledWith("user_id", "fixture-user");
+    expect(query.range).toHaveBeenCalledWith(50, 99);
+    query.range.mockResolvedValueOnce({ data: [], error: new Error("unavailable") } as never);
+    await expect(getPlaybackHistoryPage(client, "fixture-user", 50)).rejects.toThrow("读取观看记录失败");
+  });
   it("serializes saves for an episode and waits for them before loading recent playback", async () => {
     const finish: Array<() => void> = [];
     const upsert = vi.fn(() => new Promise<{ error: null }>((resolve) => finish.push(() => resolve({ error: null }))));

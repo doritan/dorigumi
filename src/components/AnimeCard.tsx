@@ -1,4 +1,5 @@
 import { Link, useLocation } from "react-router-dom";
+import { bangumiImageUrl } from "../lib/bangumi/imageUrl";
 import type { AnimeCard as AnimeCardType } from "../types/anime";
 
 export function AnimeCard({ anime, showHeat = true }: { anime: AnimeCardType; showHeat?: boolean }) {
@@ -12,7 +13,7 @@ export function AnimeCard({ anime, showHeat = true }: { anime: AnimeCardType; sh
       aria-label={`查看${anime.title}`}
     >
       <div className="anime-card__cover">
-        {anime.cover ? <img src={anime.cover} alt={anime.title} loading="lazy" /> : <span>暂无封面</span>}
+        {anime.cover ? <img src={bangumiImageUrl(anime.cover)} alt={anime.title} loading="lazy" /> : <span>暂无封面</span>}
       </div>
       <strong>{anime.title}</strong>
       <div className="anime-card__meta">

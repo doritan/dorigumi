@@ -1,15 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, RefreshCw } from "lucide-react";
+import { ArrowLeft, Download, RefreshCw } from "lucide-react";
 import { useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import {
   getSubject,
-  getVideoResourceEpisodes,
   resolveVideoEpisodeSource
 } from "../api/client";
 import { StateBlock } from "../components/StateBlock";
+import { createDownloadJob } from "../api/downloads";
 import { ResumePlayer } from "../components/ResumePlayer";
 import { WatchSourcePicker } from "../components/WatchSourcePicker";
-import { sourceEpisodeNumber } from "../lib/playback/sourceEpisodes";
+import { loadSourceEpisodes, sourceEpisodeNumber } from "../lib/playback/sourceEpisodes";
 import { useAuth } from "../contexts/AuthContext";
 import {
   getSubjectUserState,
@@ -53,6 +53,8 @@ function playableVideoUrl(sourceId: string, episodeUrl: string, playback: VideoP
     return playback.kind === "video" ? playback.videoUrl : "";
   }
 
+  if (playback.proxyUrl) return playback.proxyUrl;
+
   const params = new URLSearchParams({ sourceId, episodeUrl });
   return `/api/video-sources/proxy?${params}`;
 }
@@ -64,6 +66,7 @@ export function WatchPage() {
   const location = useLocation();
   const auth = useAuth();
   const sourceId = searchParams.get("sourceId") ?? "";
+  const ageDownloadUnavailable = sourceId === "age" && import.meta.env.VITE_AGE_DOWNLOAD_ENABLED === "false";
   const detailUrl = searchParams.get("detailUrl") ?? "";
   const sourceLabel = searchParams.get("sourceLabel") ?? sourceId;
   const resourceTitle = searchParams.get("resourceTitle") ?? "";
@@ -73,6 +76,8 @@ export function WatchPage() {
   const [playbackReloadKey, setPlaybackReloadKey] = useState(0);
   const [watchedEpisodeIds, setWatchedEpisodeIds] = useState<Set<number>>(() => new Set());
   const [watchStatusMessage, setWatchStatusMessage] = useState<string | null>(null);
+  const [downloadMessage, setDownloadMessage] = useState<string | null>(null);
+  const [downloadBusy, setDownloadBusy] = useState(false);
   const markedEpisodeRef = useRef<string | null>(null);
   const [showSourcePicker, setShowSourcePicker] = useState(false);
   const [loadedSourceKey, setLoadedSourceKey] = useState("");
@@ -135,7 +140,7 @@ export function WatchPage() {
     let active = true;
     setSourceEpisodesState(loadingState());
 
-    void getVideoResourceEpisodes(sourceId, detailUrl)
+    void loadSourceEpisodes(sourceId, detailUrl, true)
       .then((data) => {
         if (active) {
           setLoadedSourceKey(`${sourceId}:${detailUrl}`);
@@ -258,16 +263,40 @@ export function WatchPage() {
     navigate(`${location.pathname}${location.search}`, { replace: true, state: { resumeAt: positionRef.current } });
   }
 
+  async function startDownload(wholeSeason: boolean) {
+    if (!sourceEpisode || sourceEpisodesState.status !== "success" || subjectState.status !== "success") return;
+    const line = sourceEpisodesState.data.filter((episode) =>
+      episode.lineName === sourceEpisode.lineName && episode.sourceOrder === sourceEpisode.sourceOrder
+    );
+    const regular = line.filter((episode) => sourceEpisodeNumber(episode) !== null);
+    const selected = wholeSeason
+      ? Array.from(new Map(regular.map((episode) => [sourceEpisodeNumber(episode), episode])).values())
+      : [sourceEpisode];
+    if (selected.length === 0) {
+      setDownloadMessage("当前线路没有可批量下载的常规分集");
+      return;
+    }
+    setDownloadBusy(true);
+    setDownloadMessage(null);
+    try {
+      await createDownloadJob(auth.client, {
+        sourceId, detailUrl, title: resourceTitle || subjectState.data.title,
+        episodeUrls: selected.map((episode) => episode.url)
+      });
+      navigate("/downloads");
+    } catch (error) {
+      setDownloadMessage(error instanceof Error ? error.message : "创建下载任务失败");
+    } finally {
+      setDownloadBusy(false);
+    }
+  }
+
   if (auth.status === "loading") {
     return <StateBlock title="正在确认登录状态" />;
   }
 
   if (auth.status !== "authenticated") {
     return <StateBlock title="未登录无法观看" detail="请先登录后再进入播放页面。" />;
-  }
-
-  if (!sourceId || !detailUrl) {
-    return <StateBlock title="请选择视频源" detail="请从番剧详情页点击开始播放后选择资源。" />;
   }
 
   if (subjectState.status === "loading") {
@@ -287,6 +316,13 @@ export function WatchPage() {
   }
 
   const anime = subjectState.data;
+  if (!sourceId || !detailUrl) {
+    return <main className="page-stack watch-page">
+      <StateBlock title={`选择片源 · 第 ${currentEpisode.sort} 集`} detail={anime.title} />
+      <WatchSourcePicker anime={anime} episode={currentEpisode} sourceId=""
+        onSelect={switchSource} onClose={goToSubject} />
+    </main>;
+  }
   const episodes = Array.isArray(anime.episodes) ? anime.episodes : [];
   const playbackElementKey = `${sourceEpisode?.url ?? currentEpisode.id}:${playbackReloadKey}`;
   const videoUrl =
@@ -315,7 +351,20 @@ export function WatchPage() {
           <RefreshCw size={18} aria-hidden="true" />
           <span>刷新播放器</span>
         </button>
+        {(sourceId === "dmbus" || (sourceId === "age" && !ageDownloadUnavailable)) && sourceEpisode ? (
+          <>
+            <button type="button" className="watch-refresh-button" disabled={downloadBusy} onClick={() => void startDownload(false)}>
+              <Download size={18} aria-hidden="true" />下载本集
+            </button>
+            <button type="button" className="watch-refresh-button" disabled={downloadBusy} onClick={() => void startDownload(true)}>
+              <Download size={18} aria-hidden="true" />整季下载
+            </button>
+          </>
+        ) : null}
+        <button type="button" className="watch-refresh-button" onClick={() => navigate("/downloads")}>下载管理</button>
       </div>
+      {ageDownloadUnavailable ? <p className="form-message" role="status">AGE 播放器在本站服务器暂不可达，下载暂不可用。可以切换到动漫巴士线路。</p> : null}
+      {downloadMessage ? <p className="form-message" role="alert">{downloadMessage}</p> : null}
       <section className="watch-player-panel" aria-label="视频播放器">
         {sourceEpisodesState.status === "loading" || playbackState.status === "loading" ? (
           <div className="watch-player-placeholder">正在加载视频...</div>

@@ -30,4 +30,22 @@ describe("source update progress", () => {
     finish.slice(1).forEach((resolve) => resolve());
     await Promise.all(requests);
   });
+  it("moves a selected queued resource ahead of background inspections", async () => {
+    const finish: Array<() => void> = [];
+    const requested: string[] = [];
+    vi.mocked(getVideoResourceEpisodes).mockImplementation((_sourceId, detailUrl) => {
+      requested.push(detailUrl);
+      return new Promise((resolve) => finish.push(() => resolve([episode("第01集")])));
+    });
+    const requests = [0, 1, 2, 3, 4].map((index) => loadSourceEpisodes("age", `priority-detail-${index}`));
+    expect(requested).toEqual(["priority-detail-0", "priority-detail-1", "priority-detail-2"]);
+    expect(loadSourceEpisodes("age", "priority-detail-4", true)).toBe(requests[4]);
+    finish[0]();
+    await requests[0];
+    expect(requested[3]).toBe("priority-detail-4");
+    finish[1]();
+    await requests[1];
+    finish.slice(2).forEach((resolve) => resolve());
+    await Promise.all(requests);
+  });
 });

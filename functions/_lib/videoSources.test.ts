@@ -14,6 +14,7 @@ import {
   parseYhdmSearchResults,
   loadVideoEpisodes,
   resolveVideoEpisode,
+  resolveVideoEpisodeForPlayback,
   proxyVideoEpisode,
   proxyVideoResource,
   resolveYhdmPlayback,
@@ -53,6 +54,32 @@ function testArrayBuffer(bytes: Uint8Array): ArrayBuffer {
 }
 
 describe("videoSources", () => {
+  it("reuses the resolved HLS URL for the first proxied manifest request", async () => {
+    const episodeUrl = "https://yhdm.one/vod-play/2025004257/ep1.html";
+    const manifestUrl = "https://cdn.example.test/20250722/index.m3u8";
+    const fetcher = vi.fn(async (url: RequestInfo | URL) => {
+      if (String(url) === "https://yhdm.one/_get_plays/2025004257/ep1") {
+        return Response.json({ video_plays: [{ play_data: manifestUrl, src_site: "ikzy" }] });
+      }
+      if (String(url) === manifestUrl) {
+        return new Response("#EXTM3U\n#EXTINF:6,\npart.ts", {
+          headers: { "content-type": "application/vnd.apple.mpegurl" }
+        });
+      }
+      throw new Error(`Unexpected request: ${url}`);
+    });
+
+    const resolution = await resolveVideoEpisodeForPlayback("yhdm", episodeUrl, fetcher as typeof fetch);
+    expect(resolution.kind).toBe("video");
+    if (resolution.kind !== "video") return;
+    const proxyUrl = new URL(resolution.proxyUrl!, "https://dorigumi.test");
+    const response = await proxyVideoResource("yhdm", proxyUrl.searchParams.get("sessionId")!,
+      proxyUrl.searchParams.get("resourceUrl")!, new Headers(), fetcher as typeof fetch);
+    expect(await response.text()).toContain("/api/video-sources/proxy?");
+    expect(fetcher.mock.calls.map(([url]) => String(url))).toEqual([
+      "https://yhdm.one/_get_plays/2025004257/ep1", manifestUrl
+    ]);
+  });
   it("parses AGE search results and grouped episode links", () => {
     const searchHtml = `
       <h5 class="card-title"><a href="http://www.agedm.io/detail/20260078">杖与剑的魔剑谭 第二季</a></h5>

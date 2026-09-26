@@ -65,6 +65,18 @@ export async function getLastSubjectPlayback(client: AppSupabaseClient, userId: 
   return data;
 }
 
+export const PLAYBACK_HISTORY_PAGE_SIZE = 50;
+
+export async function getPlaybackHistoryPage(client: AppSupabaseClient, userId: string, offset: number): Promise<PlaybackProgress[]> {
+  await waitForUserWrites(userId);
+  const { data, error } = await client.from("playback_progress").select("*")
+    .eq("user_id", userId).order("updated_at", { ascending: false })
+    .order("subject_id", { ascending: true }).order("episode_id", { ascending: true })
+    .range(offset, offset + PLAYBACK_HISTORY_PAGE_SIZE - 1);
+  if (error) throw new Error("读取观看记录失败");
+  return data ?? [];
+}
+
 export function resumePosition(position: number | null, duration: number): number {
   if (position === null || !Number.isFinite(position) || position < 0 || !Number.isFinite(duration) || duration <= 0) return 0;
   return position >= duration - 5 ? 0 : Math.min(position, duration);

@@ -1,6 +1,7 @@
-import { CalendarDays, Heart, Search, User, Tv, X } from "lucide-react";
+import { CalendarDays, Download, Heart, Search, User, Tv, X } from "lucide-react";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../contexts/AuthContext";
+import { TodayBroadcast } from "./TodayBroadcast";
 
 const profileAvatarSrc = "/profilepic.jpg?v=20260630-square";
 
@@ -29,6 +30,7 @@ export function AppShell() {
   return (
     <div className="app-shell">
       <header className="top-bar">
+        {!isPlaybackPage ? <TodayBroadcast key={`${location.key}:${auth.user?.id ?? "anonymous"}`} /> : null}
         <button type="button" className="logo-button" onClick={() => navigate("/")} aria-label="返回推荐页">
           <img src="/dorilogo.png" alt="Dorigumi" className="site-logo" />
         </button>
@@ -66,9 +68,13 @@ export function AppShell() {
           <CalendarDays size={20} />
           <span>时间表</span>
         </NavLink>
+        <NavLink to="/downloads">
+          <Download size={20} />
+          <span>下载</span>
+        </NavLink>
         <NavLink to="/following">
           <Heart size={20} />
-          <span>追番</span>
+          <span>追番中</span>
         </NavLink>
       </nav>
     </div>

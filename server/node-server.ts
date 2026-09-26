@@ -2,12 +2,12 @@ import { readFile } from "node:fs/promises";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { extname, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { once } from "node:events";
 
 import { onRequestPost as inviteCodesRoute } from "../functions/api/auth/invite-codes";
 import { onRequestPost as registerRoute } from "../functions/api/auth/register";
 import { onRequestPost as resetPasswordRoute } from "../functions/api/auth/reset-password";
 import { onRequestGet as recommendationsRoute } from "../functions/api/recommendations";
+import { onRequestGet as bangumiImageRoute } from "../functions/api/bangumi-image";
 import { onRequestGet as scheduleRoute } from "../functions/api/schedule";
 import { onRequestGet as searchRoute } from "../functions/api/search";
 import { onRequestGet as subjectRoute } from "../functions/api/subjects/[id]";
@@ -17,6 +17,8 @@ import { onRequestGet as videoEpisodesRoute } from "../functions/api/video-sourc
 import { onRequestGet as videoProxyRoute } from "../functions/api/video-sources/proxy";
 import { onRequestGet as videoResolveRoute } from "../functions/api/video-sources/resolve";
 import { apiError } from "../functions/_lib/http";
+import { downloadManager } from "./downloadManager";
+import { handleDownloadRoute } from "./downloadRoutes";
 
 type NodeEnv = {
   BANGUMI_TOKEN?: string;
@@ -74,6 +76,9 @@ async function dispatchApi(request: Request, env: NodeEnv): Promise<Response> {
   if (method === "GET" && path === "/api/recommendations") {
     return asRouteHandler(recommendationsRoute)(routeContext(request, env));
   }
+  if (method === "GET" && path === "/api/bangumi-image") {
+    return asRouteHandler(bangumiImageRoute)(routeContext(request, env));
+  }
   if (method === "GET" && path === "/api/schedule") {
     return asRouteHandler(scheduleRoute)(routeContext(request, env));
   }
@@ -100,6 +105,9 @@ async function dispatchApi(request: Request, env: NodeEnv): Promise<Response> {
   }
   if (method === "GET" && path === "/api/video-sources/proxy") {
     return asRouteHandler(videoProxyRoute)(routeContext(request, env));
+  }
+  if (path === "/api/downloads" || path.startsWith("/api/downloads/")) {
+    return handleDownloadRoute(request, env);
   }
 
   const commentsMatch = path.match(/^\/api\/subjects\/(\d+)\/comments$/);
@@ -213,18 +221,35 @@ async function writeNodeResponse(response: Response, output: ServerResponse): Pr
   }
 
   const reader = response.body.getReader();
+  let closed = false;
+  const onClose = () => {
+    closed = true;
+    void reader.cancel().catch(() => {});
+  };
+  output.once("close", onClose);
   try {
     while (true) {
       const { done, value } = await reader.read();
-      if (done) break;
+      if (done || closed) break;
       if (value && !output.write(Buffer.from(value))) {
-        await once(output, "drain");
+        await new Promise<void>((resolve) => {
+          const finish = () => {
+            output.off("drain", finish);
+            output.off("close", finish);
+            resolve();
+          };
+          if (closed) { resolve(); return; }
+          output.once("drain", finish);
+          output.once("close", finish);
+          if (closed) finish();
+        });
       }
     }
-    output.end();
+    if (!closed) output.end();
   } catch (error) {
     output.destroy(error instanceof Error ? error : new Error(String(error)));
   } finally {
+    output.off("close", onClose);
     reader.releaseLock();
   }
 }
@@ -232,6 +257,12 @@ async function writeNodeResponse(response: Response, output: ServerResponse): Pr
 export function startServer() {
   const port = Number(process.env.PORT ?? 3000);
   const host = process.env.HOST ?? "0.0.0.0";
+
+  if (process.env.DORIGUMI_DOWNLOAD_DIR) {
+    void downloadManager().init().catch((error: unknown) => {
+      console.error("Download cache initialization failed", error instanceof Error ? error.message : "unknown error");
+    });
+  }
 
   const server = createServer(async (request, response) => {
     try {

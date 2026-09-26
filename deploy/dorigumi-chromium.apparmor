@@ -1,0 +1,6 @@
+abi <abi/4.0>,
+include <tunables/global>
+
+profile dorigumi-chromium /opt/dorigumi-chromium/chrome-headless-shell-linux64/chrome-headless-shell flags=(unconfined) {
+  userns,
+}

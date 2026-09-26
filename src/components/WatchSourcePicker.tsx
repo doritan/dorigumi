@@ -11,7 +11,7 @@ export function WatchSourcePicker({ anime, episode, sourceId, onSelect, onClose 
   onSelect: (resource: VideoSourceResult) => void;
   onClose: () => void;
 }) {
-  const [selected, setSelected] = useState(sourceId);
+  const [selected, setSelected] = useState(sourceId || VIDEO_SOURCE_CATALOG[0].sourceId);
   const [groups, setGroups] = useState<Record<string, VideoSourceGroup>>({});
   const closeRef = useRef<HTMLButtonElement>(null);
   useEffect(() => {

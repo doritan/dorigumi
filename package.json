@@ -5,9 +5,9 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && vite build && vite build --config vite.server.config.ts",
+    "build": "tsc --noEmit && vite build && vite build --config vite.server.config.ts && node scripts/copy-server-deps.mjs",
     "preview": "vite preview",
-    "server:build": "vite build --config vite.server.config.ts",
+    "server:build": "vite build --config vite.server.config.ts && node scripts/copy-server-deps.mjs",
     "server:start": "node dist-server/node-server.mjs",
     "test": "vitest",
     "typecheck": "tsc --noEmit",
@@ -17,9 +17,11 @@
     "@supabase/supabase-js": "2.108.2",
     "hls.js": "^1.6.16",
     "lucide-react": "^1.21.0",
+    "playwright-core": "1.62.1",
     "react": "^19.2.7",
     "react-dom": "^19.2.7",
-    "react-router-dom": "^7.18.0"
+    "react-router-dom": "^7.18.0",
+    "tar-stream": "3.2.0"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^4.20260627.1",
@@ -29,6 +31,7 @@
     "@types/node": "^26.0.1",
     "@types/react": "^19.2.17",
     "@types/react-dom": "^19.2.3",
+    "@types/tar-stream": "3.1.4",
     "@vitejs/plugin-react": "^6.0.3",
     "jsdom": "^29.1.1",
     "typescript": "^6.0.3",

@@ -149,10 +149,13 @@ export function FollowingPage() {
         <StateBlock title={emptyState.title} detail={emptyState.detail} />
       ) : null}
       {loadStatus === "success" && items.length > 0 ? (
-        <section className="anime-grid">
+        <section className="following-library" aria-label="番剧列表">
+          {followStatus === "watching" ? <h2 className="following-library-title">全部追番 <span>{items.length}</span></h2> : null}
+          <div className="anime-grid">
           {items.map((subject) => (
             <AnimeCard anime={toAnimeCard(subject)} key={subject.id} showHeat={false} />
           ))}
+          </div>
         </section>
       ) : null}
     </main>

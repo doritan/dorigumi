@@ -8,6 +8,8 @@ import { SearchPage } from "./pages/SearchPage";
 import { SubjectPage } from "./pages/SubjectPage";
 import { UserPage } from "./pages/UserPage";
 import { WatchPage } from "./pages/WatchPage";
+import { PlaybackHistoryPage } from "./pages/PlaybackHistoryPage";
+import { DownloadsPage } from "./pages/DownloadsPage";
 
 type BackgroundRouteState = {
   backgroundLocation?: Location;
@@ -25,6 +27,8 @@ export default function App() {
           <Route path="/search" element={<SearchPage />} />
           <Route path="/schedule" element={<SchedulePage />} />
           <Route path="/following" element={<FollowingPage />} />
+          <Route path="/history" element={<PlaybackHistoryPage />} />
+          <Route path="/downloads" element={<DownloadsPage />} />
           <Route path="/user" element={<UserPage />} />
           <Route path="/subject/:id" element={<SubjectPage />} />
           <Route path="/watch/:subjectId/:episodeId" element={<WatchPage />} />

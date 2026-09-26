@@ -9,6 +9,7 @@ import { getLastSubjectPlayback, type PlaybackProgress } from "../lib/playback/p
 import { useAuth } from "../contexts/AuthContext";
 import { useAsyncResource } from "../hooks/useAsyncResource";
 import { latestAiredEpisode } from "../lib/bangumi/normalize";
+import { bangumiImageUrl } from "../lib/bangumi/imageUrl";
 import {
   cancelFollowedSubject,
   getSubjectUserState,
@@ -533,7 +534,7 @@ export function SubjectPage() {
       {backButton}
       <section className="subject-hero">
         <div className="subject-cover">
-          {anime.cover ? <img src={anime.cover} alt={anime.title} /> : <span>暂无封面</span>}
+          {anime.cover ? <img src={bangumiImageUrl(anime.cover)} alt={anime.title} /> : <span>暂无封面</span>}
         </div>
         <div className="subject-info">
           <h1>{anime.title}</h1>
@@ -630,7 +631,7 @@ export function SubjectPage() {
           <div className="character-grid">
             {characters.map((character) => (
               <article key={character.id}>
-                {character.image ? <img src={character.image} alt={character.name} /> : null}
+                {character.image ? <img src={bangumiImageUrl(character.image)} alt={character.name} /> : null}
                 <strong>{character.name}</strong>
                 {character.relation ? <span>{character.relation}</span> : null}
               </article>
@@ -645,7 +646,7 @@ export function SubjectPage() {
           <div className="staff-grid">
             {staff.map((member) => (
               <article key={member.id}>
-                {member.image ? <img src={member.image} alt={member.name} /> : null}
+                {member.image ? <img src={bangumiImageUrl(member.image)} alt={member.name} /> : null}
                 <div>
                   <strong>{member.name}</strong>
                   {member.relation ? <span>{member.relation}</span> : null}

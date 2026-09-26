@@ -19,6 +19,21 @@ describe("ResumePlayer", () => {
   beforeEach(() => {
     vi.mocked(getPlaybackProgress).mockReset().mockResolvedValue(saved);
     vi.mocked(savePlaybackProgress).mockReset().mockResolvedValue();
+    vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue();
+  });
+  it("starts loading video before the cloud progress request finishes", async () => {
+    let finish!: (value: PlaybackProgress) => void;
+    vi.mocked(getPlaybackProgress).mockReturnValue(new Promise((resolve) => { finish = resolve; }));
+    const view = render(<ResumePlayer client={client} record={record} isHls={false} videoUrl="https://example.test/video.mp4" title="播放器" onPosition={vi.fn()} />);
+    const video = view.container.querySelector("video")!;
+    await waitFor(() => expect(video).toHaveAttribute("src", "https://example.test/video.mp4"));
+    expect(HTMLMediaElement.prototype.play).not.toHaveBeenCalled();
+    Object.defineProperty(video, "duration", { value: 1400, configurable: true });
+    fireEvent.loadedMetadata(video);
+    expect(HTMLMediaElement.prototype.play).not.toHaveBeenCalled();
+    await act(async () => finish(saved));
+    expect(video.currentTime).toBe(124);
+    expect(HTMLMediaElement.prototype.play).toHaveBeenCalledTimes(1);
   });
   it("restores cloud progress, throttles writes and flushes the latest position on unmount", async () => {
     const view = render(<ResumePlayer client={client} record={record} isHls={false} videoUrl="https://example.test/video.mp4" title="播放器" onPosition={vi.fn()} />);

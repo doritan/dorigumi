@@ -10,6 +10,11 @@ vi.mock("../contexts/AuthContext", () => ({
   useAuth: vi.fn()
 }));
 
+vi.mock("../lib/following/followingUpdates", async (original) => ({
+  ...await original<typeof import("../lib/following/followingUpdates")>(),
+  loadFollowingUpdates: vi.fn().mockResolvedValue({ items: [], failed: 0 })
+}));
+
 vi.mock("../lib/following/followingService", () => ({
   getFollowedSubjects: vi.fn()
 }));

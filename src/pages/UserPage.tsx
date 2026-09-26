@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from "react";
-import { Copy, TicketPlus } from "lucide-react";
+import { Copy, Download, TicketPlus } from "lucide-react";
+import { useNavigate } from "react-router-dom";
 import { useAuth } from "../contexts/AuthContext";
 import { validatePassword } from "../lib/auth/credentials";
 import { generateInviteCode, type GeneratedInviteCode } from "../lib/auth/authService";
@@ -54,6 +55,7 @@ function formatInviteExpiry(expiresAt: string): string {
 
 export function UserPage() {
   const auth = useAuth();
+  const navigate = useNavigate();
   const [activeTab, setActiveTab] = useState<AuthTab>("login");
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
@@ -183,6 +185,9 @@ export function UserPage() {
             ) : null}
           </section>
         ) : null}
+        <button type="button" className="primary-action" onClick={() => navigate("/downloads")}>
+          <Download size={18} aria-hidden="true" />下载管理
+        </button>
         <button type="button" className="primary-action" disabled={submitting} onClick={() => void signOut()}>
           退出登录
         </button>

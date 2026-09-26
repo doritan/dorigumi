@@ -953,6 +953,22 @@ export async function resolveVideoEpisode(
   return rule.resolve(assertSourceUrl(rule, episodeUrl), fetcher);
 }
 
+export async function resolveVideoEpisodeForPlayback(
+  sourceId: string,
+  episodeUrl: string,
+  fetcher: FetchLike = fetch
+): Promise<VideoPlaybackResolution> {
+  const resolution = await resolveVideoEpisode(sourceId, episodeUrl, fetcher);
+  if (resolution.kind !== "video" || !isHlsUrl(resolution.videoUrl)) return resolution;
+
+  const rule = getRule(sourceId);
+  const sessionId = createVideoProxySession(rule.id, resolution);
+  return {
+    ...resolution,
+    proxyUrl: videoProxyResourceUrl(rule.id, sessionId, resolution.videoUrl)
+  };
+}
+
 async function resolveVideoProxy(sourceId: string, episodeUrl: string, fetcher: FetchLike): Promise<VideoProxyResolution> {
   const rule = getRule(sourceId);
   const resolution = await rule.resolve(assertSourceUrl(rule, episodeUrl), fetcher);

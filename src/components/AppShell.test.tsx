@@ -66,6 +66,22 @@ describe("AppShell", () => {
     expect(screen.getByRole("button", { name: "用户已登录" })).toContainElement(avatar);
   });
 
+  it("shows downloads between schedule and following in the main navigation", () => {
+    render(
+      <MemoryRouter initialEntries={["/downloads"]}>
+        <Routes>
+          <Route element={<AppShell />}>
+            <Route path="/downloads" element={<p>Downloads view</p>} />
+          </Route>
+        </Routes>
+      </MemoryRouter>
+    );
+    const links = screen.getByRole("navigation", { name: "主导航" }).querySelectorAll("a");
+    expect(Array.from(links, (link) => link.textContent)).toEqual(["推荐", "时间表", "下载", "追番中"]);
+    expect(screen.getByRole("link", { name: "下载" })).toHaveClass("active");
+    expect(screen.getByText("Downloads view")).toBeInTheDocument();
+  });
+
   it("uses a square profile image asset so the circular avatar is not distorted", () => {
     const size = readJpegSize(resolve(process.cwd(), "public/profilepic.jpg"));
 

@@ -5,6 +5,7 @@ export default defineConfig({
     emptyOutDir: true,
     outDir: "dist-server",
     rollupOptions: {
+      external: ["playwright-core"],
       output: {
         entryFileNames: "node-server.mjs"
       }

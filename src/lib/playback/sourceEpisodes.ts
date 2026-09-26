@@ -20,21 +20,31 @@ export function sourceUpdateSummary(episodes: VideoEpisodeSource[], target: numb
 }
 
 const cache = new Map<string, { expires: number; request: Promise<VideoEpisodeSource[]> }>();
-const waiting: Array<() => void> = [];
+const waiting: Array<{ key: string; resume: () => void }> = [];
 let active = 0;
 
-export function loadSourceEpisodes(sourceId: string, detailUrl: string): Promise<VideoEpisodeSource[]> {
+export function loadSourceEpisodes(sourceId: string, detailUrl: string, priority = false): Promise<VideoEpisodeSource[]> {
   const key = JSON.stringify([sourceId, detailUrl]);
   const previous = cache.get(key);
-  if (previous && previous.expires > Date.now()) return previous.request;
+  if (previous && previous.expires > Date.now()) {
+    if (priority) {
+      const index = waiting.findIndex((item) => item.key === key);
+      if (index > 0) waiting.unshift(waiting.splice(index, 1)[0]);
+    }
+    return previous.request;
+  }
   const request = (async () => {
-    if (active >= 3) await new Promise<void>((resolve) => waiting.push(resolve));
+    if (active >= 3) await new Promise<void>((resolve) => {
+      const item = { key, resume: resolve };
+      if (priority) waiting.unshift(item);
+      else waiting.push(item);
+    });
     else active += 1;
     try {
       return await getVideoResourceEpisodes(sourceId, detailUrl);
     } finally {
       const next = waiting.shift();
-      if (next) next();
+      if (next) next.resume();
       else active -= 1;
     }
   })();

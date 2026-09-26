@@ -75,6 +75,10 @@ describe("global styles", () => {
     expect(cssRule(".staff-grid article")).toContain("display: flex");
   });
 
+  it("keeps the subject cover compact on phones", () => {
+    expect(cssRule(".subject-cover")).toContain("width: min(200px, 70vw)");
+  });
+
   it("styles multi-select episode controls clear of the bottom navigation", () => {
     const bulkRule = cssRule(".episode-bulk-bar");
 

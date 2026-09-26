@@ -1,8 +1,9 @@
 import "@testing-library/jest-dom/vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, Route, Routes, useNavigate } from "react-router-dom";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getSubject, getVideoResourceEpisodes, resolveVideoEpisodeSource, searchVideoResources } from "../api/client";
+import { createDownloadJob } from "../api/downloads";
 import { getPlaybackProgress, savePlaybackProgress } from "../lib/playback/progressService";
 import { useAuth } from "../contexts/AuthContext";
 import { getSubjectUserState, markEpisodeWatched } from "../lib/following/followingService";
@@ -20,6 +21,13 @@ vi.mock("../api/client", () => ({
   searchVideoResources: vi.fn(),
   getVideoResourceEpisodes: vi.fn(),
   resolveVideoEpisodeSource: vi.fn()
+}));
+
+vi.mock("../api/downloads", () => ({ createDownloadJob: vi.fn() }));
+
+vi.mock("../lib/playback/sourceEpisodes", async (importOriginal) => ({
+  ...await importOriginal<typeof import("../lib/playback/sourceEpisodes")>(),
+  loadSourceEpisodes: (sourceId: string, detailUrl: string) => getVideoResourceEpisodes(sourceId, detailUrl)
 }));
 
 vi.mock("../lib/playback/progressService", async (importOriginal) => ({
@@ -54,6 +62,7 @@ const useAuthMock = vi.mocked(useAuth);
 const getSubjectUserStateMock = vi.mocked(getSubjectUserState);
 const markEpisodeWatchedMock = vi.mocked(markEpisodeWatched);
 const authClient = {};
+const createDownloadJobMock = vi.mocked(createDownloadJob);
 
 function BrowserBackButton() {
   const navigate = useNavigate();
@@ -84,6 +93,8 @@ function subjectFixture() {
 }
 
 describe("WatchPage", () => {
+  afterEach(() => vi.unstubAllEnvs());
+
   beforeEach(() => {
     vi.mocked(getPlaybackProgress).mockReset().mockResolvedValue(null);
     vi.mocked(savePlaybackProgress).mockReset().mockResolvedValue(undefined);
@@ -93,6 +104,7 @@ describe("WatchPage", () => {
     resolveVideoEpisodeSourceMock.mockReset();
     getSubjectUserStateMock.mockReset();
     markEpisodeWatchedMock.mockReset();
+    createDownloadJobMock.mockReset().mockResolvedValue({ id: "job-1" } as Awaited<ReturnType<typeof createDownloadJob>>);
     hlsMock.attachMedia.mockClear();
     hlsMock.destroy.mockClear();
     hlsMock.isSupported.mockReturnValue(true);
@@ -141,6 +153,26 @@ describe("WatchPage", () => {
     expect(resolveVideoEpisodeSourceMock).toHaveBeenCalledWith("age", "https://example.test/manual");
     // The existing parse-success watched marker remains unchanged.
     expect(markEpisodeWatchedMock).toHaveBeenCalledWith(authClient, "user-1", 42, expect.objectContaining({ id: 2 }));
+  });
+
+  it("opens the AGE picker for a reminder without a saved source and plays the exact requested episode", async () => {
+    useAuthMock.mockReturnValue({ status: "authenticated", user: { id: "user-1" }, client: authClient } as ReturnType<typeof useAuth>);
+    getSubjectMock.mockResolvedValue(subjectFixture());
+    getSubjectUserStateMock.mockResolvedValue({ follow: null, watchedEpisodeIds: new Set(), latestWatchedEpisodeId: null });
+    getVideoResourceEpisodesMock.mockResolvedValue([{ title: "第02集", sort: 2, url: "https://example.test/age/2" }]);
+    resolveVideoEpisodeSourceMock.mockResolvedValue({ kind: "iframe", pageUrl: "https://example.test/age/2", iframeUrl: "https://example.test/frame" });
+    markEpisodeWatchedMock.mockResolvedValue();
+    vi.mocked(searchVideoResources).mockImplementation(async (_title, _original, sourceId = "age") => [{ sourceId,
+      sourceLabel: sourceId, status: "ready", results: [{ id: "first-watch", sourceId, sourceLabel: sourceId,
+        title: `${sourceId} 首次观看资源`, detailUrl: `https://example.test/${sourceId}/first-watch` }] }]);
+    render(<MemoryRouter initialEntries={["/watch/42/2"]}>
+      <Routes><Route path="/watch/:subjectId/:episodeId" element={<WatchPage />} /></Routes>
+    </MemoryRouter>);
+    expect(await screen.findByRole("dialog")).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: /AGE 动漫/ })).toHaveAttribute("aria-selected", "true");
+    fireEvent.click(await screen.findByRole("button", { name: /age 首次观看资源/ }));
+    expect(await screen.findByTitle("测试番剧 2. 第二集")).toBeInTheDocument();
+    expect(resolveVideoEpisodeSourceMock).toHaveBeenCalledWith("age", "https://example.test/age/2");
   });
 
   it("switches source in place, preserves episode two and shows source update progress", async () => {
@@ -212,6 +244,50 @@ describe("WatchPage", () => {
     expect(screen.queryByText(/请勿错误调用/)).not.toBeInTheDocument();
   });
 
+  it("queues the current AGE line for a season download", async () => {
+    useAuthMock.mockReturnValue({ status: "authenticated", user: { id: "user-1" }, client: authClient } as ReturnType<typeof useAuth>);
+    getSubjectMock.mockResolvedValue(subjectFixture());
+    getSubjectUserStateMock.mockResolvedValue({ follow: null, watchedEpisodeIds: new Set(), latestWatchedEpisodeId: null });
+    getVideoResourceEpisodesMock.mockResolvedValue([
+      { title: "第01集", sort: 1, url: "https://www.agedm.io/play/42/1/1", lineName: "线路 A" },
+      { title: "第02集", sort: 2, url: "https://www.agedm.io/play/42/1/2", lineName: "线路 A" },
+      { title: "第01集", sort: 1, url: "https://www.agedm.io/play/42/2/1", lineName: "线路 B" }
+    ]);
+    resolveVideoEpisodeSourceMock.mockResolvedValue({ kind: "iframe", pageUrl: "https://www.agedm.io/play/42/1/1", iframeUrl: "https://player.test" });
+    markEpisodeWatchedMock.mockResolvedValue();
+    render(<MemoryRouter initialEntries={["/watch/42/1?sourceId=age&detailUrl=https%3A%2F%2Fwww.agedm.io%2Fdetail%2F42"]}>
+      <Routes>
+        <Route path="/watch/:subjectId/:episodeId" element={<WatchPage />} />
+        <Route path="/downloads" element={<p>Download manager</p>} />
+      </Routes>
+    </MemoryRouter>);
+    fireEvent.click(await screen.findByRole("button", { name: "整季下载" }));
+    await waitFor(() => expect(createDownloadJobMock).toHaveBeenCalledWith(authClient, expect.objectContaining({
+      sourceId: "age",
+      episodeUrls: ["https://www.agedm.io/play/42/1/1", "https://www.agedm.io/play/42/1/2"]
+    })));
+    expect(await screen.findByText("Download manager")).toBeInTheDocument();
+  });
+
+  it("explains when AGE download is unavailable without offering a download button", async () => {
+    vi.stubEnv("VITE_AGE_DOWNLOAD_ENABLED", "false");
+    useAuthMock.mockReturnValue({ status: "authenticated", user: { id: "user-1" }, client: authClient } as ReturnType<typeof useAuth>);
+    getSubjectMock.mockResolvedValue(subjectFixture());
+    getSubjectUserStateMock.mockResolvedValue({ follow: null, watchedEpisodeIds: new Set(), latestWatchedEpisodeId: null });
+    getVideoResourceEpisodesMock.mockResolvedValue([
+      { title: "第01集", sort: 1, url: "https://www.agedm.io/play/42/1/1", lineName: "线路 A" }
+    ]);
+    resolveVideoEpisodeSourceMock.mockResolvedValue({ kind: "iframe", pageUrl: "https://www.agedm.io/play/42/1/1", iframeUrl: "https://player.test" });
+    markEpisodeWatchedMock.mockResolvedValue();
+    render(<MemoryRouter initialEntries={["/watch/42/1?sourceId=age&detailUrl=https%3A%2F%2Fwww.agedm.io%2Fdetail%2F42"]}>
+      <Routes><Route path="/watch/:subjectId/:episodeId" element={<WatchPage />} /></Routes>
+    </MemoryRouter>);
+    expect(await screen.findByRole("status")).toHaveTextContent("AGE 播放器在本站服务器暂不可达，下载暂不可用");
+    expect(screen.queryByRole("button", { name: "下载本集" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "整季下载" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "下载管理" })).toBeInTheDocument();
+  });
+
   it("refreshes the current playback source on demand", async () => {
     useAuthMock.mockReturnValue({
       status: "authenticated",
@@ -271,6 +347,27 @@ describe("WatchPage", () => {
       "src",
       "https://jx.example.test/?url=age_payload_retry"
     );
+  });
+
+  it("plays HLS through the proxy URL created during resolution", async () => {
+    useAuthMock.mockReturnValue({ status: "authenticated", user: { id: "user-1" }, client: authClient } as ReturnType<typeof useAuth>);
+    getSubjectMock.mockResolvedValue(subjectFixture());
+    getSubjectUserStateMock.mockResolvedValue({ follow: null, watchedEpisodeIds: new Set(), latestWatchedEpisodeId: null });
+    getVideoResourceEpisodesMock.mockResolvedValue([
+      { title: "第01集", sort: 1, url: "https://yhdm.one/vod-play/42/ep1.html" }
+    ]);
+    resolveVideoEpisodeSourceMock.mockResolvedValue({
+      kind: "video", pageUrl: "https://yhdm.one/vod-play/42/ep1.html",
+      videoUrl: "https://cdn.example.test/first.m3u8",
+      proxyUrl: "/api/video-sources/proxy?sourceId=yhdm&sessionId=test&resourceUrl=first"
+    });
+    markEpisodeWatchedMock.mockResolvedValue();
+    render(<MemoryRouter initialEntries={["/watch/42/1?sourceId=yhdm&detailUrl=https%3A%2F%2Fyhdm.one%2Fvod%2F42.html"]}>
+      <Routes><Route path="/watch/:subjectId/:episodeId" element={<WatchPage />} /></Routes>
+    </MemoryRouter>);
+    await waitFor(() => expect(hlsMock.loadSource).toHaveBeenCalledWith(
+      "/api/video-sources/proxy?sourceId=yhdm&sessionId=test&resourceUrl=first"
+    ));
   });
 
   it("replaces the current history entry when switching episodes from the watch page", async () => {
