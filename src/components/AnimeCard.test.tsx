@@ -1,27 +1,34 @@
 import "@testing-library/jest-dom/vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { Location, MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { getSubject } from "../api/client";
 import { useAuth } from "../contexts/AuthContext";
 import { FollowStatusProvider } from "../contexts/FollowStatusContext";
-import { cancelFollowedSubject, getFollowedStatusMap, saveFollowedSubject, type FollowStatus } from "../lib/following/followingService";
+import { cancelFollowedSubject, getFollowedStatusMap, saveFollowedCard, type FollowStatus } from "../lib/following/followingService";
 import { AnimeCard } from "./AnimeCard";
 
-vi.mock("../api/client", () => ({ getSubject: vi.fn() }));
 vi.mock("../contexts/AuthContext", () => ({ useAuth: vi.fn() }));
 vi.mock("../lib/following/followingService", () => ({
   getFollowedStatusMap: vi.fn(),
-  saveFollowedSubject: vi.fn(),
+  saveFollowedCard: vi.fn(),
   cancelFollowedSubject: vi.fn()
 }));
 
 const anime = { id: 42, title: "测试番剧", originalTitle: "Test", cover: "", score: 8, heat: 100, tags: [] };
 const useAuthMock = vi.mocked(useAuth);
 const getFollowedStatusMapMock = vi.mocked(getFollowedStatusMap);
-const saveFollowedSubjectMock = vi.mocked(saveFollowedSubject);
+const saveFollowedCardMock = vi.mocked(saveFollowedCard);
 const cancelFollowedSubjectMock = vi.mocked(cancelFollowedSubject);
-const getSubjectMock = vi.mocked(getSubject);
+
+function deferred() {
+  let resolve!: () => void;
+  let reject!: (reason: Error) => void;
+  const promise = new Promise<void>((nextResolve, nextReject) => {
+    resolve = nextResolve;
+    reject = nextReject;
+  });
+  return { promise, resolve, reject };
+}
 
 function LocationProbe() {
   const location = useLocation();
@@ -37,7 +44,7 @@ function SubjectStateProbe() {
 
 describe("AnimeCard", () => {
   beforeEach(() => {
-    vi.clearAllMocks();
+    vi.resetAllMocks();
     useAuthMock.mockReturnValue({ status: "authenticated", user: { id: "user-1" }, client: {} } as ReturnType<typeof useAuth>);
   });
 
@@ -91,9 +98,16 @@ describe("AnimeCard", () => {
   it("opens the sheet without navigating, saves a status, and removes it from the same card", async () => {
     const stored = new Map<number, FollowStatus>();
     getFollowedStatusMapMock.mockImplementation(async () => new Map(stored));
-    getSubjectMock.mockResolvedValue({ ...anime, episodes: [], characters: [], totalEpisodes: 12 });
-    saveFollowedSubjectMock.mockImplementation(async (_client, _userId, _subject, status) => { stored.set(42, status); });
-    cancelFollowedSubjectMock.mockImplementation(async () => { stored.delete(42); });
+    const saving = deferred();
+    saveFollowedCardMock.mockImplementation(async (_client, _userId, _subject, status) => {
+      await saving.promise;
+      stored.set(42, status);
+    });
+    const cancelling = deferred();
+    cancelFollowedSubjectMock.mockImplementation(async () => {
+      await cancelling.promise;
+      stored.delete(42);
+    });
 
     render(
       <MemoryRouter initialEntries={["/search"]}>
@@ -110,15 +124,21 @@ describe("AnimeCard", () => {
     expect(screen.getByRole("dialog", { name: "设置追番状态" })).toBeInTheDocument();
     expect(screen.getByTestId("path")).toHaveTextContent("/search");
     fireEvent.click(screen.getByRole("button", { name: "在看" }));
+    expect(screen.queryByRole("dialog", { name: "设置追番状态" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "测试番剧追番状态：在看，保存中" })).toBeDisabled();
+    expect(saveFollowedCardMock).toHaveBeenCalledWith(expect.anything(), "user-1", anime, "watching", null);
+    await act(async () => saving.resolve());
     expect(await screen.findByRole("button", { name: "测试番剧追番状态：在看" })).toBeInTheDocument();
-    expect(getSubjectMock).toHaveBeenCalledWith("42");
-    expect(saveFollowedSubjectMock).toHaveBeenCalledWith(expect.anything(), "user-1", expect.objectContaining({ id: 42, totalEpisodes: 12 }), "watching");
 
     fireEvent.click(screen.getByRole("button", { name: "测试番剧追番状态：在看" }));
     fireEvent.click(screen.getByRole("button", { name: "取消追番" }));
+    expect(screen.queryByRole("dialog", { name: "设置追番状态" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "测试番剧追番状态：未添加，点击设置，保存中" })).toBeDisabled();
+    await act(async () => cancelling.resolve());
     await waitFor(() => expect(screen.getByRole("button", { name: "测试番剧追番状态：未添加，点击设置" })).toBeInTheDocument());
     expect(cancelFollowedSubjectMock).toHaveBeenCalledWith(expect.anything(), "user-1", 42);
     expect(screen.getByTestId("path")).toHaveTextContent("/search");
+    expect(getFollowedStatusMapMock).toHaveBeenCalledTimes(1);
   });
 
   it("takes signed-out users to the account page from the badge", () => {
@@ -139,9 +159,10 @@ describe("AnimeCard", () => {
     expect(getFollowedStatusMapMock).not.toHaveBeenCalled();
   });
 
-  it("keeps the sheet open and the badge unchanged when saving fails", async () => {
+  it("rolls back the immediate badge change and shows a retry message when saving fails", async () => {
     getFollowedStatusMapMock.mockResolvedValue(new Map());
-    getSubjectMock.mockRejectedValue(new Error("details unavailable"));
+    const saving = deferred();
+    saveFollowedCardMock.mockReturnValue(saving.promise);
     render(
       <MemoryRouter>
         <FollowStatusProvider><AnimeCard anime={anime} /></FollowStatusProvider>
@@ -150,10 +171,43 @@ describe("AnimeCard", () => {
 
     fireEvent.click(await screen.findByRole("button", { name: "测试番剧追番状态：未添加，点击设置" }));
     fireEvent.click(screen.getByRole("button", { name: "想看" }));
-    expect(await screen.findByRole("status")).toHaveTextContent("更新追番状态失败，请稍后重试");
-    expect(screen.getByRole("dialog", { name: "设置追番状态" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "测试番剧追番状态：想看，保存中" })).toBeDisabled();
+    await act(async () => saving.reject(new Error("network unavailable")));
+    expect(await screen.findByRole("status")).toHaveTextContent("已恢复原状态，请重试");
+    expect(screen.queryByRole("dialog", { name: "设置追番状态" })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "测试番剧追番状态：未添加，点击设置" })).toBeInTheDocument();
-    expect(saveFollowedSubjectMock).not.toHaveBeenCalled();
+    expect(saveFollowedCardMock).toHaveBeenCalledOnce();
+  });
+
+  it("lets another card update while the first card is still saving", async () => {
+    getFollowedStatusMapMock.mockResolvedValue(new Map());
+    const first = deferred();
+    const second = deferred();
+    saveFollowedCardMock.mockImplementation(async (_client, _userId, subject) => {
+      await (subject.id === 42 ? first.promise : second.promise);
+    });
+    render(
+      <MemoryRouter>
+        <FollowStatusProvider>
+          <AnimeCard anime={anime} />
+          <AnimeCard anime={{ ...anime, id: 43, title: "另一部番剧" }} />
+        </FollowStatusProvider>
+      </MemoryRouter>
+    );
+
+    fireEvent.click(await screen.findByRole("button", { name: "测试番剧追番状态：未添加，点击设置" }));
+    fireEvent.click(screen.getByRole("button", { name: "想看" }));
+    fireEvent.click(screen.getByRole("button", { name: "另一部番剧追番状态：未添加，点击设置" }));
+    fireEvent.click(screen.getByRole("button", { name: "在看" }));
+    expect(screen.getByRole("button", { name: "测试番剧追番状态：想看，保存中" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "另一部番剧追番状态：在看，保存中" })).toBeDisabled();
+
+    await act(async () => first.resolve());
+    expect(screen.getByRole("button", { name: "测试番剧追番状态：想看" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "另一部番剧追番状态：在看，保存中" })).toBeDisabled();
+    await act(async () => second.resolve());
+    expect(screen.getByRole("button", { name: "另一部番剧追番状态：在看" })).toBeInTheDocument();
+    expect(getFollowedStatusMapMock).toHaveBeenCalledTimes(1);
   });
 
   it("offers a retry if follow statuses cannot be loaded", async () => {

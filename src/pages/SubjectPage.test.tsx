@@ -391,6 +391,28 @@ describe("SubjectPage", () => {
     expect(await screen.findByRole("button", { name: "追番状态：想看" })).toBeInTheDocument();
   });
 
+  it("updates the detail status immediately and restores it if saving fails", async () => {
+    getSubjectMock.mockResolvedValue(subjectFixture());
+    let rejectSave!: (reason: Error) => void;
+    saveFollowedSubjectMock.mockReturnValue(new Promise<void>((_resolve, reject) => { rejectSave = reject; }));
+
+    render(
+      <MemoryRouter initialEntries={["/subject/42"]}>
+        <Routes><Route path="/subject/:id" element={<SubjectPage />} /></Routes>
+      </MemoryRouter>
+    );
+
+    fireEvent.click(await screen.findByRole("button", { name: "追番" }));
+    fireEvent.click(screen.getByRole("button", { name: "想看" }));
+    expect(screen.getByRole("button", { name: "追番状态：想看" })).toBeInTheDocument();
+    expect(screen.queryByRole("dialog", { name: "设置追番状态" })).not.toBeInTheDocument();
+
+    await act(async () => rejectSave(new Error("network unavailable")));
+    expect(screen.getByRole("button", { name: "追番" })).toBeInTheDocument();
+    expect(screen.getByRole("dialog", { name: "设置追番状态" })).toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent("已恢复原状态，请重试");
+  });
+
   it("shows the preferred Chinese summary without also showing the original summary", async () => {
     getSubjectMock.mockResolvedValue({
       ...subjectFixture(),

@@ -355,6 +355,19 @@ a {
   cursor: wait;
 }
 
+.anime-card__follow-spinner {
+  width: 11px;
+  height: 11px;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: follow-saving-spin 700ms linear infinite;
+}
+
+@keyframes follow-saving-spin {
+  to { transform: rotate(360deg); }
+}
+
 .anime-card__follow:focus-visible {
   outline: 2px solid var(--brand);
   outline-offset: -3px;
@@ -1577,6 +1590,35 @@ a {
   cursor: wait;
 }
 
+.follow-action-error {
+  position: fixed;
+  right: 16px;
+  bottom: calc(96px + env(safe-area-inset-bottom));
+  left: 16px;
+  z-index: 70;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  max-width: 520px;
+  margin: 0 auto;
+  padding: 12px 14px;
+  border: 1px solid rgba(255, 107, 138, 0.45);
+  border-radius: 14px;
+  background: #222126;
+  box-shadow: var(--shadow-raised);
+  color: var(--text);
+  font-size: 13px;
+}
+
+.follow-action-error button {
+  flex: none;
+  border: 0;
+  background: transparent;
+  color: var(--brand);
+  cursor: pointer;
+}
+
 .source-picker-sheet {
   position: fixed;
   left: 50%;
@@ -2645,6 +2687,11 @@ a {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .anime-card__follow-spinner {
+    animation: none;
+    border-right-color: currentColor;
+  }
+
   .subject-overlay {
     animation: none;
   }

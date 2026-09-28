@@ -119,6 +119,8 @@ export function SubjectPage() {
   const [selectedEpisodeIds, setSelectedEpisodeIds] = useState<Set<number>>(() => new Set());
   const sourceSearchRequestRef = useRef(0);
   const subjectId = state.status === "success" ? state.data.id : null;
+  const currentSubjectId = useRef(subjectId);
+  currentSubjectId.current = subjectId;
   const [lastPlayback, setLastPlayback] = useState<PlaybackProgress | null>(null);
   const lastUserPlayback = lastPlayback?.user_id === auth.user?.id && lastPlayback?.subject_id === subjectId ? lastPlayback : null;
 
@@ -143,6 +145,7 @@ export function SubjectPage() {
     setSourceLoadingIds(new Set());
     setSelectedSourceId("");
     setStatusMessage(null);
+    setFollowPending(false);
     setIsSelectingEpisodes(false);
     setSelectedEpisodeIds(new Set());
 
@@ -197,21 +200,30 @@ export function SubjectPage() {
     if (state.status !== "success" || auth.status !== "authenticated" || !auth.user || followPending) {
       return;
     }
+    if (userState.follow?.status === nextStatus) {
+      setSheet(null);
+      return;
+    }
 
+    const previousFollow = userState.follow;
     setFollowPending(true);
+    setUserState((current) => ({
+      ...current,
+      follow: current.follow ? { ...current.follow, status: nextStatus } : { status: nextStatus }
+    }));
+    setSheet(null);
+    setStatusMessage(null);
     try {
       await saveFollowedSubject(auth.client, auth.user.id, state.data, nextStatus);
-      setUserState((current) => ({
-        ...current,
-        follow: current.follow ? { ...current.follow, status: nextStatus } : { status: nextStatus }
-      }));
-      setSheet(null);
-      setStatusMessage(null);
       requestFollowingRefresh();
     } catch {
-      setStatusMessage("更新追番状态失败，请稍后重试");
+      if (currentSubjectId.current === state.data.id) {
+        setUserState((current) => ({ ...current, follow: previousFollow }));
+        setStatusMessage("更新追番状态失败，已恢复原状态，请重试");
+        setSheet({ type: "follow" });
+      }
     } finally {
-      setFollowPending(false);
+      if (currentSubjectId.current === state.data.id) setFollowPending(false);
     }
   }
 
@@ -220,20 +232,22 @@ export function SubjectPage() {
       return;
     }
 
+    const previousFollow = userState.follow;
     setFollowPending(true);
+    setUserState((current) => ({ ...current, follow: null }));
+    setSheet(null);
+    setStatusMessage(null);
     try {
       await cancelFollowedSubject(auth.client, auth.user.id, state.data.id);
-      setUserState((current) => ({
-        ...current,
-        follow: null
-      }));
-      setSheet(null);
-      setStatusMessage(null);
       requestFollowingRefresh();
     } catch {
-      setStatusMessage("取消追番失败，请稍后重试");
+      if (currentSubjectId.current === state.data.id) {
+        setUserState((current) => ({ ...current, follow: previousFollow }));
+        setStatusMessage("取消追番失败，已恢复原状态，请重试");
+        setSheet({ type: "follow" });
+      }
     } finally {
-      setFollowPending(false);
+      if (currentSubjectId.current === state.data.id) setFollowPending(false);
     }
   }
 

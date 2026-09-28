@@ -8,6 +8,7 @@ import {
   getSubjectUserState,
   markEpisodeWatched,
   markEpisodesWatched,
+  saveFollowedCard,
   saveFollowedSubject,
   unmarkEpisodeWatched,
   unmarkEpisodesWatched,
@@ -104,6 +105,43 @@ describe("followingService", () => {
       },
       { onConflict: "user_id,subject_id" }
     );
+  });
+
+  it("saves a new card from its existing metadata in one insert", async () => {
+    const insert = vi.fn().mockResolvedValue({ error: null });
+    const from = vi.fn().mockReturnValue({ insert });
+
+    await saveFollowedCard(createClient(from), "user-1", anime, "wish", null);
+
+    expect(insert).toHaveBeenCalledWith({
+      user_id: "user-1",
+      subject_id: 101,
+      status: "wish",
+      title: "Test Anime",
+      original_title: "Original Test Anime",
+      cover: "cover.jpg",
+      score: 8.4,
+      rank: 12,
+      heat: 3456,
+      updated_at: now
+    });
+  });
+
+  it("changes only status and timestamp for an existing card, preserving its episode count", async () => {
+    const select = vi.fn().mockResolvedValue({ data: [{ subject_id: 101 }], error: null });
+    const subjectEq = vi.fn().mockReturnValue({ select });
+    const userEq = vi.fn().mockReturnValue({ eq: subjectEq });
+    const update = vi.fn().mockReturnValue({ eq: userEq });
+    const insert = vi.fn();
+    const from = vi.fn().mockReturnValue({ update, insert });
+
+    await saveFollowedCard(createClient(from), "user-1", anime, "completed", "watching");
+
+    expect(update).toHaveBeenCalledWith({ status: "completed", updated_at: now });
+    expect(userEq).toHaveBeenCalledWith("user_id", "user-1");
+    expect(subjectEq).toHaveBeenCalledWith("subject_id", 101);
+    expect(select).toHaveBeenCalledWith("subject_id");
+    expect(insert).not.toHaveBeenCalled();
   });
 
   it("cancelFollowedSubject deletes only the follow row and does not touch watched episodes", async () => {

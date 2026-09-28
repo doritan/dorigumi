@@ -1,4 +1,4 @@
-import type { AnimeDetail, Episode } from "../../types/anime";
+import type { AnimeCard, AnimeDetail, Episode } from "../../types/anime";
 import type { AppSupabaseClient } from "../supabase/client";
 
 export type FollowStatus = "wish" | "watching" | "completed";
@@ -47,6 +47,21 @@ const FOLLOWING_LOAD_ERROR = "加载追番状态失败，请稍后重试";
 const WATCHED_SAVE_ERROR = "保存观看记录失败，请稍后重试";
 const WATCHED_LOAD_ERROR = "加载观看记录失败，请稍后重试";
 
+function followedSubjectSnapshot(userId: string, anime: AnimeCard, status: FollowStatus) {
+  return {
+    user_id: userId,
+    subject_id: anime.id,
+    status,
+    title: anime.title,
+    original_title: anime.originalTitle || null,
+    cover: anime.cover || null,
+    score: anime.score ?? null,
+    rank: anime.rank ?? null,
+    heat: anime.heat ?? null,
+    updated_at: new Date().toISOString()
+  };
+}
+
 export async function saveFollowedSubject(
   client: AppSupabaseClient,
   userId: string,
@@ -55,17 +70,8 @@ export async function saveFollowedSubject(
 ): Promise<void> {
   const { error } = await client.from("followed_subjects").upsert(
     {
-      user_id: userId,
-      subject_id: anime.id,
-      status,
-      title: anime.title,
-      original_title: anime.originalTitle || null,
-      cover: anime.cover || null,
-      score: anime.score ?? null,
-      rank: anime.rank ?? null,
-      heat: anime.heat ?? null,
+      ...followedSubjectSnapshot(userId, anime, status),
       total_episodes: anime.totalEpisodes ?? anime.episodes.length,
-      updated_at: new Date().toISOString()
     },
     { onConflict: "user_id,subject_id" }
   );
@@ -73,6 +79,34 @@ export async function saveFollowedSubject(
   if (error) {
     throw new Error(FOLLOWING_SAVE_ERROR);
   }
+}
+
+export async function saveFollowedCard(
+  client: AppSupabaseClient,
+  userId: string,
+  anime: AnimeCard,
+  status: FollowStatus,
+  previousStatus: FollowStatus | null
+): Promise<void> {
+  const snapshot = followedSubjectSnapshot(userId, anime, status);
+  const updateStatus = () => client.from("followed_subjects")
+    .update({ status, updated_at: snapshot.updated_at })
+    .eq("user_id", userId)
+    .eq("subject_id", anime.id)
+    .select("subject_id");
+
+  if (previousStatus) {
+    const { data, error } = await updateStatus();
+    if (error) throw new Error(FOLLOWING_SAVE_ERROR);
+    if (data?.length) return;
+  }
+
+  const { error } = await client.from("followed_subjects").insert(snapshot);
+  if (error?.code === "23505") {
+    const updated = await updateStatus();
+    if (!updated.error && updated.data?.length) return;
+  }
+  if (error) throw new Error(FOLLOWING_SAVE_ERROR);
 }
 
 export async function cancelFollowedSubject(

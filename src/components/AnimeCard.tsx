@@ -8,6 +8,7 @@ export function AnimeCard({ anime, showHeat = true }: { anime: AnimeCardType; sh
   const location = useLocation();
   const following = useOptionalFollowStatus();
   const status = following?.statuses?.get(anime.id) ?? null;
+  const saving = following?.busyIds.has(anime.id) ?? false;
   const loading = Boolean(following && !following.statuses && !following.loadError);
   const error = Boolean(following?.loadError);
   const label = loading
@@ -43,14 +44,16 @@ export function AnimeCard({ anime, showHeat = true }: { anime: AnimeCardType; sh
       {following ? (
         <button
           type="button"
-          className={`anime-card__follow${status ? " is-following" : ""}`}
-          aria-label={`${anime.title}追番状态：${loading ? "加载中" : error ? "加载失败，点击重试" : status ? label : "未添加，点击设置"}`}
-          disabled={loading}
+          className={`anime-card__follow${status ? " is-following" : ""}${saving ? " is-saving" : ""}`}
+          aria-label={`${anime.title}追番状态：${loading ? "加载中" : error ? "加载失败，点击重试" : status ? label : "未添加，点击设置"}${saving ? "，保存中" : ""}`}
+          aria-busy={saving}
+          disabled={loading || saving}
           onClick={() => { if (error) following.retry(); else following.open(anime); }}
         >
           <span className="anime-card__follow-pill">
             {!loading && !error ? <Icon size={status ? 14 : 18} strokeWidth={status ? 2.5 : 3} aria-hidden="true" /> : null}
             <span>{label}</span>
+            {saving ? <span className="anime-card__follow-spinner" aria-hidden="true" /> : null}
           </span>
         </button>
       ) : null}

@@ -1,12 +1,11 @@
-import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { getSubject } from "../api/client";
 import { FollowStatusSheet } from "../components/FollowStatusSheet";
 import { useAuth } from "./AuthContext";
 import {
   cancelFollowedSubject,
   getFollowedStatusMap,
-  saveFollowedSubject,
+  saveFollowedCard,
   type FollowStatus
 } from "../lib/following/followingService";
 import { FOLLOWING_REFRESH_EVENT, requestFollowingRefresh } from "../lib/following/followingRefresh";
@@ -14,12 +13,15 @@ import type { AnimeCard } from "../types/anime";
 
 type FollowStatusContextValue = {
   statuses: ReadonlyMap<number, FollowStatus> | null;
+  busyIds: ReadonlySet<number>;
   loadError: boolean;
   retry: () => void;
   open: (anime: AnimeCard) => void;
 };
 
 const FollowStatusContext = createContext<FollowStatusContextValue | null>(null);
+
+type PendingChange = { userId: string; status: FollowStatus | null; token: number };
 
 export function useOptionalFollowStatus() {
   return useContext(FollowStatusContext);
@@ -34,16 +36,25 @@ export function FollowStatusProvider({ children }: { children: ReactNode }) {
   const [failedUserId, setFailedUserId] = useState<string | null>(null);
   const [revision, setRevision] = useState(0);
   const [selectedAnime, setSelectedAnime] = useState<AnimeCard | null>(null);
-  const [sheetError, setSheetError] = useState<string | null>(null);
-  const [pending, setPending] = useState(false);
+  const [pendingChanges, setPendingChanges] = useState<Map<number, PendingChange>>(() => new Map());
+  const [actionError, setActionError] = useState<string | null>(null);
+  const inFlight = useRef(new Set<string>());
+  const mutationToken = useRef(0);
+  const activeUserId = useRef(userId);
+  const activePath = useRef(location.pathname);
+  activeUserId.current = userId;
+  activePath.current = location.pathname;
 
   useEffect(() => {
     setSelectedAnime(null);
-    setSheetError(null);
+    setActionError(null);
   }, [userId, location.pathname]);
 
   useEffect(() => {
-    const refresh = () => setRevision((current) => current + 1);
+    const refresh = (event: Event) => {
+      if (event instanceof CustomEvent && event.detail === "card") return;
+      setRevision((current) => current + 1);
+    };
     window.addEventListener(FOLLOWING_REFRESH_EVENT, refresh);
     return () => window.removeEventListener(FOLLOWING_REFRESH_EVENT, refresh);
   }, []);
@@ -63,9 +74,22 @@ export function FollowStatusProvider({ children }: { children: ReactNode }) {
     return () => { active = false; };
   }, [auth.client, userId, revision]);
 
-  const statuses = auth.status === "anonymous"
-    ? new Map<number, FollowStatus>()
-    : userId && loaded?.userId === userId ? loaded.statuses : null;
+  const statuses = useMemo(() => {
+    const base = auth.status === "anonymous"
+      ? new Map<number, FollowStatus>()
+      : userId && loaded?.userId === userId ? loaded.statuses : null;
+    if (!base) return null;
+    const next = new Map(base);
+    for (const [id, change] of pendingChanges) {
+      if (change.userId !== userId) continue;
+      if (change.status) next.set(id, change.status);
+      else next.delete(id);
+    }
+    return next;
+  }, [auth.status, loaded, pendingChanges, userId]);
+  const busyIds = useMemo(() => new Set(
+    [...pendingChanges].filter(([, change]) => change.userId === userId).map(([id]) => id)
+  ), [pendingChanges, userId]);
   const loadError = Boolean(userId && failedUserId === userId);
 
   function open(anime: AnimeCard) {
@@ -73,64 +97,75 @@ export function FollowStatusProvider({ children }: { children: ReactNode }) {
       navigate("/user");
       return;
     }
-    if (!statuses) return;
-    setSheetError(null);
+    if (!statuses || busyIds.has(anime.id)) return;
+    setActionError(null);
     setSelectedAnime(anime);
   }
 
-  async function selectStatus(status: FollowStatus) {
-    if (!selectedAnime || !userId || pending) return;
-    setPending(true);
-    setSheetError(null);
-    try {
-      const detail = await getSubject(String(selectedAnime.id));
-      await saveFollowedSubject(auth.client, userId, detail, status);
-      setLoaded((current) => {
-        const next = new Map(current?.userId === userId ? current.statuses : []);
-        next.set(selectedAnime.id, status);
-        return { userId, statuses: next };
-      });
+  async function changeStatus(nextStatus: FollowStatus | null) {
+    if (!selectedAnime || !userId || !statuses) return;
+    const anime = selectedAnime;
+    const mutationUserId = userId;
+    const mutationPath = location.pathname;
+    const key = `${mutationUserId}:${anime.id}`;
+    if (inFlight.current.has(key)) return;
+    const previousStatus = statuses.get(anime.id) ?? null;
+    if (nextStatus === previousStatus) {
       setSelectedAnime(null);
-      requestFollowingRefresh();
-    } catch {
-      setSheetError("更新追番状态失败，请稍后重试");
-    } finally {
-      setPending(false);
+      return;
     }
-  }
+    const token = ++mutationToken.current;
+    inFlight.current.add(key);
+    setPendingChanges((current) => new Map(current).set(anime.id, { userId: mutationUserId, status: nextStatus, token }));
+    setSelectedAnime(null);
+    setActionError(null);
 
-  async function cancelStatus() {
-    if (!selectedAnime || !userId || pending) return;
-    setPending(true);
-    setSheetError(null);
     try {
-      await cancelFollowedSubject(auth.client, userId, selectedAnime.id);
+      if (nextStatus) await saveFollowedCard(auth.client, mutationUserId, anime, nextStatus, previousStatus);
+      else await cancelFollowedSubject(auth.client, mutationUserId, anime.id);
       setLoaded((current) => {
-        const next = new Map(current?.userId === userId ? current.statuses : []);
-        next.delete(selectedAnime.id);
-        return { userId, statuses: next };
+        if (current?.userId !== mutationUserId) return current;
+        const next = new Map(current.statuses);
+        if (nextStatus) next.set(anime.id, nextStatus);
+        else next.delete(anime.id);
+        return { userId: mutationUserId, statuses: next };
       });
-      setSelectedAnime(null);
-      requestFollowingRefresh();
+      requestFollowingRefresh("card");
     } catch {
-      setSheetError("取消追番失败，请稍后重试");
+      if (activeUserId.current === mutationUserId && activePath.current === mutationPath) {
+        setActionError(nextStatus
+          ? "更新追番状态失败，已恢复原状态，请重试"
+          : "取消追番失败，已恢复原状态，请重试");
+      }
     } finally {
-      setPending(false);
+      inFlight.current.delete(key);
+      setPendingChanges((current) => {
+        if (current.get(anime.id)?.token !== token) return current;
+        const next = new Map(current);
+        next.delete(anime.id);
+        return next;
+      });
     }
   }
 
   return (
-    <FollowStatusContext.Provider value={{ statuses, loadError, retry: () => { setFailedUserId(null); setRevision((current) => current + 1); }, open }}>
+    <FollowStatusContext.Provider value={{ statuses, busyIds, loadError, retry: () => { setFailedUserId(null); setRevision((current) => current + 1); }, open }}>
       {children}
       {selectedAnime ? (
         <FollowStatusSheet
           status={statuses?.get(selectedAnime.id) ?? null}
-          error={sheetError}
-          pending={pending}
-          onSelect={(status) => void selectStatus(status)}
-          onCancel={() => void cancelStatus()}
-          onClose={() => { setSelectedAnime(null); setSheetError(null); }}
+          error={null}
+          pending={false}
+          onSelect={(status) => void changeStatus(status)}
+          onCancel={() => void changeStatus(null)}
+          onClose={() => setSelectedAnime(null)}
         />
+      ) : null}
+      {actionError ? (
+        <div className="follow-action-error" role="status">
+          <span>{actionError}</span>
+          <button type="button" aria-label="关闭追番错误提示" onClick={() => setActionError(null)}>关闭</button>
+        </div>
       ) : null}
     </FollowStatusContext.Provider>
   );
