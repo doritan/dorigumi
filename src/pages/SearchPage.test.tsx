@@ -35,6 +35,16 @@ describe("SearchPage", () => {
     expect(await screen.findByText("暂无结果")).toBeInTheDocument();
   });
 
+  it("searches from the visible submit button", async () => {
+    searchAnimeMock.mockResolvedValue([]);
+
+    render(<MemoryRouter><SearchPage /></MemoryRouter>);
+    fireEvent.change(screen.getByLabelText("搜索番剧"), { target: { value: "芙莉莲" } });
+    fireEvent.click(screen.getByRole("button", { name: "搜索" }));
+
+    await waitFor(() => expect(searchAnimeMock).toHaveBeenCalledWith("芙莉莲", "match"));
+  });
+
   it("does not search while the user is confirming IME composition", async () => {
     searchAnimeMock.mockResolvedValue([]);
 
@@ -79,6 +89,6 @@ describe("SearchPage", () => {
     fireEvent.keyDown(input, { key: "Enter" });
 
     expect(screen.queryByText("旧结果")).not.toBeInTheDocument();
-    expect(screen.getByText("输入番名后按回车搜索")).toBeInTheDocument();
+    expect(screen.getByText("输入番名，点击搜索或按回车")).toBeInTheDocument();
   });
 });

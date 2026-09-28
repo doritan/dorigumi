@@ -109,12 +109,11 @@ export function ResumePlayer(props: Props) {
 
   return <>
     {!initial ? <div className="watch-player-placeholder">正在读取续播记录…</div> : null}
-    {props.iframeUrl ? initial ? <>
+    {props.iframeUrl ? initial ?
       <iframe className="watch-iframe" src={props.iframeUrl} title={props.title}
         allow="autoplay; fullscreen; picture-in-picture" referrerPolicy="no-referrer" allowFullScreen
         onLoad={() => { snapshot.current = initial; dirty.current = true; save(); }} />
-      <p className="playback-sync-note">此播放器仅记录最近打开的集数，暂不支持精确断点续播。</p>
-    </> : null : <video ref={videoRef} className="watch-video" controls playsInline preload="auto"
+      : null : <video ref={videoRef} className="watch-video" controls playsInline preload="auto"
       style={initial ? undefined : { position: "absolute", visibility: "hidden" }}
       onLoadedMetadata={(event) => { metadataReady.current = true; startPlayback(event.currentTarget); }}
       onDurationChange={(event) => { metadataReady.current = true; startPlayback(event.currentTarget); }}

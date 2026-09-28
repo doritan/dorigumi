@@ -39,6 +39,7 @@ describe("ResumePlayer", () => {
     const view = render(<ResumePlayer client={client} record={record} isHls={false} videoUrl="https://example.test/video.mp4" title="播放器" onPosition={vi.fn()} />);
     await waitFor(() => expect(view.container.querySelector("video")).not.toBeNull());
     const video = view.container.querySelector("video")!;
+    await waitFor(() => expect(video.style.visibility).not.toBe("hidden"));
     Object.defineProperty(video, "duration", { value: 1400, configurable: true });
     fireEvent.loadedMetadata(video);
     expect(video.currentTime).toBe(124);
@@ -71,7 +72,7 @@ describe("ResumePlayer", () => {
     render(<ResumePlayer client={client} record={record} isHls={false} iframeUrl="https://example.test/frame" title="播放器" onPosition={vi.fn()} />);
     fireEvent.load(await screen.findByTitle("播放器"));
     expect(savePlaybackProgress).toHaveBeenCalledWith(client, expect.objectContaining({ position_seconds: 124 }));
-    expect(screen.getByText(/暂不支持精确断点续播/)).toBeInTheDocument();
+    expect(screen.queryByText(/暂不支持精确断点续播/)).not.toBeInTheDocument();
   });
   it("ignores a late progress response after navigating away", async () => {
     let finish!: (value: PlaybackProgress) => void;

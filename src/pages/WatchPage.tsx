@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, Download, RefreshCw } from "lucide-react";
+import { ArrowLeft, ChevronRight, Download, MoreHorizontal, RefreshCw, Repeat2 } from "lucide-react";
 import { useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import {
   getSubject,
+  searchVideoResources,
   resolveVideoEpisodeSource
 } from "../api/client";
 import { StateBlock } from "../components/StateBlock";
@@ -16,7 +17,7 @@ import {
   markEpisodeWatched
 } from "../lib/following/followingService";
 import type { AnimeDetail, Episode } from "../types/anime";
-import type { VideoEpisodeSource, VideoPlaybackResolution, VideoSourceResult } from "../types/video";
+import type { VideoEpisodeSource, VideoPlaybackResolution, VideoSourceGroup, VideoSourceResult } from "../types/video";
 
 type LoadState<T> =
   | { status: "idle"; data: null; error: null }
@@ -44,6 +45,10 @@ function episodeLabel(episode: Episode): string {
   return `${episode.sort}. ${episode.nameCn || episode.name || "未命名"}`;
 }
 
+function comparableTitle(title: string): string {
+  return title.normalize("NFKC").toLowerCase().replace(/[\p{P}\p{S}\s]/gu, "");
+}
+
 function isHlsVideoUrl(url: string): boolean {
   return /\.m3u8(?:[?#]|$)/i.test(url);
 }
@@ -66,7 +71,7 @@ export function WatchPage() {
   const location = useLocation();
   const auth = useAuth();
   const sourceId = searchParams.get("sourceId") ?? "";
-  const ageDownloadUnavailable = sourceId === "age" && import.meta.env.VITE_AGE_DOWNLOAD_ENABLED === "false";
+  const ageDownloadEnabled = import.meta.env.VITE_AGE_DOWNLOAD_ENABLED !== "false";
   const detailUrl = searchParams.get("detailUrl") ?? "";
   const sourceLabel = searchParams.get("sourceLabel") ?? sourceId;
   const resourceTitle = searchParams.get("resourceTitle") ?? "";
@@ -78,7 +83,10 @@ export function WatchPage() {
   const [watchStatusMessage, setWatchStatusMessage] = useState<string | null>(null);
   const [downloadMessage, setDownloadMessage] = useState<string | null>(null);
   const [downloadBusy, setDownloadBusy] = useState(false);
+  const [downloadChoice, setDownloadChoice] = useState<{ wholeSeason: boolean; group: VideoSourceGroup } | null>(null);
+  const [showMoreActions, setShowMoreActions] = useState(false);
   const markedEpisodeRef = useRef<string | null>(null);
+  const episodeRailRef = useRef<HTMLDivElement | null>(null);
   const [showSourcePicker, setShowSourcePicker] = useState(false);
   const [loadedSourceKey, setLoadedSourceKey] = useState("");
   const [resolvedKey, setResolvedKey] = useState("");
@@ -159,6 +167,21 @@ export function WatchPage() {
 
   const currentEpisode =
     subjectState.status === "success" ? findCurrentEpisode(subjectState.data, episodeId) : null;
+
+  useEffect(() => {
+    if (!showMoreActions) return;
+    function closeOnEscape(event: KeyboardEvent) {
+      if (event.key === "Escape") setShowMoreActions(false);
+    }
+    document.addEventListener("keydown", closeOnEscape);
+    return () => document.removeEventListener("keydown", closeOnEscape);
+  }, [showMoreActions]);
+
+  useEffect(() => {
+    const currentButton = episodeRailRef.current?.querySelector<HTMLButtonElement>('[aria-current="true"]');
+    currentButton?.scrollIntoView?.({ block: "nearest", inline: "center" });
+  }, [currentEpisode?.id]);
+
   const sourceEpisode = useMemo(() => {
     if (sourceEpisodesState.status !== "success" || !currentEpisode || loadedSourceKey !== sourceKey) return null;
     if (manualSourceUrl) return sourceEpisodesState.data.find((episode) => episode.url === manualSourceUrl) ?? null;
@@ -259,31 +282,81 @@ export function WatchPage() {
       return;
     }
 
+    setShowMoreActions(false);
     setPlaybackReloadKey((currentKey) => currentKey + 1);
     navigate(`${location.pathname}${location.search}`, { replace: true, state: { resumeAt: positionRef.current } });
   }
 
-  async function startDownload(wholeSeason: boolean) {
-    if (!sourceEpisode || sourceEpisodesState.status !== "success" || subjectState.status !== "success") return;
-    const line = sourceEpisodesState.data.filter((episode) =>
-      episode.lineName === sourceEpisode.lineName && episode.sourceOrder === sourceEpisode.sourceOrder
+  async function queueDownload(
+    targetSourceId: "age" | "dmbus",
+    targetDetailUrl: string,
+    targetTitle: string,
+    available: VideoEpisodeSource[],
+    anchor: VideoEpisodeSource | null,
+    wholeSeason: boolean
+  ) {
+    if (!anchor) throw new Error(`动漫巴士暂无第 ${currentEpisode?.sort ?? "当前"} 集，请确认下载资源。`);
+    const line = available.filter((episode) =>
+      episode.lineName === anchor.lineName && episode.sourceOrder === anchor.sourceOrder
     );
     const regular = line.filter((episode) => sourceEpisodeNumber(episode) !== null);
     const selected = wholeSeason
       ? Array.from(new Map(regular.map((episode) => [sourceEpisodeNumber(episode), episode])).values())
-      : [sourceEpisode];
-    if (selected.length === 0) {
-      setDownloadMessage("当前线路没有可批量下载的常规分集");
-      return;
-    }
+      : [anchor];
+    if (selected.length === 0) throw new Error("当前线路没有可批量下载的常规分集");
+    await createDownloadJob(auth.client, {
+      sourceId: targetSourceId, detailUrl: targetDetailUrl, title: targetTitle,
+      episodeUrls: selected.map((episode) => episode.url)
+    });
+    navigate("/downloads");
+  }
+
+  async function startDownload(wholeSeason: boolean, useCurrentSource = false) {
+    if (subjectState.status !== "success" || !currentEpisode || downloadBusy) return;
+    setShowMoreActions(false);
     setDownloadBusy(true);
     setDownloadMessage(null);
     try {
-      await createDownloadJob(auth.client, {
-        sourceId, detailUrl, title: resourceTitle || subjectState.data.title,
-        episodeUrls: selected.map((episode) => episode.url)
-      });
-      navigate("/downloads");
+      if (useCurrentSource || sourceId === "dmbus") {
+        if ((sourceId !== "age" && sourceId !== "dmbus") ||
+          sourceEpisodesState.status !== "success" || !sourceEpisode) {
+          throw new Error("当前视频源的分集尚未准备好，请稍后重试。");
+        }
+        await queueDownload(sourceId, detailUrl, resourceTitle || subjectState.data.title,
+          sourceEpisodesState.data, sourceEpisode, wholeSeason);
+        return;
+      }
+
+      const [group] = await searchVideoResources(subjectState.data.title, subjectState.data.originalTitle, "dmbus");
+      if (!group?.results.length) throw new Error(group?.message || "动漫巴士暂未找到可下载资源。");
+      const titles = [subjectState.data.title, subjectState.data.originalTitle]
+        .filter((title): title is string => Boolean(title)).map(comparableTitle);
+      const exact = group.results.filter((resource) => titles.includes(comparableTitle(resource.title)));
+      if (exact.length !== 1) {
+        setDownloadChoice({ wholeSeason, group });
+        return;
+      }
+      const resource = exact[0];
+      const available = await loadSourceEpisodes("dmbus", resource.detailUrl, true);
+      await queueDownload("dmbus", resource.detailUrl, resource.title, available,
+        pickSourceEpisode(available, currentEpisode), wholeSeason);
+    } catch (error) {
+      setDownloadMessage(error instanceof Error ? error.message : "创建下载任务失败");
+    } finally {
+      setDownloadBusy(false);
+    }
+  }
+
+  async function downloadChosenResource(resource: VideoSourceResult) {
+    if (resource.sourceId !== "dmbus" || !downloadChoice || !currentEpisode || downloadBusy) return;
+    const { wholeSeason } = downloadChoice;
+    setDownloadChoice(null);
+    setDownloadBusy(true);
+    setDownloadMessage(null);
+    try {
+      const available = await loadSourceEpisodes("dmbus", resource.detailUrl, true);
+      await queueDownload("dmbus", resource.detailUrl, resource.title, available,
+        pickSourceEpisode(available, currentEpisode), wholeSeason);
     } catch (error) {
       setDownloadMessage(error instanceof Error ? error.message : "创建下载任务失败");
     } finally {
@@ -333,109 +406,161 @@ export function WatchPage() {
     playbackState.status === "success" && playbackState.data.kind === "video"
       ? isHlsVideoUrl(playbackState.data.videoUrl)
       : false;
+  const episodeName = currentEpisode.nameCn || currentEpisode.name || "未命名";
+  const canDownloadCurrentSource = sourceId === "age" && ageDownloadEnabled && sourceEpisode;
 
   return (
     <main className="page-stack watch-page">
-      <div className="watch-toolbar">
+      <div className="watch-topline">
         <button type="button" className="watch-back-button" onClick={goToSubject}>
           <ArrowLeft size={18} aria-hidden="true" />
           <span>返回详情</span>
         </button>
-        <button type="button" className="watch-refresh-button" onClick={() => setShowSourcePicker(true)}>切换视频源</button>
-        <button
-          type="button"
-          className="watch-refresh-button"
-          onClick={refreshPlayback}
-          disabled={!sourceEpisode || playbackState.status === "loading"}
-        >
-          <RefreshCw size={18} aria-hidden="true" />
-          <span>刷新播放器</span>
-        </button>
-        {(sourceId === "dmbus" || (sourceId === "age" && !ageDownloadUnavailable)) && sourceEpisode ? (
-          <>
-            <button type="button" className="watch-refresh-button" disabled={downloadBusy} onClick={() => void startDownload(false)}>
-              <Download size={18} aria-hidden="true" />下载本集
-            </button>
-            <button type="button" className="watch-refresh-button" disabled={downloadBusy} onClick={() => void startDownload(true)}>
-              <Download size={18} aria-hidden="true" />整季下载
-            </button>
-          </>
-        ) : null}
-        <button type="button" className="watch-refresh-button" onClick={() => navigate("/downloads")}>下载管理</button>
+        <div className="watch-more-control">
+          <button type="button" className="watch-more-trigger" aria-expanded={showMoreActions}
+            aria-controls="watch-more-panel" onClick={() => setShowMoreActions((value) => !value)}>
+            <MoreHorizontal size={20} aria-hidden="true" /><span>更多操作</span>
+          </button>
+          {showMoreActions ? (
+            <>
+              <button type="button" className="watch-more-backdrop" aria-label="关闭更多操作" onClick={() => setShowMoreActions(false)} />
+              <div id="watch-more-panel" className="watch-more-panel" role="group" aria-label="播放与下载操作">
+                <button type="button" className="watch-refresh-button" onClick={refreshPlayback}
+                  disabled={!sourceEpisode || playbackState.status === "loading"}>
+                  <RefreshCw size={18} aria-hidden="true" />刷新播放器
+                </button>
+                <button type="button" className="watch-refresh-button" disabled={downloadBusy} onClick={() => void startDownload(false)}>
+                  <Download size={18} aria-hidden="true" />下载本集 · 动漫巴士
+                </button>
+                <button type="button" className="watch-refresh-button" disabled={downloadBusy} onClick={() => void startDownload(true)}>
+                  <Download size={18} aria-hidden="true" />整季下载 · 动漫巴士
+                </button>
+                {canDownloadCurrentSource ? (
+                  <>
+                    <button type="button" className="watch-refresh-button" disabled={downloadBusy} onClick={() => void startDownload(false, true)}>
+                      <Download size={18} aria-hidden="true" />使用当前源下载本集
+                    </button>
+                    <button type="button" className="watch-refresh-button" disabled={downloadBusy} onClick={() => void startDownload(true, true)}>
+                      <Download size={18} aria-hidden="true" />使用当前源整季下载
+                    </button>
+                  </>
+                ) : null}
+                <button type="button" className="watch-refresh-button" onClick={() => navigate("/downloads")}>
+                  <Download size={18} aria-hidden="true" />下载管理
+                </button>
+              </div>
+            </>
+          ) : null}
+        </div>
       </div>
-      {ageDownloadUnavailable ? <p className="form-message" role="status">AGE 播放器在本站服务器暂不可达，下载暂不可用。可以切换到动漫巴士线路。</p> : null}
-      {downloadMessage ? <p className="form-message" role="alert">{downloadMessage}</p> : null}
-      <section className="watch-player-panel" aria-label="视频播放器">
-        {sourceEpisodesState.status === "loading" || playbackState.status === "loading" ? (
-          <div className="watch-player-placeholder">正在加载视频...</div>
-        ) : null}
-
-        {sourceEpisodesState.status === "error" ? (
-          <div className="watch-player-placeholder">视频源集数加载失败，请稍后重试。</div>
-        ) : null}
-
-        {sourceEpisodesState.status === "success" && !sourceEpisode ? (
-          <div className="watch-player-placeholder">
-            <p>当前视频源没有匹配到这一集。请切换视频源，或确认下面的资源对应第 {currentEpisode.sort} 集后手动选择。</p>
-            <div className="source-manual-episodes">
-              {sourceEpisodesState.data.map((episode) => <button type="button" key={episode.url} onClick={() => selectSourceEpisode(episode.url)}>
-                {episode.title}{episode.lineName ? ` · ${episode.lineName}` : ""}
-              </button>)}
-            </div>
-          </div>
-        ) : null}
-
-        {playbackState.status === "error" ? (
-          <div className="watch-player-placeholder">播放地址解析失败，请稍后重试。</div>
-        ) : null}
-
-        {playbackReady && playbackState.status === "success" && auth.user && sourceEpisode ? (
-          <ResumePlayer key={`${auth.user.id}:${currentEpisode.id}:${sourceKey}:${playbackElementKey}`}
-            client={auth.client} record={{ user_id: auth.user.id, subject_id: anime.id, episode_id: currentEpisode.id,
-              episode_sort: currentEpisode.sort, title: anime.title, cover: anime.cover, source_id: sourceId,
-              detail_url: detailUrl, source_label: sourceLabel, resource_title: resourceTitle,
-              source_episode_url: manualSourceUrl ? sourceEpisode.url : null }}
-            isHls={isHlsPlayback} videoUrl={videoUrl} title={`${anime.title} ${episodeLabel(currentEpisode)}`}
-            iframeUrl={playbackState.data.kind === "iframe" ? playbackState.data.iframeUrl : undefined}
-            resumeAt={resumeAt} onPosition={(position) => { positionRef.current = position; }} />
-        ) : null}
-      </section>
-
-      <section className="watch-detail">
-        <div className="watch-title-row">
-          <div>
+      <div className="watch-layout">
+        <div className="watch-viewer">
+          <header className="watch-heading">
             <h1>{anime.title}</h1>
-            <p>
-              第 {currentEpisode.sort} 集
-              {resourceTitle ? ` · ${resourceTitle}` : ""}
-              {sourceLabel ? ` · ${sourceLabel}` : ""}
-            </p>
+            <p>第 {currentEpisode.sort} 集 · {episodeName}</p>
+          </header>
+          {downloadBusy ? <p className="form-message" role="status">正在准备下载资源…</p> : null}
+          {downloadMessage ? <p className="form-message" role="alert">{downloadMessage}</p> : null}
+          <section className="watch-player-panel" aria-label="视频播放器">
+            {sourceEpisodesState.status === "loading" || playbackState.status === "loading" ? (
+              <div className="watch-player-placeholder">正在加载视频...</div>
+            ) : null}
+
+            {sourceEpisodesState.status === "error" ? (
+              <div className="watch-player-placeholder">视频源集数加载失败，请稍后重试。</div>
+            ) : null}
+
+            {sourceEpisodesState.status === "success" && !sourceEpisode ? (
+              <div className="watch-player-placeholder">
+                <p>当前视频源没有匹配到这一集。请切换视频源，或确认下面的资源对应第 {currentEpisode.sort} 集后手动选择。</p>
+                <div className="source-manual-episodes">
+                  {sourceEpisodesState.data.map((episode) => <button type="button" key={episode.url} onClick={() => selectSourceEpisode(episode.url)}>
+                    {episode.title}{episode.lineName ? ` · ${episode.lineName}` : ""}
+                  </button>)}
+                </div>
+              </div>
+            ) : null}
+
+            {playbackState.status === "error" ? (
+              <div className="watch-player-placeholder">播放地址解析失败，请稍后重试。</div>
+            ) : null}
+
+            {playbackReady && playbackState.status === "success" && auth.user && sourceEpisode ? (
+              <ResumePlayer key={`${auth.user.id}:${currentEpisode.id}:${sourceKey}:${playbackElementKey}`}
+                client={auth.client} record={{ user_id: auth.user.id, subject_id: anime.id, episode_id: currentEpisode.id,
+                  episode_sort: currentEpisode.sort, title: anime.title, cover: anime.cover, source_id: sourceId,
+                  detail_url: detailUrl, source_label: sourceLabel, resource_title: resourceTitle,
+                  source_episode_url: manualSourceUrl ? sourceEpisode.url : null }}
+                isHls={isHlsPlayback} videoUrl={videoUrl} title={`${anime.title} ${episodeLabel(currentEpisode)}`}
+                iframeUrl={playbackState.data.kind === "iframe" ? playbackState.data.iframeUrl : undefined}
+                resumeAt={resumeAt} onPosition={(position) => { positionRef.current = position; }} />
+            ) : null}
+          </section>
+          <div className="watch-source-bar">
+            <div>
+              <span>当前视频源</span>
+              <strong>{sourceLabel || sourceId}</strong>
+              {resourceTitle ? <small>{resourceTitle}</small> : null}
+            </div>
+            <button type="button" className="watch-refresh-button watch-source-button" onClick={() => setShowSourcePicker(true)}>
+              <Repeat2 size={18} aria-hidden="true" />切换视频源<ChevronRight size={16} aria-hidden="true" />
+            </button>
           </div>
-          {watchStatusMessage ? <span role="status">{watchStatusMessage}</span> : null}
         </div>
 
-        <div className="watch-episode-grid" aria-label="集数列表">
-          {episodes.map((episode) => (
-            <button
-              type="button"
-              key={episode.id}
-              className={[
-                episode.id === currentEpisode.id ? "current" : "",
-                watchedEpisodeIds.has(episode.id) ? "watched" : ""
-              ]
-                .filter(Boolean)
-                .join(" ")}
-              aria-current={episode.id === currentEpisode.id ? "true" : undefined}
-              onClick={() => openEpisode(episode)}
-            >
-              <strong>{episode.sort}</strong>
-              <span>{episode.nameCn || episode.name || "未命名"}</span>
-            </button>
-          ))}
-        </div>
-      </section>
+        <section className="watch-detail" aria-label="集数列表">
+          <div className="watch-episodes-heading">
+            <h2>选集</h2>
+            <span className="watch-episodes-count">共 {episodes.length} 集</span>
+          </div>
+          <div ref={episodeRailRef} className="watch-episode-rail" aria-label="快速选集">
+            {episodes.map((episode) => (
+              <button type="button" key={episode.id}
+                className={[
+                  episode.id === currentEpisode.id ? "current" : "",
+                  watchedEpisodeIds.has(episode.id) ? "watched" : ""
+                ].filter(Boolean).join(" ")}
+                aria-current={episode.id === currentEpisode.id ? "true" : undefined}
+                aria-label={`${episode.sort} ${episode.nameCn || episode.name || "未命名"}${watchedEpisodeIds.has(episode.id) ? " 已看" : ""}`}
+                onClick={() => openEpisode(episode)}>
+                <strong>{episode.sort}</strong>
+                {watchedEpisodeIds.has(episode.id) ? <span aria-hidden="true">已看</span> : null}
+              </button>
+            ))}
+          </div>
+          <p className="watch-current-episode">
+            第 {currentEpisode.sort} 集 · {episodeName}
+            {watchedEpisodeIds.has(currentEpisode.id) ? <span>已看</span> : null}
+          </p>
+          <button type="button" className="watch-more-card" aria-label="打开播放与下载选项"
+            aria-expanded={showMoreActions} aria-controls="watch-more-panel" onClick={() => setShowMoreActions((value) => !value)}>
+            <MoreHorizontal size={20} aria-hidden="true" />
+            <span><strong>更多操作</strong><small>刷新播放器、动漫巴士下载、下载管理</small></span>
+            <ChevronRight size={20} aria-hidden="true" />
+          </button>
+          {watchStatusMessage ? <p className="form-message" role="status">{watchStatusMessage}</p> : null}
+          <div className="watch-episode-grid" aria-label="全部集数">
+            {episodes.map((episode) => (
+              <button type="button" key={episode.id}
+                className={[
+                  episode.id === currentEpisode.id ? "current" : "",
+                  watchedEpisodeIds.has(episode.id) ? "watched" : ""
+                ].filter(Boolean).join(" ")}
+                aria-current={episode.id === currentEpisode.id ? "true" : undefined}
+                aria-label={`${episode.sort} ${episode.nameCn || episode.name || "未命名"}${watchedEpisodeIds.has(episode.id) ? " 已看" : ""}`}
+                onClick={() => openEpisode(episode)}>
+                <strong>{episode.sort}</strong>
+                <span>{episode.nameCn || episode.name || "未命名"}</span>
+              </button>
+            ))}
+          </div>
+        </section>
+      </div>
       {showSourcePicker ? <WatchSourcePicker anime={anime} episode={currentEpisode} sourceId={sourceId}
         onSelect={switchSource} onClose={() => setShowSourcePicker(false)} /> : null}
+      {downloadChoice ? <WatchSourcePicker anime={anime} episode={currentEpisode} sourceId="dmbus"
+        purpose="download" initialGroup={downloadChoice.group}
+        onSelect={(resource) => void downloadChosenResource(resource)} onClose={() => setDownloadChoice(null)} /> : null}
     </main>
   );
 }

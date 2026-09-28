@@ -1,5 +1,5 @@
 import "@testing-library/jest-dom/vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes, useNavigate } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getSubject, getVideoResourceEpisodes, resolveVideoEpisodeSource, searchVideoResources } from "../api/client";
@@ -244,7 +244,7 @@ describe("WatchPage", () => {
     expect(screen.queryByText(/请勿错误调用/)).not.toBeInTheDocument();
   });
 
-  it("queues the current AGE line for a season download", async () => {
+  it("keeps an explicit current-source download option when AGE downloads are enabled", async () => {
     useAuthMock.mockReturnValue({ status: "authenticated", user: { id: "user-1" }, client: authClient } as ReturnType<typeof useAuth>);
     getSubjectMock.mockResolvedValue(subjectFixture());
     getSubjectUserStateMock.mockResolvedValue({ follow: null, watchedEpisodeIds: new Set(), latestWatchedEpisodeId: null });
@@ -261,7 +261,8 @@ describe("WatchPage", () => {
         <Route path="/downloads" element={<p>Download manager</p>} />
       </Routes>
     </MemoryRouter>);
-    fireEvent.click(await screen.findByRole("button", { name: "整季下载" }));
+    fireEvent.click(await screen.findByRole("button", { name: "更多操作" }));
+    fireEvent.click(screen.getByRole("button", { name: "使用当前源整季下载" }));
     await waitFor(() => expect(createDownloadJobMock).toHaveBeenCalledWith(authClient, expect.objectContaining({
       sourceId: "age",
       episodeUrls: ["https://www.agedm.io/play/42/1/1", "https://www.agedm.io/play/42/1/2"]
@@ -269,23 +270,114 @@ describe("WatchPage", () => {
     expect(await screen.findByText("Download manager")).toBeInTheDocument();
   });
 
-  it("explains when AGE download is unavailable without offering a download button", async () => {
+  it("downloads from the matching DMBUS resource by default while watching AGE", async () => {
     vi.stubEnv("VITE_AGE_DOWNLOAD_ENABLED", "false");
     useAuthMock.mockReturnValue({ status: "authenticated", user: { id: "user-1" }, client: authClient } as ReturnType<typeof useAuth>);
     getSubjectMock.mockResolvedValue(subjectFixture());
     getSubjectUserStateMock.mockResolvedValue({ follow: null, watchedEpisodeIds: new Set(), latestWatchedEpisodeId: null });
-    getVideoResourceEpisodesMock.mockResolvedValue([
+    getVideoResourceEpisodesMock.mockImplementation(async (source) => source === "age" ? [
       { title: "第01集", sort: 1, url: "https://www.agedm.io/play/42/1/1", lineName: "线路 A" }
+    ] : [
+      { title: "1", sort: 1, url: "https://dmbus.cc/p/42-1-1.html", lineName: "线路 A", sourceOrder: 1 },
+      { title: "2", sort: 2, url: "https://dmbus.cc/p/42-1-2.html", lineName: "线路 A", sourceOrder: 1 },
+      { title: "1", sort: 1, url: "https://dmbus.cc/p/42-2-1.html", lineName: "线路 B", sourceOrder: 2 }
     ]);
+    vi.mocked(searchVideoResources).mockResolvedValue([{
+      sourceId: "dmbus", sourceLabel: "动漫巴士", status: "ready", results: [{
+        id: "42", sourceId: "dmbus", sourceLabel: "动漫巴士", title: "测试番剧",
+        detailUrl: "https://dmbus.cc/v/42.html"
+      }]
+    }]);
     resolveVideoEpisodeSourceMock.mockResolvedValue({ kind: "iframe", pageUrl: "https://www.agedm.io/play/42/1/1", iframeUrl: "https://player.test" });
     markEpisodeWatchedMock.mockResolvedValue();
     render(<MemoryRouter initialEntries={["/watch/42/1?sourceId=age&detailUrl=https%3A%2F%2Fwww.agedm.io%2Fdetail%2F42"]}>
       <Routes><Route path="/watch/:subjectId/:episodeId" element={<WatchPage />} /></Routes>
     </MemoryRouter>);
-    expect(await screen.findByRole("status")).toHaveTextContent("AGE 播放器在本站服务器暂不可达，下载暂不可用");
-    expect(screen.queryByRole("button", { name: "下载本集" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "整季下载" })).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "下载管理" })).toBeInTheDocument();
+    expect(await screen.findByTitle("测试番剧 1. 第一集")).toBeInTheDocument();
+    expect(screen.queryByText(/AGE 播放器在本站服务器暂不可达/)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "更多操作" }));
+    expect(screen.getByRole("button", { name: "下载本集 · 动漫巴士" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "使用当前源下载本集" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "整季下载 · 动漫巴士" }));
+    await waitFor(() => expect(createDownloadJobMock).toHaveBeenCalledWith(authClient, expect.objectContaining({
+      sourceId: "dmbus", detailUrl: "https://dmbus.cc/v/42.html",
+      episodeUrls: ["https://dmbus.cc/p/42-1-1.html", "https://dmbus.cc/p/42-1-2.html"]
+    })));
+    expect(searchVideoResources).toHaveBeenCalledWith("测试番剧", "Test Anime", "dmbus");
+  });
+
+  it("uses the selected DMBUS resource directly when playback is already on DMBUS", async () => {
+    useAuthMock.mockReturnValue({ status: "authenticated", user: { id: "user-1" }, client: authClient } as ReturnType<typeof useAuth>);
+    getSubjectMock.mockResolvedValue(subjectFixture());
+    getSubjectUserStateMock.mockResolvedValue({ follow: null, watchedEpisodeIds: new Set(), latestWatchedEpisodeId: null });
+    getVideoResourceEpisodesMock.mockResolvedValue([
+      { title: "1", sort: 1, url: "https://dmbus.cc/p/42-1-1.html", lineName: "线路 A", sourceOrder: 1 }
+    ]);
+    resolveVideoEpisodeSourceMock.mockResolvedValue({ kind: "video", pageUrl: "https://dmbus.cc/p/42-1-1.html", videoUrl: "https://example.test/video.mp4" });
+    markEpisodeWatchedMock.mockResolvedValue();
+    render(<MemoryRouter initialEntries={["/watch/42/1?sourceId=dmbus&detailUrl=https%3A%2F%2Fdmbus.cc%2Fv%2F42.html"]}>
+      <Routes><Route path="/watch/:subjectId/:episodeId" element={<WatchPage />} /><Route path="/downloads" element={<p>Download manager</p>} /></Routes>
+    </MemoryRouter>);
+    fireEvent.click(await screen.findByRole("button", { name: "更多操作" }));
+    fireEvent.click(screen.getByRole("button", { name: "下载本集 · 动漫巴士" }));
+    await waitFor(() => expect(createDownloadJobMock).toHaveBeenCalledWith(authClient, expect.objectContaining({
+      sourceId: "dmbus", detailUrl: "https://dmbus.cc/v/42.html",
+      episodeUrls: ["https://dmbus.cc/p/42-1-1.html"]
+    })));
+    expect(searchVideoResources).not.toHaveBeenCalled();
+  });
+
+  it("asks for a DMBUS resource when search results cannot be matched safely", async () => {
+    vi.stubEnv("VITE_AGE_DOWNLOAD_ENABLED", "false");
+    useAuthMock.mockReturnValue({ status: "authenticated", user: { id: "user-1" }, client: authClient } as ReturnType<typeof useAuth>);
+    getSubjectMock.mockResolvedValue(subjectFixture());
+    getSubjectUserStateMock.mockResolvedValue({ follow: null, watchedEpisodeIds: new Set(), latestWatchedEpisodeId: null });
+    getVideoResourceEpisodesMock.mockResolvedValue([
+      { title: "1", sort: 1, url: "https://dmbus.cc/p/43-1-1.html", lineName: "线路 A", sourceOrder: 1 }
+    ]);
+    resolveVideoEpisodeSourceMock.mockResolvedValue({ kind: "iframe", pageUrl: "https://example.test/age/1", iframeUrl: "https://player.test" });
+    markEpisodeWatchedMock.mockResolvedValue();
+    vi.mocked(searchVideoResources).mockResolvedValue([{
+      sourceId: "dmbus", sourceLabel: "动漫巴士", status: "ready", results: [
+        { id: "43", sourceId: "dmbus", sourceLabel: "动漫巴士", title: "测试番剧 第一季", detailUrl: "https://dmbus.cc/v/43.html" },
+        { id: "44", sourceId: "dmbus", sourceLabel: "动漫巴士", title: "测试番剧 剧场版", detailUrl: "https://dmbus.cc/v/44.html" }
+      ]
+    }]);
+    render(<MemoryRouter initialEntries={["/watch/42/1?sourceId=age&detailUrl=https%3A%2F%2Fwww.agedm.io%2Fdetail%2F42"]}>
+      <Routes><Route path="/watch/:subjectId/:episodeId" element={<WatchPage />} /><Route path="/downloads" element={<p>Download manager</p>} /></Routes>
+    </MemoryRouter>);
+    fireEvent.click(await screen.findByRole("button", { name: "更多操作" }));
+    fireEvent.click(screen.getByRole("button", { name: "下载本集 · 动漫巴士" }));
+    expect(await screen.findByRole("dialog", { name: "选择动漫巴士下载资源" })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: /动漫巴士/ })).toHaveAttribute("aria-selected", "true");
+    expect(createDownloadJobMock).not.toHaveBeenCalled();
+    fireEvent.click(await screen.findByRole("button", { name: /测试番剧 第一季/ }));
+    await waitFor(() => expect(createDownloadJobMock).toHaveBeenCalledWith(authClient, expect.objectContaining({
+      sourceId: "dmbus", detailUrl: "https://dmbus.cc/v/43.html",
+      episodeUrls: ["https://dmbus.cc/p/43-1-1.html"]
+    })));
+  });
+
+  it("does not queue another source when DMBUS has no matching resource", async () => {
+    vi.stubEnv("VITE_AGE_DOWNLOAD_ENABLED", "false");
+    useAuthMock.mockReturnValue({ status: "authenticated", user: { id: "user-1" }, client: authClient } as ReturnType<typeof useAuth>);
+    getSubjectMock.mockResolvedValue(subjectFixture());
+    getSubjectUserStateMock.mockResolvedValue({ follow: null, watchedEpisodeIds: new Set(), latestWatchedEpisodeId: null });
+    getVideoResourceEpisodesMock.mockResolvedValue([
+      { title: "第01集", sort: 1, url: "https://www.agedm.io/play/42/1/1" }
+    ]);
+    resolveVideoEpisodeSourceMock.mockResolvedValue({ kind: "iframe", pageUrl: "https://www.agedm.io/play/42/1/1", iframeUrl: "https://player.test" });
+    markEpisodeWatchedMock.mockResolvedValue();
+    vi.mocked(searchVideoResources).mockResolvedValue([{
+      sourceId: "dmbus", sourceLabel: "动漫巴士", status: "empty", results: []
+    }]);
+    render(<MemoryRouter initialEntries={["/watch/42/1?sourceId=age&detailUrl=https%3A%2F%2Fwww.agedm.io%2Fdetail%2F42"]}>
+      <Routes><Route path="/watch/:subjectId/:episodeId" element={<WatchPage />} /></Routes>
+    </MemoryRouter>);
+    fireEvent.click(await screen.findByRole("button", { name: "更多操作" }));
+    fireEvent.click(screen.getByRole("button", { name: "下载本集 · 动漫巴士" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("动漫巴士暂未找到可下载资源");
+    expect(createDownloadJobMock).not.toHaveBeenCalled();
   });
 
   it("refreshes the current playback source on demand", async () => {
@@ -339,6 +431,7 @@ describe("WatchPage", () => {
       "https://jx.example.test/?url=age_payload"
     );
 
+    fireEvent.click(screen.getByRole("button", { name: "更多操作" }));
     fireEvent.click(screen.getByRole("button", { name: "刷新播放器" }));
 
     await waitFor(() => expect(resolveVideoEpisodeSourceMock).toHaveBeenCalledTimes(2));
@@ -422,7 +515,17 @@ describe("WatchPage", () => {
       </MemoryRouter>
     );
 
-    const secondEpisode = await screen.findByRole("button", { name: /2\s*第二集/ });
+    const episodeGrid = await screen.findByLabelText("全部集数");
+    const episodeRail = screen.getByLabelText("快速选集");
+    expect(screen.getByText("共 2 集")).toBeInTheDocument();
+    expect(episodeRail.querySelectorAll("button")).toHaveLength(2);
+    expect(episodeGrid).toHaveTextContent("第二集");
+    expect(episodeGrid.querySelectorAll("button")).toHaveLength(2);
+    expect(episodeGrid.closest(".watch-detail")?.previousElementSibling).toHaveClass("watch-viewer");
+    expect(screen.queryByRole("button", { name: /共 2 集/ })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "切换视频源" })).toBeVisible();
+
+    const secondEpisode = within(episodeGrid).getByRole("button", { name: /2\s*第二集/ });
     fireEvent.click(secondEpisode);
 
     expect(await screen.findByTitle("测试番剧 2. 第二集")).toBeInTheDocument();

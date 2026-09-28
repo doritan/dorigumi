@@ -68,7 +68,7 @@ export function DownloadsPage() {
           <ArrowLeft size={18} aria-hidden="true" />返回
         </button>
         <h1>下载管理</h1>
-        <p>{import.meta.env.VITE_AGE_DOWNLOAD_ENABLED === "false" ? "动漫巴士 MP4 下载任务；AGE 当前暂不可用。" : "AGE 与动漫巴士的 MP4 下载任务。"}整季完成后保存 TAR 文件，解压即可获得逐集 MP4。已完成任务的服务器缓存保留 7 天，到期自动删除任务和文件。</p>
+        <p>默认使用动漫巴士下载 MP4。整季完成后保存 TAR 文件，解压即可获得逐集 MP4。已完成任务的服务器缓存保留 7 天，到期自动删除任务和文件。</p>
       </header>
       {error ? <p className="form-message" role="alert">{error}</p> : null}
       {jobs.length === 0 && !error ? <StateBlock title="暂无下载任务" detail="在播放页选择下载本集或整季。" /> : null}

@@ -110,6 +110,28 @@ export async function getFollowedSubjects(
   return data ?? [];
 }
 
+export async function getFollowedStatusMap(
+  client: AppSupabaseClient,
+  userId: string
+): Promise<Map<number, FollowStatus>> {
+  const statuses = new Map<number, FollowStatus>();
+  const pageSize = 1000;
+
+  for (let offset = 0; ; offset += pageSize) {
+    const { data, error } = await client
+      .from("followed_subjects")
+      .select("subject_id,status")
+      .eq("user_id", userId)
+      .order("subject_id", { ascending: true })
+      .range(offset, offset + pageSize - 1);
+
+    if (error) throw new Error(FOLLOWING_LOAD_ERROR);
+    const rows = (data ?? []) as Array<{ subject_id: number; status: FollowStatus }>;
+    rows.forEach((row) => statuses.set(row.subject_id, row.status));
+    if (rows.length < pageSize) return statuses;
+  }
+}
+
 export async function getSubjectUserState(
   client: AppSupabaseClient,
   userId: string,

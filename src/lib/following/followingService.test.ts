@@ -4,6 +4,7 @@ import type { AppSupabaseClient } from "../supabase/client";
 import {
   cancelFollowedSubject,
   getFollowedSubjects,
+  getFollowedStatusMap,
   getSubjectUserState,
   markEpisodeWatched,
   markEpisodesWatched,
@@ -119,6 +120,25 @@ describe("followingService", () => {
     expect(deleteFollow).toHaveBeenCalledOnce();
     expect(userIdEq).toHaveBeenCalledWith("user_id", "user-1");
     expect(subjectIdEq).toHaveBeenCalledWith("subject_id", 101);
+  });
+
+  it("loads follow statuses in pages without fetching full subject snapshots", async () => {
+    const range = vi.fn()
+      .mockResolvedValueOnce({ data: Array.from({ length: 1000 }, (_, index) => ({ subject_id: index + 1, status: "wish" })), error: null })
+      .mockResolvedValueOnce({ data: [{ subject_id: 1001, status: "completed" }], error: null });
+    const order = vi.fn().mockReturnValue({ range });
+    const eq = vi.fn().mockReturnValue({ order });
+    const select = vi.fn().mockReturnValue({ eq });
+    const from = vi.fn().mockReturnValue({ select });
+
+    const statuses = await getFollowedStatusMap(createClient(from), "user-1");
+
+    expect(select).toHaveBeenCalledWith("subject_id,status");
+    expect(eq).toHaveBeenCalledWith("user_id", "user-1");
+    expect(range).toHaveBeenNthCalledWith(1, 0, 999);
+    expect(range).toHaveBeenNthCalledWith(2, 1000, 1999);
+    expect(statuses.size).toBe(1001);
+    expect(statuses.get(1001)).toBe("completed");
   });
 
   it("markEpisodeWatched and unmarkEpisodeWatched write watched episode rows by all keys", async () => {

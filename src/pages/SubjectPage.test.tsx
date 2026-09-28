@@ -367,8 +367,8 @@ describe("SubjectPage", () => {
     expect(screen.getByText("设置追番状态")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "想看" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "在看" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "看完" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "取消追番" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "看过" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "取消追番" })).not.toBeInTheDocument();
   });
 
   it("saves wish status from the follow status sheet", async () => {

@@ -28,7 +28,7 @@ export function AppShell() {
   }
 
   return (
-    <div className="app-shell">
+    <div className={`app-shell${isPlaybackPage ? " playback-shell" : ""}`}>
       <header className="top-bar">
         {!isPlaybackPage ? <TodayBroadcast key={`${location.key}:${auth.user?.id ?? "anonymous"}`} /> : null}
         <button type="button" className="logo-button" onClick={() => navigate("/")} aria-label="返回推荐页">

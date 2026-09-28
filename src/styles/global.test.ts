@@ -17,7 +17,7 @@ function cssRules(selector: string): string {
 }
 
 describe("global styles", () => {
-  it("uses a fully opaque top bar over the dark app canvas", () => {
+  it("uses an opaque top bar and the floating navigation dock", () => {
     expect(cssRule(":root")).toContain("--bg: #05080a");
     expect(cssRule(".top-bar")).toContain("background: var(--bg)");
     expect(cssRule(".top-bar")).toContain("backdrop-filter: none");
@@ -36,7 +36,7 @@ describe("global styles", () => {
 
   it("keeps the top navigation visible above subject overlays", () => {
     expect(cssRule(".top-bar")).toContain("z-index: 50");
-    expect(cssRule(".subject-overlay")).toContain("top: calc(78px + env(safe-area-inset-top))");
+    expect(cssRule(".subject-overlay")).toContain("top: calc(64px + env(safe-area-inset-top))");
     expect(cssRule(".subject-overlay")).not.toContain("inset: 0");
   });
 
@@ -76,15 +76,16 @@ describe("global styles", () => {
   });
 
   it("keeps the subject cover compact on phones", () => {
-    expect(cssRule(".subject-cover")).toContain("width: min(200px, 70vw)");
+    expect(cssRule(".subject-cover")).toContain("width: min(176px, 56vw)");
   });
 
-  it("styles multi-select episode controls clear of the bottom navigation", () => {
+  it("anchors multi-select episode controls at the viewport bottom", () => {
     const bulkRule = cssRule(".episode-bulk-bar");
 
     expect(cssRule(".episode-grid button.selected")).toContain("box-shadow");
     expect(bulkRule).toContain("position: fixed");
-    expect(bulkRule).toContain("bottom: calc(96px + env(safe-area-inset-bottom))");
+    expect(bulkRule).toContain("bottom: calc(12px + env(safe-area-inset-bottom))");
+    expect(cssRule(".app-shell:has(.subject-page.selecting-episodes) .bottom-nav")).toContain("display: none");
     expect(cssRule(".subject-page.selecting-episodes")).toContain("padding-bottom");
   });
 
@@ -133,8 +134,8 @@ describe("global styles", () => {
   it("keeps narrow phones free of horizontal page overflow", () => {
     expect(cssRules("body")).toContain("min-width: 0");
     expect(css).toContain("@media (max-width: 360px)");
-    expect(cssRules(".bottom-nav")).toContain("width: calc(100% - 16px)");
-    expect(cssRule(".logo-button")).toContain("width: min(360px, calc(100% - 224px))");
+    expect(cssRule(".bottom-nav")).toContain("width: min(520px, calc(100% - 28px))");
+    expect(cssRule(".logo-button")).toContain("width: min(162px, calc(100% - 224px))");
   });
 
   it("contains the recent playback scroller within the page column", () => {
@@ -160,13 +161,18 @@ describe("global styles", () => {
     expect(cssRule(".account-page")).toContain("margin-inline: auto");
     expect(css).toContain("@media (min-width: 900px)");
     expect(cssRules(".anime-grid")).toContain("grid-template-columns: repeat(5, minmax(0, 1fr))");
+    expect(cssRules(".watch-layout")).toContain("grid-template-columns: minmax(0, 1.7fr) minmax(300px, 0.85fr)");
+    expect(cssRule(".watch-episode-rail")).toContain("overflow-x: auto");
+    expect(cssRule(".watch-episode-grid")).toContain("grid-template-columns: repeat(auto-fill, minmax(96px, 1fr))");
+    expect(css).toContain("@media (min-width: 1100px)");
   });
 
   it("keeps primary touch targets at least 44 pixels tall", () => {
     expect(cssRules(".icon-button")).toContain("height: 44px");
     expect(cssRule(".secondary-action")).toContain("min-height: 44px");
     expect(cssRule(".episode-grid button")).toContain("min-height: 44px");
-    expect(cssRules(".watch-refresh-button")).toContain("min-height: 44px");
+    expect(cssRule(".watch-more-trigger")).toContain("min-height: 44px");
+    expect(cssRules(".watch-refresh-button")).toContain("min-height: 46px");
   });
 
   it("preserves the video player ratio and wraps long playback titles", () => {
@@ -175,7 +181,7 @@ describe("global styles", () => {
     expect(playerRule).toContain("width: 100%");
     expect(cssRules(".watch-iframe")).toContain("aspect-ratio: 16 / 9");
     expect(playerRule).not.toContain("min-height");
-    expect(cssRule(".watch-title-row")).toContain("flex-wrap: wrap");
-    expect(cssRule(".watch-title-row h1")).toContain("overflow-wrap: anywhere");
+    expect(cssRule(".watch-heading h1")).toContain("overflow-wrap: anywhere");
+    expect(cssRule(".watch-episode-grid")).toContain("display: grid");
   });
 });

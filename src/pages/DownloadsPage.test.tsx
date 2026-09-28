@@ -48,5 +48,7 @@ describe("DownloadsPage", () => {
     expect(screen.getByText(/服务器缓存至/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "取消" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "保存到本地" })).toBeInTheDocument();
+    expect(screen.getByText(/默认使用动漫巴士下载 MP4/)).toBeInTheDocument();
+    expect(screen.queryByText(/AGE 当前暂不可用/)).not.toBeInTheDocument();
   });
 });

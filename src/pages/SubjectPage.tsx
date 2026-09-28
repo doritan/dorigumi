@@ -4,6 +4,7 @@ import { useLocation, useNavigate, useParams } from "react-router-dom";
 import { getSubject, searchVideoResources } from "../api/client";
 import { StateBlock } from "../components/StateBlock";
 import { SubjectSummary } from "../components/SubjectSummary";
+import { FollowStatusSheet } from "../components/FollowStatusSheet";
 import { SourceResourceButton } from "../components/SourceResourceButton";
 import { getLastSubjectPlayback, type PlaybackProgress } from "../lib/playback/progressService";
 import { useAuth } from "../contexts/AuthContext";
@@ -113,6 +114,7 @@ export function SubjectPage() {
   const [sourceLoadingIds, setSourceLoadingIds] = useState<Set<VideoSourceId>>(() => new Set());
   const [selectedSourceId, setSelectedSourceId] = useState<string>("");
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const [followPending, setFollowPending] = useState(false);
   const [isSelectingEpisodes, setIsSelectingEpisodes] = useState(false);
   const [selectedEpisodeIds, setSelectedEpisodeIds] = useState<Set<number>>(() => new Set());
   const sourceSearchRequestRef = useRef(0);
@@ -192,10 +194,11 @@ export function SubjectPage() {
   }
 
   async function updateFollowStatus(nextStatus: FollowStatus) {
-    if (state.status !== "success" || auth.status !== "authenticated" || !auth.user) {
+    if (state.status !== "success" || auth.status !== "authenticated" || !auth.user || followPending) {
       return;
     }
 
+    setFollowPending(true);
     try {
       await saveFollowedSubject(auth.client, auth.user.id, state.data, nextStatus);
       setUserState((current) => ({
@@ -204,16 +207,20 @@ export function SubjectPage() {
       }));
       setSheet(null);
       setStatusMessage(null);
+      requestFollowingRefresh();
     } catch {
       setStatusMessage("更新追番状态失败，请稍后重试");
+    } finally {
+      setFollowPending(false);
     }
   }
 
   async function cancelFollow() {
-    if (state.status !== "success" || auth.status !== "authenticated" || !auth.user) {
+    if (state.status !== "success" || auth.status !== "authenticated" || !auth.user || followPending) {
       return;
     }
 
+    setFollowPending(true);
     try {
       await cancelFollowedSubject(auth.client, auth.user.id, state.data.id);
       setUserState((current) => ({
@@ -222,8 +229,11 @@ export function SubjectPage() {
       }));
       setSheet(null);
       setStatusMessage(null);
+      requestFollowingRefresh();
     } catch {
       setStatusMessage("取消追番失败，请稍后重试");
+    } finally {
+      setFollowPending(false);
     }
   }
 
@@ -520,7 +530,7 @@ export function SubjectPage() {
         : followStatus === "watching"
           ? "追番状态：在看"
           : followStatus === "completed"
-            ? "追番状态：看完"
+            ? "追番状态：看过"
             : "追番";
   const selectedEpisode = sheet?.type === "episode" ? sheet.episode : null;
   const selectedEpisodeWatched = selectedEpisode ? userState.watchedEpisodeIds.has(selectedEpisode.id) : false;
@@ -673,7 +683,16 @@ export function SubjectPage() {
         </div>
       ) : null}
 
-      {sheet ? (
+      {sheet?.type === "follow" ? (
+        <FollowStatusSheet
+          status={followStatus}
+          error={statusMessage}
+          pending={followPending}
+          onSelect={(status) => void updateFollowStatus(status)}
+          onCancel={() => void cancelFollow()}
+          onClose={() => { setSheet(null); setStatusMessage(null); }}
+        />
+      ) : sheet ? (
         <div className="sheet-backdrop" onClick={handleSheetBackdropClick}>
           <div className="bottom-sheet" role="dialog" aria-modal="true" onClick={(event) => event.stopPropagation()}>
             {statusMessage ? (
@@ -681,26 +700,7 @@ export function SubjectPage() {
                 {statusMessage}
               </p>
             ) : null}
-            {sheet.type === "follow" ? (
-              <>
-                <h2>设置追番状态</h2>
-                <button type="button" className="primary" onClick={() => void updateFollowStatus("wish")}>
-                  想看
-                </button>
-                <button type="button" className="primary" onClick={() => void updateFollowStatus("watching")}>
-                  在看
-                </button>
-                <button type="button" className="primary" onClick={() => void updateFollowStatus("completed")}>
-                  看完
-                </button>
-                <button type="button" onClick={() => void cancelFollow()}>
-                  取消追番
-                </button>
-                <button type="button" onClick={() => setSheet(null)}>
-                  关闭
-                </button>
-              </>
-            ) : selectedEpisode ? (
+            {selectedEpisode ? (
               <>
                 <h2>第 {selectedEpisode.sort} 集</h2>
                 <button type="button" onClick={() => void toggleEpisodeWatched(selectedEpisode)}>

@@ -135,6 +135,7 @@ describe("AppShell", () => {
     );
 
     expect(screen.getByRole("button", { name: "返回推荐页" })).toBeInTheDocument();
+    expect(screen.getByText("Watch").closest(".app-shell")).toHaveClass("playback-shell");
     expect(screen.queryByRole("button", { name: "搜索番剧" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "用户已登录" })).not.toBeInTheDocument();
   });
