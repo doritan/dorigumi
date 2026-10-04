@@ -110,3 +110,9 @@ Git 连接核实 main 仍为上述基线。executor 的 gh API 请求因 api.git
 
 回滚测试模拟服务命令和外部健康状态；它们验证发布事务，并非真实生产验证。
 真实线上域名、服务器连接、GitHub 配置成功和实际 Actions 发布尚待验证。
+
+迁移和工作流已推送至私有仓库的 codex/cloud-migration-deploy 分支，并创建
+PR #1。首次 GitHub Actions 的应用测试、类型检查和部署工具测试通过；实际
+公开构建变量未配置，构建步骤跳过并发出明确提示。setup-node 最后的缓存保存
+步骤因默认 pnpm store 与工作区 store 不一致而失败，已将工作流的
+npm_config_store_dir 对齐到初始化脚本的目录，后续运行需确认完整成功。
