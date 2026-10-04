@@ -1,0 +1,19 @@
+[Unit]
+Description=Dorigumi web app
+After=network.target
+
+[Service]
+Type=simple
+User=ubuntu
+WorkingDirectory=/home/ubuntu/dorigumi/current
+Environment=NODE_ENV=production
+Environment=DORIGUMI_START_SERVER=true
+Environment=HOST=127.0.0.1
+Environment=PORT=3000
+EnvironmentFile=-/home/ubuntu/dorigumi/.env
+ExecStart=/usr/bin/node /home/ubuntu/dorigumi/current/dist-server/node-server.mjs
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

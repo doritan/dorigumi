@@ -1,0 +1,100 @@
+name: Deploy Dorigumi
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'src/**'
+      - 'public/**'
+      - 'functions/**'
+      - 'server/**'
+      - 'package.json'
+      - 'pnpm-lock.yaml'
+      - 'vite*.ts'
+      - 'scripts/cloud-build.mjs'
+      - 'scripts/*release.sh'
+      - 'scripts/check-deployment.py'
+      - '.migration/build.mjs'
+      - '.migration/deployment/known_hosts'
+      - '.github/workflows/deploy.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dorigumi-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    environment: production
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Check required configuration
+        env:
+          FRONTEND_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
+          DEPLOY_KEY: ${{ secrets.DEPLOY_SSH_PRIVATE_KEY }}
+        shell: bash
+        run: |
+          missing=0
+          for name in FRONTEND_KEY DEPLOY_KEY; do
+            if [[ -z "${!name}" ]]; then
+              echo "::error::Missing $name. See deploy/github-actions.md."
+              missing=1
+            fi
+          done
+          exit "$missing"
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+        with:
+          version: 11.19.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '24'
+      - run: node .migration/bootstrap.mjs
+      - run: pnpm exec vitest run --maxWorkers=1
+      - run: python3 -m unittest discover -s scripts/tests -p 'test_*.py' -v
+      - name: Build and check public configuration
+        env:
+          VITE_SUPABASE_URL: https://lieattnufnvlzgpergiu.supabase.co
+          VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
+        run: node .migration/build.mjs
+      - name: Package the release
+        shell: bash
+        run: |
+          release_id="release-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}-${GITHUB_SHA:0:12}"
+          printf 'RELEASE_ID=%s\n' "$release_id" >> "$GITHUB_ENV"
+          tar -czf ".cache/dorigumi-$release_id.tgz" -C .cache/cloud-release dist dist-server package.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: dorigumi-release-${{ github.run_id }}-${{ github.run_attempt }}
+          path: .cache/dorigumi-release-*.tgz
+          if-no-files-found: error
+          retention-days: 7
+      - name: Install the runner SSH identity
+        env:
+          DEPLOY_KEY: ${{ secrets.DEPLOY_SSH_PRIVATE_KEY }}
+        shell: bash
+        run: |
+          umask 077
+          mkdir -p "$RUNNER_TEMP/dorigumi-ssh"
+          printf '%s\n' "$DEPLOY_KEY" > "$RUNNER_TEMP/dorigumi-ssh/id"
+          cp .migration/deployment/known_hosts "$RUNNER_TEMP/dorigumi-ssh/known_hosts"
+          ssh-keygen -y -P '' -f "$RUNNER_TEMP/dorigumi-ssh/id" > /dev/null
+      - name: Upload, activate, verify and roll back on failure
+        env:
+          DORIGUMI_SSH_HOST: 43.160.200.196
+          DORIGUMI_SSH_USER: ubuntu
+          DORIGUMI_SSH_PORT: '22'
+          DORIGUMI_SSH_KEY_FILE: ${{ runner.temp }}/dorigumi-ssh/id
+          DORIGUMI_SSH_KNOWN_HOSTS_FILE: ${{ runner.temp }}/dorigumi-ssh/known_hosts
+          DORIGUMI_PUBLIC_URL: https://anime.dorigumi.com
+        shell: bash
+        run: bash scripts/deploy-release.sh ".cache/dorigumi-$RELEASE_ID.tgz" "$RELEASE_ID"
+      - name: Remove the runner identity
+        if: always()
+        shell: bash
+        run: rm -f "$RUNNER_TEMP/dorigumi-ssh/id"

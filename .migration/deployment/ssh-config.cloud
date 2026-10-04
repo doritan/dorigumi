@@ -1,0 +1,11 @@
+Host dorigumi-deploy
+    HostName 43.160.200.196
+    User ubuntu
+    Port 22
+    IdentityFile ~/.ssh/dorigumi_cloud_ed25519
+    IdentitiesOnly yes
+    StrictHostKeyChecking yes
+    UserKnownHostsFile ~/.ssh/dorigumi-migration/known_hosts
+    BatchMode yes
+    ConnectTimeout 15
+    ForwardAgent no

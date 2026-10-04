@@ -1,0 +1,4 @@
+interface:
+  display_name: "Add Video Source Rules"
+  short_description: "Add Dorigumi playback source rules."
+  default_prompt: "Use $adding-video-source-rules to add a new Dorigumi video source rule from a website URL."

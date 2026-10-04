@@ -1,0 +1,54 @@
+{
+  "github": {
+    "status": "ok",
+    "active_backend": "gh CLI"
+  },
+  "twitter": {
+    "status": "warn",
+    "active_backend": null
+  },
+  "youtube": {
+    "status": "warn",
+    "active_backend": "yt-dlp"
+  },
+  "reddit": {
+    "status": "off",
+    "active_backend": null
+  },
+  "bilibili": {
+    "status": "off",
+    "active_backend": null
+  },
+  "xiaohongshu": {
+    "status": "off",
+    "active_backend": null
+  },
+  "linkedin": {
+    "status": "off",
+    "active_backend": null
+  },
+  "xiaoyuzhou": {
+    "status": "off",
+    "active_backend": null
+  },
+  "v2ex": {
+    "status": "warn",
+    "active_backend": null
+  },
+  "xueqiu": {
+    "status": "warn",
+    "active_backend": null
+  },
+  "rss": {
+    "status": "ok",
+    "active_backend": "feedparser"
+  },
+  "exa_search": {
+    "status": "off",
+    "active_backend": null
+  },
+  "web": {
+    "status": "ok",
+    "active_backend": "Jina Reader"
+  }
+}

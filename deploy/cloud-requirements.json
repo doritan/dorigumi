@@ -1,0 +1,75 @@
+{
+  "purpose": "Handoff checklist; this is not an importable Codex environment configuration",
+  "repository": "doritan/dorigumi",
+  "supabase_project_ref": "lieattnufnvlzgpergiu",
+  "public_https_hosts": [
+    "api.bgm.tv",
+    "next.bgm.tv",
+    "lain.bgm.tv",
+    "lieattnufnvlzgpergiu.supabase.co"
+  ],
+  "optional_supabase_cli_hosts": [
+    "api.supabase.com"
+  ],
+  "optional_documentation_hosts": [
+    "supabase.com"
+  ],
+  "optional_video_hosts": [
+    "www.agedm.io",
+    "dmbus.cc",
+    "yhdm.one",
+    "www.sotvla.cc",
+    "ppl.sotvla6.cc"
+  ],
+  "required_application_variables": [
+    "VITE_SUPABASE_URL",
+    "VITE_SUPABASE_ANON_KEY",
+    "SUPABASE_URL",
+    "SUPABASE_SERVICE_ROLE_KEY"
+  ],
+  "optional_secrets": [
+    "SUPABASE_ACCESS_TOKEN",
+    "BANGUMI_TOKEN"
+  ],
+  "ssh": {
+    "documented_host": "43.160.200.196",
+    "documented_user": "ubuntu",
+    "root": "/home/ubuntu/dorigumi",
+    "secret_file_variable": "DORIGUMI_SSH_KEY_FILE",
+    "known_hosts_variable": "DORIGUMI_SSH_KNOWN_HOSTS_FILE",
+    "cloud_path": "Private/VPN endpoint with TCP grants, or a separately configured deployment runner",
+    "public_ip_direct_ssh_verified": false,
+    "verified_local_config_port": 22,
+    "trusted_host_records": 3,
+    "imported_known_hosts_file": ".migration/deployment/known_hosts",
+    "generated_config_file": ".cloud-handoff/ssh/config"
+  },
+  "connections": [
+    {
+      "name": "Supabase plugin",
+      "observed": "list_projects succeeded",
+      "transfer": "Account connection; not an exported token"
+    },
+    {
+      "name": "Supabase skill",
+      "transfer": "Use the installed plugin skill; snapshot included for reference"
+    },
+    {
+      "name": "Cloud environment runtime skill",
+      "transfer": "Use the installed plugin skill; snapshot included for reference"
+    },
+    {
+      "name": "Local custom skills and AGENTS.md",
+      "observed": "Two original rule layers and 11 complete local skills imported and hash-verified",
+      "transfer": "Imported in this checkout; see .migration/README.md and SKILLS.md. Native current-session catalog not refreshed."
+    }
+  ],
+  "development_verification": {
+    "test_files": 42,
+    "tests_passed": 274,
+    "typecheck_build": true,
+    "node_vite_browser": true,
+    "full_local_parity": false,
+    "record": ".migration/VALIDATION.cloud.md"
+  }
+}
