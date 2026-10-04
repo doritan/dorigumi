@@ -1,0 +1,4 @@
+interface:
+  display_name: "Subagent Verified Development"
+  short_description: "用独立子代理实现、逐任务验收并闭环编程计划的完整开发流程"
+  default_prompt: "Use $subagent-verified-development to execute this programming plan with independent implementation and verification agents."

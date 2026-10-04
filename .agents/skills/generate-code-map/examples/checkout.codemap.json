@@ -1,0 +1,923 @@
+{
+  "schemaVersion": "1.0",
+  "project": {
+    "name": "Checkout Lab",
+    "description": "一个可以完整读懂的小型结算项目。沿着结算入口，探索价格计算、递归汇总、收据与审计之间的关系。",
+    "languages": [
+      "TypeScript"
+    ],
+    "fingerprint": "401c2264ea04b5504a060ed35d9700388034f650eeeb66e4b9f5042b0f17956c"
+  },
+  "files": [
+    {
+      "id": "src/order.ts",
+      "path": "src/order.ts",
+      "sha256": "d97fef87650f038e6e0bb086eff4ebdaf7ad6c5a7a4085a80d2e6496710ee034",
+      "lineCount": 22
+    },
+    {
+      "id": "src/pricing.ts",
+      "path": "src/pricing.ts",
+      "sha256": "91269b08e4d06086f3af0c9bc788d59a5cb0f5da387c23a0f6ea544f36a98553",
+      "lineCount": 15
+    },
+    {
+      "id": "src/receipt.ts",
+      "path": "src/receipt.ts",
+      "sha256": "971d775d69d59e093d4524c7baa7584daf794e7462e53e00cf091ac91d14dacc",
+      "lineCount": 8
+    },
+    {
+      "id": "src/audit.ts",
+      "path": "src/audit.ts",
+      "sha256": "07779d9a8e9b4b8d999629a1105170a228fde7379a9cd4d6d4eb6adf72645db3",
+      "lineCount": 6
+    }
+  ],
+  "nodes": [
+    {
+      "id": "src/order.ts:order.ts@1",
+      "kind": "module",
+      "name": "order.ts",
+      "summary": "模块 src/order.ts 的源码结构与依赖。",
+      "fileId": "src/order.ts",
+      "startLine": 1,
+      "endLine": 22,
+      "snippetIds": [
+        "snippet:src/order.ts:order.ts@1"
+      ]
+    },
+    {
+      "id": "src/order.ts:validateOrder@5",
+      "kind": "function",
+      "name": "validateOrder",
+      "summary": "检查购物清单是否为空，以及金额、数量是否合法。",
+      "fileId": "src/order.ts",
+      "startLine": 5,
+      "endLine": 10,
+      "snippetIds": [
+        "snippet:src/order.ts:validateOrder@5"
+      ],
+      "signature": {
+        "parameters": [
+          {
+            "name": "lines",
+            "type": "Line[]",
+            "typeSource": "declared",
+            "optional": false,
+            "rest": false
+          }
+        ],
+        "returns": {
+          "type": "void",
+          "typeSource": "declared"
+        }
+      }
+    },
+    {
+      "id": "src/order.ts:checkout@12",
+      "kind": "function",
+      "name": "checkout",
+      "summary": "校验订单，计算总价，生成收据并添加审计前缀。",
+      "fileId": "src/order.ts",
+      "startLine": 12,
+      "endLine": 17,
+      "snippetIds": [
+        "snippet:src/order.ts:checkout@12"
+      ],
+      "signature": {
+        "parameters": [
+          {
+            "name": "lines",
+            "type": "Line[]",
+            "typeSource": "declared",
+            "optional": false,
+            "rest": false
+          },
+          {
+            "name": "discount",
+            "type": "number",
+            "typeSource": "inferred",
+            "optional": true,
+            "rest": false,
+            "defaultValue": "0"
+          }
+        ],
+        "returns": {
+          "type": "string",
+          "typeSource": "declared"
+        }
+      }
+    },
+    {
+      "id": "src/order.ts:runExtension@19",
+      "kind": "function",
+      "name": "runExtension",
+      "summary": "执行传入的扩展回调；具体目标取决于调用方。",
+      "fileId": "src/order.ts",
+      "startLine": 19,
+      "endLine": 21,
+      "snippetIds": [
+        "snippet:src/order.ts:runExtension@19"
+      ],
+      "signature": {
+        "parameters": [
+          {
+            "name": "extension",
+            "type": "(value: string) => string",
+            "typeSource": "declared",
+            "optional": false,
+            "rest": false
+          }
+        ],
+        "returns": {
+          "type": "string",
+          "typeSource": "declared"
+        }
+      }
+    },
+    {
+      "id": "src/pricing.ts:pricing.ts@1",
+      "kind": "module",
+      "name": "pricing.ts",
+      "summary": "模块 src/pricing.ts 的源码结构与依赖。",
+      "fileId": "src/pricing.ts",
+      "startLine": 1,
+      "endLine": 15,
+      "snippetIds": [
+        "snippet:src/pricing.ts:pricing.ts@1"
+      ]
+    },
+    {
+      "id": "src/pricing.ts:sumLines@3",
+      "kind": "function",
+      "name": "sumLines",
+      "summary": "递归遍历商品项，累加单价与数量的乘积。",
+      "fileId": "src/pricing.ts",
+      "startLine": 3,
+      "endLine": 6,
+      "snippetIds": [
+        "snippet:src/pricing.ts:sumLines@3"
+      ],
+      "signature": {
+        "parameters": [
+          {
+            "name": "lines",
+            "type": "Line[]",
+            "typeSource": "declared",
+            "optional": false,
+            "rest": false
+          },
+          {
+            "name": "index",
+            "type": "number",
+            "typeSource": "inferred",
+            "optional": true,
+            "rest": false,
+            "defaultValue": "0"
+          }
+        ],
+        "returns": {
+          "type": "number",
+          "typeSource": "declared"
+        }
+      }
+    },
+    {
+      "id": "src/pricing.ts:roundMoney@8",
+      "kind": "function",
+      "name": "roundMoney",
+      "summary": "将金额四舍五入到分。",
+      "fileId": "src/pricing.ts",
+      "startLine": 8,
+      "endLine": 10,
+      "snippetIds": [
+        "snippet:src/pricing.ts:roundMoney@8"
+      ],
+      "signature": {
+        "parameters": [
+          {
+            "name": "value",
+            "type": "number",
+            "typeSource": "declared",
+            "optional": false,
+            "rest": false
+          }
+        ],
+        "returns": {
+          "type": "number",
+          "typeSource": "declared"
+        }
+      }
+    },
+    {
+      "id": "src/pricing.ts:calculate@12",
+      "kind": "function",
+      "name": "calculate",
+      "summary": "汇总购物清单，应用折扣并保留两位小数。",
+      "fileId": "src/pricing.ts",
+      "startLine": 12,
+      "endLine": 14,
+      "snippetIds": [
+        "snippet:src/pricing.ts:calculate@12"
+      ],
+      "signature": {
+        "parameters": [
+          {
+            "name": "lines",
+            "type": "Line[]",
+            "typeSource": "declared",
+            "optional": false,
+            "rest": false
+          },
+          {
+            "name": "discount",
+            "type": "number",
+            "typeSource": "declared",
+            "optional": false,
+            "rest": false
+          }
+        ],
+        "returns": {
+          "type": "number",
+          "typeSource": "declared"
+        }
+      }
+    },
+    {
+      "id": "src/receipt.ts:receipt.ts@1",
+      "kind": "module",
+      "name": "receipt.ts",
+      "summary": "模块 src/receipt.ts 的源码结构与依赖。",
+      "fileId": "src/receipt.ts",
+      "startLine": 1,
+      "endLine": 8,
+      "snippetIds": [
+        "snippet:src/receipt.ts:receipt.ts@1"
+      ]
+    },
+    {
+      "id": "src/receipt.ts:Receipt@1",
+      "kind": "class",
+      "name": "Receipt",
+      "summary": "将结算总价转换为收据文本。",
+      "fileId": "src/receipt.ts",
+      "startLine": 1,
+      "endLine": 5,
+      "snippetIds": [
+        "snippet:src/receipt.ts:Receipt@1"
+      ]
+    },
+    {
+      "id": "src/receipt.ts:Receipt.render@2",
+      "kind": "method",
+      "name": "Receipt.render",
+      "summary": "把总价格式化为可读收据。",
+      "fileId": "src/receipt.ts",
+      "startLine": 2,
+      "endLine": 4,
+      "snippetIds": [
+        "snippet:src/receipt.ts:Receipt.render@2"
+      ],
+      "signature": {
+        "parameters": [
+          {
+            "name": "total",
+            "type": "number",
+            "typeSource": "declared",
+            "optional": false,
+            "rest": false
+          }
+        ],
+        "returns": {
+          "type": "string",
+          "typeSource": "declared"
+        }
+      }
+    },
+    {
+      "id": "src/audit.ts:audit.ts@1",
+      "kind": "module",
+      "name": "audit.ts",
+      "summary": "模块 src/audit.ts 的源码结构与依赖。",
+      "fileId": "src/audit.ts",
+      "startLine": 1,
+      "endLine": 6,
+      "snippetIds": [
+        "snippet:src/audit.ts:audit.ts@1"
+      ]
+    },
+    {
+      "id": "src/audit.ts:Audit@1",
+      "kind": "class",
+      "name": "Audit",
+      "summary": "为输出添加审计前缀。",
+      "fileId": "src/audit.ts",
+      "startLine": 1,
+      "endLine": 5,
+      "snippetIds": [
+        "snippet:src/audit.ts:Audit@1"
+      ]
+    },
+    {
+      "id": "src/audit.ts:Audit.render@2",
+      "kind": "method",
+      "name": "Audit.render",
+      "summary": "为收据添加审计标记；与 Receipt.render 是不同方法。",
+      "fileId": "src/audit.ts",
+      "startLine": 2,
+      "endLine": 4,
+      "snippetIds": [
+        "snippet:src/audit.ts:Audit.render@2"
+      ],
+      "signature": {
+        "parameters": [
+          {
+            "name": "message",
+            "type": "string",
+            "typeSource": "declared",
+            "optional": false,
+            "rest": false
+          }
+        ],
+        "returns": {
+          "type": "string",
+          "typeSource": "declared"
+        }
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "contains:src/order.ts:validateOrder@5",
+      "source": "src/order.ts:order.ts@1",
+      "target": "src/order.ts:validateOrder@5",
+      "kind": "contains",
+      "evidence": {
+        "status": "static",
+        "fileId": "src/order.ts",
+        "startLine": 5,
+        "endLine": 10,
+        "explanation": "TypeScript AST 中的词法包含关系。",
+        "snippetId": "snippet:src/order.ts:validateOrder@5"
+      }
+    },
+    {
+      "id": "contains:src/order.ts:checkout@12",
+      "source": "src/order.ts:order.ts@1",
+      "target": "src/order.ts:checkout@12",
+      "kind": "contains",
+      "evidence": {
+        "status": "static",
+        "fileId": "src/order.ts",
+        "startLine": 12,
+        "endLine": 17,
+        "explanation": "TypeScript AST 中的词法包含关系。",
+        "snippetId": "snippet:src/order.ts:checkout@12"
+      }
+    },
+    {
+      "id": "contains:src/order.ts:runExtension@19",
+      "source": "src/order.ts:order.ts@1",
+      "target": "src/order.ts:runExtension@19",
+      "kind": "contains",
+      "evidence": {
+        "status": "static",
+        "fileId": "src/order.ts",
+        "startLine": 19,
+        "endLine": 21,
+        "explanation": "TypeScript AST 中的词法包含关系。",
+        "snippetId": "snippet:src/order.ts:runExtension@19"
+      }
+    },
+    {
+      "id": "contains:src/pricing.ts:sumLines@3",
+      "source": "src/pricing.ts:pricing.ts@1",
+      "target": "src/pricing.ts:sumLines@3",
+      "kind": "contains",
+      "evidence": {
+        "status": "static",
+        "fileId": "src/pricing.ts",
+        "startLine": 3,
+        "endLine": 6,
+        "explanation": "TypeScript AST 中的词法包含关系。",
+        "snippetId": "snippet:src/pricing.ts:sumLines@3"
+      }
+    },
+    {
+      "id": "contains:src/pricing.ts:roundMoney@8",
+      "source": "src/pricing.ts:pricing.ts@1",
+      "target": "src/pricing.ts:roundMoney@8",
+      "kind": "contains",
+      "evidence": {
+        "status": "static",
+        "fileId": "src/pricing.ts",
+        "startLine": 8,
+        "endLine": 10,
+        "explanation": "TypeScript AST 中的词法包含关系。",
+        "snippetId": "snippet:src/pricing.ts:roundMoney@8"
+      }
+    },
+    {
+      "id": "contains:src/pricing.ts:calculate@12",
+      "source": "src/pricing.ts:pricing.ts@1",
+      "target": "src/pricing.ts:calculate@12",
+      "kind": "contains",
+      "evidence": {
+        "status": "static",
+        "fileId": "src/pricing.ts",
+        "startLine": 12,
+        "endLine": 14,
+        "explanation": "TypeScript AST 中的词法包含关系。",
+        "snippetId": "snippet:src/pricing.ts:calculate@12"
+      }
+    },
+    {
+      "id": "contains:src/receipt.ts:Receipt@1",
+      "source": "src/receipt.ts:receipt.ts@1",
+      "target": "src/receipt.ts:Receipt@1",
+      "kind": "contains",
+      "evidence": {
+        "status": "static",
+        "fileId": "src/receipt.ts",
+        "startLine": 1,
+        "endLine": 5,
+        "explanation": "TypeScript AST 中的词法包含关系。",
+        "snippetId": "snippet:src/receipt.ts:Receipt@1"
+      }
+    },
+    {
+      "id": "contains:src/receipt.ts:Receipt.render@2",
+      "source": "src/receipt.ts:Receipt@1",
+      "target": "src/receipt.ts:Receipt.render@2",
+      "kind": "contains",
+      "evidence": {
+        "status": "static",
+        "fileId": "src/receipt.ts",
+        "startLine": 2,
+        "endLine": 4,
+        "explanation": "TypeScript AST 中的词法包含关系。",
+        "snippetId": "snippet:src/receipt.ts:Receipt.render@2"
+      }
+    },
+    {
+      "id": "contains:src/audit.ts:Audit@1",
+      "source": "src/audit.ts:audit.ts@1",
+      "target": "src/audit.ts:Audit@1",
+      "kind": "contains",
+      "evidence": {
+        "status": "static",
+        "fileId": "src/audit.ts",
+        "startLine": 1,
+        "endLine": 5,
+        "explanation": "TypeScript AST 中的词法包含关系。",
+        "snippetId": "snippet:src/audit.ts:Audit@1"
+      }
+    },
+    {
+      "id": "contains:src/audit.ts:Audit.render@2",
+      "source": "src/audit.ts:Audit@1",
+      "target": "src/audit.ts:Audit.render@2",
+      "kind": "contains",
+      "evidence": {
+        "status": "static",
+        "fileId": "src/audit.ts",
+        "startLine": 2,
+        "endLine": 4,
+        "explanation": "TypeScript AST 中的词法包含关系。",
+        "snippetId": "snippet:src/audit.ts:Audit.render@2"
+      }
+    },
+    {
+      "id": "imports:src/order.ts:order.ts@1:0",
+      "source": "src/order.ts:order.ts@1",
+      "target": "src/pricing.ts:pricing.ts@1",
+      "kind": "imports",
+      "evidence": {
+        "status": "static",
+        "fileId": "src/order.ts",
+        "startLine": 1,
+        "endLine": 1,
+        "explanation": "TypeScript 模块符号 将此位置解析到 pricing.ts。",
+        "snippetId": "snippet:src/order.ts:order.ts@1"
+      }
+    },
+    {
+      "id": "imports:src/order.ts:order.ts@1:49",
+      "source": "src/order.ts:order.ts@1",
+      "target": "src/receipt.ts:receipt.ts@1",
+      "kind": "imports",
+      "evidence": {
+        "status": "static",
+        "fileId": "src/order.ts",
+        "startLine": 2,
+        "endLine": 2,
+        "explanation": "TypeScript 模块符号 将此位置解析到 receipt.ts。",
+        "snippetId": "snippet:src/order.ts:order.ts@1"
+      }
+    },
+    {
+      "id": "imports:src/order.ts:order.ts@1:86",
+      "source": "src/order.ts:order.ts@1",
+      "target": "src/audit.ts:audit.ts@1",
+      "kind": "imports",
+      "evidence": {
+        "status": "static",
+        "fileId": "src/order.ts",
+        "startLine": 3,
+        "endLine": 3,
+        "explanation": "TypeScript 模块符号 将此位置解析到 audit.ts。",
+        "snippetId": "snippet:src/order.ts:order.ts@1"
+      }
+    },
+    {
+      "id": "calls:src/order.ts:checkout@12:410",
+      "source": "src/order.ts:checkout@12",
+      "target": "src/order.ts:validateOrder@5",
+      "kind": "calls",
+      "callsite": {
+        "arguments": [
+          {
+            "expression": "lines",
+            "parameterIndex": 0
+          }
+        ],
+        "result": {
+          "kind": "unused",
+          "awaited": false
+        }
+      },
+      "evidence": {
+        "status": "static",
+        "fileId": "src/order.ts",
+        "startLine": 13,
+        "endLine": 13,
+        "explanation": "TypeScript getResolvedSignature 将此位置解析到 validateOrder。",
+        "snippetId": "snippet:src/order.ts:checkout@12"
+      }
+    },
+    {
+      "id": "calls:src/order.ts:checkout@12:450",
+      "source": "src/order.ts:checkout@12",
+      "target": "src/pricing.ts:calculate@12",
+      "kind": "calls",
+      "callsite": {
+        "arguments": [
+          {
+            "expression": "lines",
+            "parameterIndex": 0
+          },
+          {
+            "expression": "discount",
+            "parameterIndex": 1
+          }
+        ],
+        "result": {
+          "kind": "assigned",
+          "expression": "total",
+          "awaited": false
+        }
+      },
+      "evidence": {
+        "status": "static",
+        "fileId": "src/order.ts",
+        "startLine": 14,
+        "endLine": 14,
+        "explanation": "TypeScript getResolvedSignature 将此位置解析到 calculate。",
+        "snippetId": "snippet:src/order.ts:checkout@12"
+      }
+    },
+    {
+      "id": "calls:src/order.ts:checkout@12:496",
+      "source": "src/order.ts:checkout@12",
+      "target": "src/receipt.ts:Receipt.render@2",
+      "kind": "calls",
+      "callsite": {
+        "arguments": [
+          {
+            "expression": "total",
+            "parameterIndex": 0
+          }
+        ],
+        "result": {
+          "kind": "assigned",
+          "expression": "receipt",
+          "awaited": false
+        }
+      },
+      "evidence": {
+        "status": "static",
+        "fileId": "src/order.ts",
+        "startLine": 15,
+        "endLine": 15,
+        "explanation": "TypeScript getResolvedSignature 将此位置解析到 Receipt.render。",
+        "snippetId": "snippet:src/order.ts:checkout@12"
+      }
+    },
+    {
+      "id": "calls:src/order.ts:checkout@12:534",
+      "source": "src/order.ts:checkout@12",
+      "target": "src/audit.ts:Audit.render@2",
+      "kind": "calls",
+      "callsite": {
+        "arguments": [
+          {
+            "expression": "receipt",
+            "parameterIndex": 0
+          }
+        ],
+        "result": {
+          "kind": "returned",
+          "awaited": false
+        }
+      },
+      "evidence": {
+        "status": "static",
+        "fileId": "src/order.ts",
+        "startLine": 16,
+        "endLine": 16,
+        "explanation": "TypeScript getResolvedSignature 将此位置解析到 Audit.render。",
+        "snippetId": "snippet:src/order.ts:checkout@12"
+      }
+    },
+    {
+      "id": "calls:src/pricing.ts:sumLines@3:224",
+      "source": "src/pricing.ts:sumLines@3",
+      "target": "src/pricing.ts:sumLines@3",
+      "kind": "calls",
+      "callsite": {
+        "arguments": [
+          {
+            "expression": "lines",
+            "parameterIndex": 0
+          },
+          {
+            "expression": "index + 1",
+            "parameterIndex": 1
+          }
+        ],
+        "result": {
+          "kind": "expression",
+          "expression": "lines[index].price * lines[index].quantity + sumLines(lines, index + 1)",
+          "awaited": false
+        }
+      },
+      "evidence": {
+        "status": "static",
+        "fileId": "src/pricing.ts",
+        "startLine": 5,
+        "endLine": 5,
+        "explanation": "TypeScript getResolvedSignature 将此位置解析到 sumLines。",
+        "snippetId": "snippet:src/pricing.ts:sumLines@3"
+      }
+    },
+    {
+      "id": "calls:src/pricing.ts:calculate@12:428",
+      "source": "src/pricing.ts:calculate@12",
+      "target": "src/pricing.ts:roundMoney@8",
+      "kind": "calls",
+      "callsite": {
+        "arguments": [
+          {
+            "expression": "sumLines(lines) * (1 - discount)",
+            "parameterIndex": 0
+          }
+        ],
+        "result": {
+          "kind": "returned",
+          "awaited": false
+        }
+      },
+      "evidence": {
+        "status": "static",
+        "fileId": "src/pricing.ts",
+        "startLine": 13,
+        "endLine": 13,
+        "explanation": "TypeScript getResolvedSignature 将此位置解析到 roundMoney。",
+        "snippetId": "snippet:src/pricing.ts:calculate@12"
+      }
+    },
+    {
+      "id": "calls:src/pricing.ts:calculate@12:440",
+      "source": "src/pricing.ts:calculate@12",
+      "target": "src/pricing.ts:sumLines@3",
+      "kind": "calls",
+      "callsite": {
+        "arguments": [
+          {
+            "expression": "lines",
+            "parameterIndex": 0
+          }
+        ],
+        "result": {
+          "kind": "expression",
+          "expression": "sumLines(lines) * (1 - discount)",
+          "awaited": false
+        }
+      },
+      "evidence": {
+        "status": "static",
+        "fileId": "src/pricing.ts",
+        "startLine": 13,
+        "endLine": 13,
+        "explanation": "TypeScript getResolvedSignature 将此位置解析到 sumLines。",
+        "snippetId": "snippet:src/pricing.ts:calculate@12"
+      }
+    }
+  ],
+  "features": [
+    {
+      "id": "checkout",
+      "name": "订单结算",
+      "description": "从 checkout 入口开始：校验商品，应用折扣，生成收据并添加审计标记。连线表示静态调用，不代表运行时间线。",
+      "origin": "ai",
+      "entryNodeIds": [
+        "src/order.ts:checkout@12"
+      ],
+      "nodeIds": [
+        "src/order.ts:checkout@12",
+        "src/order.ts:validateOrder@5",
+        "src/pricing.ts:calculate@12",
+        "src/pricing.ts:sumLines@3",
+        "src/pricing.ts:roundMoney@8",
+        "src/receipt.ts:Receipt.render@2",
+        "src/audit.ts:Audit.render@2"
+      ]
+    },
+    {
+      "id": "pricing",
+      "name": "价格计算",
+      "description": "沿 calculate 查看折扣与金额处理，展开 sumLines 的自调用了解递归终止条件。",
+      "origin": "ai",
+      "entryNodeIds": [
+        "src/pricing.ts:calculate@12"
+      ],
+      "nodeIds": [
+        "src/pricing.ts:calculate@12",
+        "src/pricing.ts:sumLines@3",
+        "src/pricing.ts:roundMoney@8"
+      ]
+    },
+    {
+      "id": "receipt",
+      "name": "收据与审计",
+      "description": "两个类都提供 render 方法，但符号身份不同。分别查看它们的输入和格式化职责。",
+      "origin": "ai",
+      "entryNodeIds": [
+        "src/order.ts:checkout@12"
+      ],
+      "nodeIds": [
+        "src/order.ts:checkout@12",
+        "src/receipt.ts:Receipt.render@2",
+        "src/audit.ts:Audit.render@2"
+      ]
+    },
+    {
+      "id": "extension",
+      "name": "扩展回调",
+      "description": "runExtension 接受外部回调。由于目标依赖调用方，地图只记录未解析说明，不虚构目标。",
+      "origin": "ai",
+      "entryNodeIds": [
+        "src/order.ts:runExtension@19"
+      ],
+      "nodeIds": [
+        "src/order.ts:runExtension@19"
+      ]
+    }
+  ],
+  "snippets": [
+    {
+      "id": "snippet:src/order.ts:order.ts@1",
+      "fileId": "src/order.ts",
+      "startLine": 1,
+      "endLine": 22,
+      "code": "import { calculate, type Line } from './pricing';\nimport { Receipt } from './receipt';\nimport { Audit } from './audit';\n\nexport function validateOrder(lines: Line[]): void {\n  if (lines.length === 0) throw new Error('Empty order');\n  for (const line of lines) {\n    if (line.price < 0 || line.quantity < 1) throw new Error('Invalid line');\n  }\n}\n\nexport function checkout(lines: Line[], discount = 0): string {\n  validateOrder(lines);\n  const total = calculate(lines, discount);\n  const receipt = new Receipt().render(total);\n  return new Audit().render(receipt);\n}\n\nexport function runExtension(extension: (value: string) => string): string {\n  return extension('checkout');\n}\n"
+    },
+    {
+      "id": "snippet:src/order.ts:validateOrder@5",
+      "fileId": "src/order.ts",
+      "startLine": 5,
+      "endLine": 10,
+      "code": "export function validateOrder(lines: Line[]): void {\n  if (lines.length === 0) throw new Error('Empty order');\n  for (const line of lines) {\n    if (line.price < 0 || line.quantity < 1) throw new Error('Invalid line');\n  }\n}"
+    },
+    {
+      "id": "snippet:src/order.ts:checkout@12",
+      "fileId": "src/order.ts",
+      "startLine": 12,
+      "endLine": 17,
+      "code": "export function checkout(lines: Line[], discount = 0): string {\n  validateOrder(lines);\n  const total = calculate(lines, discount);\n  const receipt = new Receipt().render(total);\n  return new Audit().render(receipt);\n}"
+    },
+    {
+      "id": "snippet:src/order.ts:runExtension@19",
+      "fileId": "src/order.ts",
+      "startLine": 19,
+      "endLine": 21,
+      "code": "export function runExtension(extension: (value: string) => string): string {\n  return extension('checkout');\n}"
+    },
+    {
+      "id": "snippet:src/pricing.ts:pricing.ts@1",
+      "fileId": "src/pricing.ts",
+      "startLine": 1,
+      "endLine": 15,
+      "code": "export type Line = { name: string; price: number; quantity: number };\n\nexport function sumLines(lines: Line[], index = 0): number {\n  if (index >= lines.length) return 0;\n  return lines[index].price * lines[index].quantity + sumLines(lines, index + 1);\n}\n\nexport function roundMoney(value: number): number {\n  return Math.round(value * 100) / 100;\n}\n\nexport function calculate(lines: Line[], discount: number): number {\n  return roundMoney(sumLines(lines) * (1 - discount));\n}\n"
+    },
+    {
+      "id": "snippet:src/pricing.ts:sumLines@3",
+      "fileId": "src/pricing.ts",
+      "startLine": 3,
+      "endLine": 6,
+      "code": "export function sumLines(lines: Line[], index = 0): number {\n  if (index >= lines.length) return 0;\n  return lines[index].price * lines[index].quantity + sumLines(lines, index + 1);\n}"
+    },
+    {
+      "id": "snippet:src/pricing.ts:roundMoney@8",
+      "fileId": "src/pricing.ts",
+      "startLine": 8,
+      "endLine": 10,
+      "code": "export function roundMoney(value: number): number {\n  return Math.round(value * 100) / 100;\n}"
+    },
+    {
+      "id": "snippet:src/pricing.ts:calculate@12",
+      "fileId": "src/pricing.ts",
+      "startLine": 12,
+      "endLine": 14,
+      "code": "export function calculate(lines: Line[], discount: number): number {\n  return roundMoney(sumLines(lines) * (1 - discount));\n}"
+    },
+    {
+      "id": "snippet:src/receipt.ts:receipt.ts@1",
+      "fileId": "src/receipt.ts",
+      "startLine": 1,
+      "endLine": 8,
+      "code": "export class Receipt {\n  render(total: number): string {\n    return `Order total: ${total.toFixed(2)}`;\n  }\n}\n\nexport const literalHtml = '<script>globalThis.codeMapInjected = true</script>';\n"
+    },
+    {
+      "id": "snippet:src/receipt.ts:Receipt@1",
+      "fileId": "src/receipt.ts",
+      "startLine": 1,
+      "endLine": 5,
+      "code": "export class Receipt {\n  render(total: number): string {\n    return `Order total: ${total.toFixed(2)}`;\n  }\n}"
+    },
+    {
+      "id": "snippet:src/receipt.ts:Receipt.render@2",
+      "fileId": "src/receipt.ts",
+      "startLine": 2,
+      "endLine": 4,
+      "code": "  render(total: number): string {\n    return `Order total: ${total.toFixed(2)}`;\n  }"
+    },
+    {
+      "id": "snippet:src/audit.ts:audit.ts@1",
+      "fileId": "src/audit.ts",
+      "startLine": 1,
+      "endLine": 6,
+      "code": "export class Audit {\n  render(message: string): string {\n    return `[audit] ${message}`;\n  }\n}\n"
+    },
+    {
+      "id": "snippet:src/audit.ts:Audit@1",
+      "fileId": "src/audit.ts",
+      "startLine": 1,
+      "endLine": 5,
+      "code": "export class Audit {\n  render(message: string): string {\n    return `[audit] ${message}`;\n  }\n}"
+    },
+    {
+      "id": "snippet:src/audit.ts:Audit.render@2",
+      "fileId": "src/audit.ts",
+      "startLine": 2,
+      "endLine": 4,
+      "code": "  render(message: string): string {\n    return `[audit] ${message}`;\n  }"
+    }
+  ],
+  "analysis": {
+    "coverage": "partial",
+    "scope": "检查 examples/checkout/src 下四个 TypeScript 文件中的命名函数、类、方法和直接调用；不执行项目。",
+    "excluded": [
+      "TypeScript 标准库实现",
+      "构造器调用与运行时行为"
+    ],
+    "limitations": [
+      "功能名称与说明为 AI 对已核对源码的归纳。",
+      "没有断言所有运行时目标或执行顺序；传入回调未解析。"
+    ],
+    "unresolvedCalls": [
+      {
+        "nodeId": "src/order.ts:runExtension@19",
+        "fileId": "src/order.ts",
+        "startLine": 20,
+        "endLine": 20,
+        "reason": "传入的回调目标在运行时决定；没有为它猜造调用边。"
+      },
+      {
+        "nodeId": "src/pricing.ts:roundMoney@8",
+        "fileId": "src/pricing.ts",
+        "startLine": 9,
+        "endLine": 9,
+        "reason": "标准库调用位于本次项目源码范围之外。"
+      },
+      {
+        "nodeId": "src/receipt.ts:Receipt.render@2",
+        "fileId": "src/receipt.ts",
+        "startLine": 3,
+        "endLine": 3,
+        "reason": "标准库调用位于本次项目源码范围之外。"
+      }
+    ]
+  }
+}

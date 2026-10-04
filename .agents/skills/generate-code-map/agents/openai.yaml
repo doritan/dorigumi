@@ -1,0 +1,4 @@
+interface:
+  display_name: "Generate Code Map"
+  short_description: "Analyze source code into evidence-backed code maps"
+  default_prompt: "使用 $generate-code-map 分析这个项目，生成可导入网页的 .codemap.json，解释主要功能与方法调用关系。"
