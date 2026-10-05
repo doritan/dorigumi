@@ -22,6 +22,7 @@ describe("RecentPlayback", () => {
     expect(link).toHaveTextContent("第 2 集 · 2:04");
     expect(link.getAttribute("href")).toContain("/watch/42/2?sourceId=age");
     expect(screen.getByRole("link", { name: /查看全部/ })).toHaveAttribute("href", "/history");
+    expect(screen.queryByRole("button", { name: /删除/ })).not.toBeInTheDocument();
     expect(screen.getByRole("progressbar")).toHaveAttribute("value", "124");
     vi.mocked(useAuth).mockReturnValue({ status: "anonymous", user: null } as ReturnType<typeof useAuth>);
     view.rerender(<MemoryRouter><RecentPlayback /></MemoryRouter>);

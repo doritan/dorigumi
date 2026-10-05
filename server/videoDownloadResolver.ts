@@ -57,7 +57,7 @@ export function assertDownloadEpisodeUrl(sourceId: string, value: string): strin
   } catch {
     throw new Error("分集地址无效");
   }
-  if (url.origin !== rule.origin || !rule.path.test(url.pathname) || url.search || url.hash) {
+  if (url.origin !== rule.origin || url.username || url.password || !rule.path.test(url.pathname) || url.search || url.hash) {
     throw new Error("分集地址不属于所选视频源");
   }
   return url.href;
@@ -89,10 +89,44 @@ export async function closeDownloadBrowser(): Promise<void> {
   if (current) await (await current).close();
 }
 
-export async function resolveDownloadMedia(sourceId: string, episodeUrl: string, signal?: AbortSignal): Promise<DownloadMedia> {
+// Playback and downloads share discovery; playback excludes the short-video
+// compatibility fallback because it cannot reliably distinguish ads.
+export async function resolveEpisodeMedia(sourceId: string, episodeUrl: string, signal?: AbortSignal,
+  options: { allowShortVideo?: boolean } = {}): Promise<DownloadMedia> {
+  signal?.throwIfAborted();
   const url = assertDownloadEpisodeUrl(sourceId, episodeUrl);
   if (!(await isPublicHttpsUrl(url))) throw new Error("播放页地址不可访问");
 
+  return (await discoverMedia(url, signal, options.allowShortVideo !== false)).media;
+}
+
+// AGE's publicly published iframe can be loaded directly on the independent
+// node, with its normal episode Referer. No guessed API or decoded secret.
+export async function assertAgePlayerUrl(value: string, publicUrl = isPublicHttpsUrl): Promise<URL> {
+  const player = new URL(value);
+  if (value.length > 4096 || player.origin !== "https://jx.wuzhoupai.com:8443" || player.username || player.password ||
+      player.pathname !== "/vip/" || player.hash || !player.searchParams.get("url") ||
+      [...player.searchParams.keys()].some(key => key !== "url") || !await publicUrl(player.href)) {
+    throw new Error("AGE 公开播放器不受支持");
+  }
+  return player;
+}
+
+export async function resolveAgePlayerMedia(episodeUrl: string, signal: AbortSignal | undefined, iframeUrl: string) {
+  let stage = "episode_validation";
+  try {
+    signal?.throwIfAborted();
+    const episode = assertDownloadEpisodeUrl("age", episodeUrl);
+    stage = "public_player_validation";
+    const player = await assertAgePlayerUrl(iframeUrl);
+    stage = "browser_discovery";
+    return await discoverMedia(player.href, signal, false, episode);
+  } catch {
+    throw Object.assign(new Error("AGE 公开播放器解析失败"), { stage });
+  }
+}
+
+async function discoverMedia(url: string, signal?: AbortSignal, allowShortVideo = true, referer?: string) {
   const browser = await getBrowser();
   const context = await browser.newContext({
     acceptDownloads: false,
@@ -106,6 +140,7 @@ export async function resolveDownloadMedia(sourceId: string, episodeUrl: string,
   signal?.addEventListener("abort", closeOnAbort, { once: true });
 
   try {
+    signal?.throwIfAborted();
     await context.route("**/*", async (route) => {
       const requestUrl = route.request().url();
       if (requestUrl.startsWith("data:") || requestUrl.startsWith("blob:")) {
@@ -126,7 +161,8 @@ export async function resolveDownloadMedia(sourceId: string, episodeUrl: string,
     page.on("response", (response) => {
       if (/\.m3u8(?:[?#]|$)/i.test(response.url())) hlsSeen = true;
     });
-    await page.goto(url, { waitUntil: "domcontentloaded", timeout: 30_000 });
+    const navigation = await page.goto(url, { waitUntil: "domcontentloaded", timeout: 30_000, ...(referer ? { referer } : {}) });
+    if (navigation && navigation.status() >= 400) throw new Error("公开播放器不可用");
     const userAgent = await page.evaluate(() => navigator.userAgent);
     const deadline = Date.now() + 30_000;
     let shortVideo: { url: string; referer: string; duration: number } | null = null;
@@ -147,7 +183,8 @@ export async function resolveDownloadMedia(sourceId: string, episodeUrl: string,
           if (!/^https:\/\//i.test(video.url) || !/\.mp4(?:[?#]|$)/i.test(video.url)) continue;
           const duration = Number.isFinite(video.duration) ? video.duration : 0;
           if (duration >= 180 && video.width > 0 && await isPublicHttpsUrl(video.url)) {
-            return { url: video.url, referer: new URL(frame.url()).origin + "/", userAgent };
+            return { media: { url: video.url, referer: new URL(frame.url()).origin + "/", userAgent },
+              video: { duration, width: video.width } };
           }
           if (duration >= 60 && (!shortVideo || duration > shortVideo.duration)) {
             shortVideo = { url: video.url, referer: new URL(frame.url()).origin + "/", duration };
@@ -157,12 +194,17 @@ export async function resolveDownloadMedia(sourceId: string, episodeUrl: string,
       await page.waitForTimeout(500);
     }
     if (signal?.aborted) throw new Error("下载已取消");
-    if (shortVideo && await isPublicHttpsUrl(shortVideo.url)) {
-      return { url: shortVideo.url, referer: shortVideo.referer, userAgent };
+    if (allowShortVideo && shortVideo && await isPublicHttpsUrl(shortVideo.url)) {
+      return { media: { url: shortVideo.url, referer: shortVideo.referer, userAgent },
+        video: { duration: shortVideo.duration, width: 0 } };
     }
     throw new Error(hlsSeen ? "当前线路提供 HLS，暂不能生成 MP4" : "未找到可下载的正片 MP4");
   } finally {
     signal?.removeEventListener("abort", closeOnAbort);
     await context.close();
   }
+}
+
+export function resolveDownloadMedia(sourceId: string, episodeUrl: string, signal?: AbortSignal): Promise<DownloadMedia> {
+  return resolveEpisodeMedia(sourceId, episodeUrl, signal);
 }

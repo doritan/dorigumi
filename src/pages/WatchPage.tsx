@@ -8,6 +8,7 @@ import {
 } from "../api/client";
 import { StateBlock } from "../components/StateBlock";
 import { createDownloadJob } from "../api/downloads";
+import { resolveNativePlayback } from "../api/nativePlayback";
 import { ResumePlayer } from "../components/ResumePlayer";
 import { WatchSourcePicker } from "../components/WatchSourcePicker";
 import { loadSourceEpisodes, sourceEpisodeNumber } from "../lib/playback/sourceEpisodes";
@@ -91,6 +92,8 @@ export function WatchPage() {
   const [loadedSourceKey, setLoadedSourceKey] = useState("");
   const [resolvedKey, setResolvedKey] = useState("");
   const positionRef = useRef<number | undefined>(undefined);
+  const nativeRetries = useRef({ key: "", count: 0 });
+  const [iframeFallbackKey, setIframeFallbackKey] = useState("");
   const sourceKey = `${sourceId}:${detailUrl}`;
   const manualSourceUrl = searchParams.get("sourceEpisodeUrl");
   const resumeAtValue = (location.state as { resumeAt?: number } | null)?.resumeAt;
@@ -188,6 +191,8 @@ export function WatchPage() {
     return pickSourceEpisode(sourceEpisodesState.data, currentEpisode);
   }, [currentEpisode, sourceEpisodesState, loadedSourceKey, sourceKey, manualSourceUrl]);
   const playbackRequestKey = `${sourceKey}:${currentEpisode?.id}:${sourceEpisode?.url}:${playbackReloadKey}`;
+  const playbackSelectionKey = `${auth.user?.id}:${sourceKey}:${currentEpisode?.id}:${sourceEpisode?.url}`;
+  const supportsNativeResume = sourceId === "age" || sourceId === "dmbus";
   const playbackReady = playbackState.status === "success" && resolvedKey === playbackRequestKey;
 
   useEffect(() => {
@@ -197,9 +202,13 @@ export function WatchPage() {
     }
 
     let active = true;
+    const abort = new AbortController();
     setPlaybackState(loadingState());
 
-    void resolveVideoEpisodeSource(sourceId, sourceEpisode.url)
+    const request = supportsNativeResume && iframeFallbackKey !== playbackSelectionKey
+      ? resolveNativePlayback(auth.client, sourceId, sourceEpisode.url, abort.signal)
+      : resolveVideoEpisodeSource(sourceId, sourceEpisode.url);
+    void request
       .then((data) => {
         if (active) {
           setResolvedKey(playbackRequestKey);
@@ -213,8 +222,9 @@ export function WatchPage() {
 
     return () => {
       active = false;
+      abort.abort();
     };
-  }, [auth.status, playbackReloadKey, sourceEpisode, sourceId, playbackRequestKey]);
+  }, [auth.client, auth.status, playbackReloadKey, sourceEpisode, sourceId, playbackRequestKey, playbackSelectionKey, supportsNativeResume, iframeFallbackKey]);
 
   useEffect(() => {
     if (
@@ -278,6 +288,12 @@ export function WatchPage() {
   }
 
   function refreshPlayback() {
+    nativeRetries.current = { key: playbackSelectionKey, count: 0 };
+    setIframeFallbackKey("");
+    reloadPlayback();
+  }
+
+  function reloadPlayback() {
     if (!sourceEpisode || playbackState.status === "loading") {
       return;
     }
@@ -285,6 +301,13 @@ export function WatchPage() {
     setShowMoreActions(false);
     setPlaybackReloadKey((currentKey) => currentKey + 1);
     navigate(`${location.pathname}${location.search}`, { replace: true, state: { resumeAt: positionRef.current } });
+  }
+
+  function retryNativePlayback() {
+    if (nativeRetries.current.key !== playbackSelectionKey) nativeRetries.current = { key: playbackSelectionKey, count: 0 };
+    nativeRetries.current.count++;
+    if (nativeRetries.current.count >= 2) setIframeFallbackKey(playbackSelectionKey);
+    reloadPlayback();
   }
 
   async function queueDownload(
@@ -482,7 +505,8 @@ export function WatchPage() {
             ) : null}
 
             {playbackState.status === "error" ? (
-              <div className="watch-player-placeholder">播放地址解析失败，请稍后重试。</div>
+              <div className="watch-player-placeholder" role="alert">{playbackState.error.message.includes("登录")
+                ? playbackState.error.message : "播放地址解析失败，请稍后重试。"}</div>
             ) : null}
 
             {playbackReady && playbackState.status === "success" && auth.user && sourceEpisode ? (
@@ -490,11 +514,15 @@ export function WatchPage() {
                 client={auth.client} record={{ user_id: auth.user.id, subject_id: anime.id, episode_id: currentEpisode.id,
                   episode_sort: currentEpisode.sort, title: anime.title, cover: anime.cover, source_id: sourceId,
                   detail_url: detailUrl, source_label: sourceLabel, resource_title: resourceTitle,
-                  source_episode_url: manualSourceUrl ? sourceEpisode.url : null }}
+                  source_episode_url: sourceEpisode.url }}
                 isHls={isHlsPlayback} videoUrl={videoUrl} title={`${anime.title} ${episodeLabel(currentEpisode)}`}
                 iframeUrl={playbackState.data.kind === "iframe" ? playbackState.data.iframeUrl : undefined}
-                resumeAt={resumeAt} onPosition={(position) => { positionRef.current = position; }} />
+                resumeAt={resumeAt} allowLegacyResume={!manualSourceUrl}
+                onPlaybackError={supportsNativeResume && playbackState.data.kind === "video" ? retryNativePlayback : undefined}
+                onPosition={(position) => { positionRef.current = position; }} />
             ) : null}
+            {playbackReady && playbackState.status === "success" && supportsNativeResume && playbackState.data.kind === "iframe"
+              ? <p className="playback-sync-note" role="status">此线路仅记录集数，暂不支持按时间续播。</p> : null}
           </section>
           <div className="watch-source-bar">
             <div>

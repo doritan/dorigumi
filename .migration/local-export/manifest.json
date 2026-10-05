@@ -1,0 +1,3018 @@
+{
+  "format": "dorigumi-codex-cloud-migration/v1",
+  "date": "2026-10-05",
+  "source_workspace": "D:\\dorigumi",
+  "source_repository": "D:\\dorigumi\\dorigumi",
+  "branch": "main",
+  "commit": "6ca16105a0351f42db5a5e3e663801b0520e2e0a",
+  "remote": "https://github.com/doritan/dorigumi.git",
+  "source_was_clean": true,
+  "tracked_file_count": 162,
+  "source_files": [
+    {
+      "source": "D:\\dorigumi\\dorigumi\\.gitattributes",
+      "path": "repo/.gitattributes",
+      "source_sha256": "1a1dbe176bc233b499d35a57db7513f2941c99ab9759f177830c9149be99005b"
+    },
+    {
+      "source": "D:\\dorigumi\\dorigumi\\.gitignore",
+      "path": "repo/.gitignore",
+      "source_sha256": "72f3b131d97865d24dddb8e007bad1731ad8f457994532de996307438c1abd51"
+    },
+    {
+      "source": "D:\\dorigumi\\dorigumi\\LICENSE",
+      "path": "repo/LICENSE",
+      "source_sha256": "1920e697ba295d7d5efeb2f5b60b156988951574ba7aa8f3301137a932708562"
+    },
+    {
+      "source": "D:\\dorigumi\\dorigumi\\deploy\\build-production.mjs",
+      "path": "repo/deploy/build-production.mjs",
+      "source_sha256": "2a0a413f28dcd29577c543732843308a470116f78d45a2f2ffcb98c56ded49e6"
+    },
+    {
+      "source": "D:\\dorigumi\\dorigumi\\deploy\\dorigumi-chromium.apparmor",
+      "path": "repo/deploy/dorigumi-chromium.apparmor",
+      "source_sha256": "4a0771662ff7496c9ee11438c394ed5f8b428f92ca2c06e664a33270899ac777"
+    },
+    {
+      "source": "D:\\dorigumi\\dorigumi\\deploy\\dorigumi-libvio-refresh.service",
+      "path": "repo/deploy/dorigumi-libvio-refresh.service",
+      "source_sha256": "8bc7783d3a000897a69001a2b037e313b410c7513e81633732874e4a10872525"
+    },
+    {
+      "source": "D:\\dorigumi\\dorigumi\\deploy\\dorigumi-libvio-refresh.timer",
+      "path": "repo/deploy/dorigumi-libvio-refresh.timer",
+      "source_sha256": "69542d7e9e6b8f10a6ab9b4d1ad5513c8e2f50a9cbd198a8ab164975d9a6d522"
+    },
+    {
+      "source": "D:\\dorigumi\\dorigumi\\deploy\\dorigumi.service",
+      "path": "repo/deploy/dorigumi.service",
+      "source_sha256": "034bbd32cfbf0959f22c229a899d4cf59b0c68aaf3a06f3c0eebef51336a4656"
+    },
+    {
+      "source": "D:\\dorigumi\\dorigumi\\deploy\\downloads.conf",
+      "path": "repo/deploy/downloads.conf",
+      "source_sha256": "cdf573534c8a085435fad55838086e4b4c3ce9047f5e924b5579e8a6c2b34799"
+    },
+    {
+      "source": "D:\\dorigumi\\dorigumi\\deploy\\nginx-dorigumi.conf",
+      "path": "repo/deploy/nginx-dorigumi.conf",
+      "source_sha256": "1c379223616862226c0ca2eadbfb570987969aa3c49c14ee41d70c300487aee5"
+    },
+    {
+      "source": "D:\\dorigumi\\dorigumi\\design-qa.md",
+      "path": "repo/design-qa.md",
+      "source_sha256": "f6a288b7515d0f72925c4fd7e05d054e255f1688472ff9669d84e7416e4595e2"
+    },
+    {
+      "source": "D:\\dorigumi\\dorigumi\\dist-server\\dorilogo.png",
+      "path": "repo/dist-server/dorilogo.png",
+      "source_sha256": "9b01217b25acc2e1812b6091f81001a35e2e446d142eca827d713705e2e3c649"
+    },
+    {
+      "source": "D:\\dorigumi\\dorigumi\\dist-server\\favicon.ico",
+      "path": "repo/dist-server/favicon.ico",
+      "source_sha256": "961eab0ce5e98aaa3d74b30970a2fa72f665fcba306c82b29ba18cac84fca960"
+    },
+    {
+      "source": "D:\\dorigumi\\dorigumi\\dist-server\\node-server.mjs",
+      "path": "repo/dist-server/node-server.mjs",
+      "source_sha256": "7342243c2c4e82a8357c1f2fc0f72adb5a21d895b799ca0bba7b21e87199e982"
+    },
+    {
+      "source": "D:\\dorigumi\\dorigumi\\dist-server\\profilepic.jpg",
+      "path": "repo/dist-server/profilepic.jpg",
+      "source_sha256": "cfacd0c5ab76fb266a3362c669eb632597f3947f0a6addc3755f461ff378c4bb"
+    },
+    {
+      "source": "D:\\dorigumi\\dorigumi\\docs\\following-updates-mvp.md",
+      "path": "repo/docs/following-updates-mvp.md",
+      "source_sha256": "83be11b3838a55d9e8c2afa18c920ca1c17380156e0c133df7a306b851801f31"
+    },
+    {
+      "source": "D:\\dorigumi\\dorigumi\\docs\\playback-progress-and-source-switching.md",
+      "path": "repo/docs/playback-progress-and-source-switching.md",
+      "source_sha256": "8dbe248312f6290a8536ce62246b26547b8b0a9bd6ae15a42dc3824e73bb3f25"
+    },
+    {
+      "source": "D:\\dorigumi\\dorigumi\\docs\\subject-data-fallback.md",
+      "path": "repo/docs/subject-data-fallback.md",
+      "source_sha256": "513f01fda12331cf7e440ac4c9ff04223f2354c7e0d2a438cac4c371f59563f7"
+    },
+    {
+      "source": "D:\\dorigumi\\dorigumi\\docs\\summary-toggle-release.md",
+      "path": "repo/docs/summary-toggle-release.md",
+      "source_sha256": "fba504fc51d3c61c16cf785855d79e72ce8cfe0f23e3c28c5541c29d4d40ee07"
+    },
+    {
+      "source": "D:\\dorigumi\\dorigumi\\docs\\superpowers\\plans\\2026-06-28-dorigumi-phase-1-implementation.md",
+      "path": "repo/docs/superpowers/plans/2026-06-28-dorigumi-phase-1-implementation.md",
+      "source_sha256": "cc4179264971b647f7f9e9e9699b1f6e28276ce18539ae4f8ac2d57b368ddda6"
+    },
+    {
+      "source": "D:\\dorigumi\\dorigumi\\docs\\superpowers\\plans\\2026-06-29-dorigumi-phase-2-auth-following-implementation.md",
+      "path": "repo/docs/superpowers/plans/2026-06-29-dorigumi-phase-2-auth-following-implementation.md",
+      "source_sha256": "cde3f76f212afc427cc93ebfd5aae9253f416a4e4252b21b540d34d8fc5f4fb9"
+    },
+    {
+      "source": "D:\\dorigumi\\dorigumi\\docs\\superpowers\\plans\\2026-06-30-following-wish-status-implementation.md",
+      "path": "repo/docs/superpowers/plans/2026-06-30-following-wish-status-implementation.md",
+      "source_sha256": "88680fff2c88c44890409951ecc5c4195bafe76d5a1507ae3789f2786f086a98"
+    },
+    {
+      "source": "D:\\dorigumi\\dorigumi\\docs\\superpowers\\plans\\2026-06-30-playback-enlienli-deploy-implementation.md",
+      "path": "repo/docs/superpowers/plans/2026-06-30-playback-enlienli-deploy-implementation.md",
+      "source_sha256": "0659133405ba2393d673965dec7ecd09aa673ff28598b4aad06e8f2cac8fc1aa"
+    },
+    {
+      "source": "D:\\dorigumi\\dorigumi\\docs\\superpowers\\plans\\2026-06-30-subject-detail-bulk-episode-and-metadata-implementation.md",
+      "path": "repo/docs/superpowers/plans/2026-06-30-subject-detail-bulk-episode-and-metadata-implementation.md",
+      "source_sha256": "990cb95469c9ac87d67d61b8beef2d394baaf9d06e16ff2f52b12a0aa46212ca"
+    },
+    {
+      "source": "D:\\dorigumi\\dorigumi\\docs\\superpowers\\plans\\2026-07-01-invite-code-admin-implementation.md",
+      "path": "repo/docs/superpowers/plans/2026-07-01-invite-code-admin-implementation.md",
+      "source_sha256": "683a82bbe3a6aba4d686c72a883074099ea7abdca07d983281cfc6d1ff401afa"
+    },
+    {
+      "source": "D:\\dorigumi\\dorigumi\\docs\\superpowers\\specs\\2026-06-28-dorigumi-phase-1-design.md",
+      "path": "repo/docs/superpowers/specs/2026-06-28-dorigumi-phase-1-design.md",
+      "source_sha256": "a651696fefb67ffb54b3479b62d8e5040dc1834228edfafd4d928a73525e1ed5"
+    },
+    {
+      "source": "D:\\dorigumi\\dorigumi\\docs\\superpowers\\specs\\2026-06-29-dorigumi-phase-2-auth-following-design.md",
+      "path": "repo/docs/superpowers/specs/2026-06-29-dorigumi-phase-2-auth-following-design.md",
+      "source_sha256": "c11134680e6bc7c3afaeafe631d0827c7c0f087ab72e642deb5d9c0da0124c95"
+    },
+    {
+      "source": "D:\\dorigumi\\dorigumi\\docs\\superpowers\\specs\\2026-06-30-following-wish-status-design.md",
+      "path": "repo/docs/superpowers/specs/2026-06-30-following-wish-status-design.md",
+      "source_sha256": "9c33c59ecedd81ef8217ae447183ce7e5590a2a8c25fddb1ce2a453e0783cd6a"
+    },
+    {
+      "source": "D:\\dorigumi\\dorigumi\\docs\\superpowers\\specs\\2026-06-30-subject-detail-bulk-episode-and-metadata-design.md",
+      "path": "repo/docs/superpowers/specs/2026-06-30-subject-detail-bulk-episode-and-metadata-design.md",
+      "source_sha256": "fdac616b188d1614fe2d8589f1b09b29d32b346bebe32e0d7ce0c48c44a52bc3"
+    },
+    {
+      "source": "D:\\dorigumi\\dorigumi\\docs\\superpowers\\specs\\2026-07-01-invite-code-admin-design.md",
+      "path": "repo/docs/superpowers/specs/2026-07-01-invite-code-admin-design.md",
+      "source_sha256": "719980ec850cd7f0b39ef19345d0852fbc8e4c963f9c28b1f674cad37ac8b6da"
+    },
+    {
+      "source": "D:\\dorigumi\\dorigumi\\docs\\video-download-feasibility.md",
+      "path": "repo/docs/video-download-feasibility.md",
+      "source_sha256": "efeccb252ca5113f879af34acc41f689cb634120f20bea5e06a2343904974456"
+    },
+    {
+      "source": "D:\\dorigumi\\dorigumi\\docs\\video-playback-architecture.md",
+      "path": "repo/docs/video-playback-architecture.md",
+      "source_sha256": "e7388d342736b12e2f490783d505c1ee137f12133c8adc0fb5aa04303c571a7b"
+    },
+    {
+      "source": "D:\\dorigumi\\dorigumi\\functions\\_lib\\bangumi.ts",
+      "path": "repo/functions/_lib/bangumi.ts",
+      "source_sha256": "094851f608c2021f47e21b22c2ab7d899cef45fa60fa7c60ea5d4f5992b1a90e"
+    },
+    {
+      "source": "D:\\dorigumi\\dorigumi\\functions\\_lib\\http.ts",
+      "path": "repo/functions/_lib/http.ts",
+      "source_sha256": "c5ade06a7697464c15919d7c649b32fc11ebf423bbffc2a3b95e699ff0ba910d"
+    },
+    {
+      "source": "D:\\dorigumi\\dorigumi\\functions\\_lib\\subjectData.test.ts",
+      "path": "repo/functions/_lib/subjectData.test.ts",
+      "source_sha256": "59f8368d04658458e5dd82217c6635fb2138b50263c8355d045f71843f795432"
+    },
+    {
+      "source": "D:\\dorigumi\\dorigumi\\functions\\_lib\\subjectData.ts",
+      "path": "repo/functions/_lib/subjectData.ts",
+      "source_sha256": "87ebb005e24467cc15a56edfafc2b8e00363690726f94c0f6afa964aa433ef63"
+    },
+    {
+      "source": "D:\\dorigumi\\dorigumi\\functions\\_lib\\supabaseAdmin.ts",
+      "path": "repo/functions/_lib/supabaseAdmin.ts",
+      "source_sha256": "454acc68ab6b9c1eaffa7f1716bfc47009b7744cbf40566448bc7f3d09778f5d"
+    },
+    {
+      "source": "D:\\dorigumi\\dorigumi\\functions\\_lib\\videoSources.test.ts",
+      "path": "repo/functions/_lib/videoSources.test.ts",
+      "source_sha256": "632c08adf0942a05b0f5ac2be3083eceee74e7611a2bee2423c4ad1008c36e64"
+    },
+    {
+      "source": "D:\\dorigumi\\dorigumi\\functions\\_lib\\videoSources.ts",
+      "path": "repo/functions/_lib/videoSources.ts",
+      "source_sha256": "68628b466b023a2402430e7fb6a9db7de3319fca058c3711ce793735ec14ef36"
+    },
+    {
+      "source": "D:\\dorigumi\\dorigumi\\functions\\api\\auth\\invite-codes.test.ts",
+      "path": "repo/functions/api/auth/invite-codes.test.ts",
+      "source_sha256": "c6c5662f71ce10150c2853b8901633a1e4d323cdbbc24afe4ef24ddd56fb355e"
+    },
+    {
+      "source": "D:\\dorigumi\\dorigumi\\functions\\api\\auth\\invite-codes.ts",
+      "path": "repo/functions/api/auth/invite-codes.ts",
+      "source_sha256": "7aa4e95c3c7c2888eb01f8b74d698052d0229604a73751e1613ebb714cec23ab"
+    },
+    {
+      "source": "D:\\dorigumi\\dorigumi\\functions\\api\\auth\\register.test.ts",
+      "path": "repo/functions/api/auth/register.test.ts",
+      "source_sha256": "a03ee56596a6c44cf3b8e04eccb78d6ce38d69cc47f204ddcb2bf016f28c259f"
+    },
+    {
+      "source": "D:\\dorigumi\\dorigumi\\functions\\api\\auth\\register.ts",
+      "path": "repo/functions/api/auth/register.ts",
+      "source_sha256": "bc4d3cdce282fc85e9003ac8fb560ef3ad8eb6413cadc3907391d7e384916ecc"
+    },
+    {
+      "source": "D:\\dorigumi\\dorigumi\\functions\\api\\auth\\reset-password.test.ts",
+      "path": "repo/functions/api/auth/reset-password.test.ts",
+      "source_sha256": "e97786e4fb561428e3241a49e71d7dcd1dd279dd187be6b8714144f010e0fe38"
+    },
+    {
+      "source": "D:\\dorigumi\\dorigumi\\functions\\api\\auth\\reset-password.ts",
+      "path": "repo/functions/api/auth/reset-password.ts",
+      "source_sha256": "c0eb33c0b81ce555e6c39291585e55a5f8fcc58ed6b6224f1afab2438d17c170"
+    },
+    {
+      "source": "D:\\dorigumi\\dorigumi\\functions\\api\\bangumi-image.ts",
+      "path": "repo/functions/api/bangumi-image.ts",
+      "source_sha256": "13e8d85b75c46b808c7c98049664a6c5a5a61b01e3f1639fc1ef81d135d381de"
+    },
+    {
+      "source": "D:\\dorigumi\\dorigumi\\functions\\api\\recommendations.ts",
+      "path": "repo/functions/api/recommendations.ts",
+      "source_sha256": "b81dcc9c214ba289b2b37125a49f1ec65ab35223039f60fdcdfbb95dcef64fc1"
+    },
+    {
+      "source": "D:\\dorigumi\\dorigumi\\functions\\api\\routes.test.ts",
+      "path": "repo/functions/api/routes.test.ts",
+      "source_sha256": "3efdf1ff1b04e831225bf20418d5d74bbc9692052c66211b34fbcbb15f6dc654"
+    },
+    {
+      "source": "D:\\dorigumi\\dorigumi\\functions\\api\\schedule.ts",
+      "path": "repo/functions/api/schedule.ts",
+      "source_sha256": "9b0c8a480eca76aba54dd4d008352dd544f42079b385e596ac2f14e1711afc82"
+    },
+    {
+      "source": "D:\\dorigumi\\dorigumi\\functions\\api\\search.ts",
+      "path": "repo/functions/api/search.ts",
+      "source_sha256": "db05a6648e146e72c28471ea69503512d91a8a93064f9a1e734f5715e8db87cb"
+    },
+    {
+      "source": "D:\\dorigumi\\dorigumi\\functions\\api\\subjects\\[id].ts",
+      "path": "repo/functions/api/subjects/[id].ts",
+      "source_sha256": "133a5b202356b15534f2be24d8c843df1e5a1874333b034a6b5e43754a8c178b"
+    },
+    {
+      "source": "D:\\dorigumi\\dorigumi\\functions\\api\\subjects\\[id]\\comments.ts",
+      "path": "repo/functions/api/subjects/[id]/comments.ts",
+      "source_sha256": "9bebdf6f557533e4737ad6421f942c42ebdf961567f4cdcaa04c31951a047f31"
+    },
+    {
+      "source": "D:\\dorigumi\\dorigumi\\functions\\api\\video-sources.ts",
+      "path": "repo/functions/api/video-sources.ts",
+      "source_sha256": "4107261593de2b91f25c32b215a5d64ba3365ffc815421a959e9d585d592cf89"
+    },
+    {
+      "source": "D:\\dorigumi\\dorigumi\\functions\\api\\video-sources\\episodes.ts",
+      "path": "repo/functions/api/video-sources/episodes.ts",
+      "source_sha256": "a820ce588627e5f1bed361164879fe1159b29c4b52dff15884b94274bf592d24"
+    },
+    {
+      "source": "D:\\dorigumi\\dorigumi\\functions\\api\\video-sources\\proxy.test.ts",
+      "path": "repo/functions/api/video-sources/proxy.test.ts",
+      "source_sha256": "6500200be50a6be8dab1e8ef1c67a70aa7b885ea76e58dc330e1ac593e437901"
+    },
+    {
+      "source": "D:\\dorigumi\\dorigumi\\functions\\api\\video-sources\\proxy.ts",
+      "path": "repo/functions/api/video-sources/proxy.ts",
+      "source_sha256": "387a73c630cdc05da654deec3e90b4cd0fabb10c7d8ea5eb367cee12e2afad27"
+    },
+    {
+      "source": "D:\\dorigumi\\dorigumi\\functions\\api\\video-sources\\resolve.ts",
+      "path": "repo/functions/api/video-sources/resolve.ts",
+      "source_sha256": "0f156e600596d1d6d050eebd7d720757cb7dfd5b9a0a705b9c54293db587df05"
+    },
+    {
+      "source": "D:\\dorigumi\\dorigumi\\index.html",
+      "path": "repo/index.html",
+      "source_sha256": "e4b98a2824a2a1cfd68643aec49389b80eee12fbffc7978808393a94865d7551"
+    },
+    {
+      "source": "D:\\dorigumi\\dorigumi\\package.json",
+      "path": "repo/package.json",
+      "source_sha256": "d58dca74de1ebad2a66ec50e8bd422ce04a10d56b4d71e13494df1cd30428551"
+    },
+    {
+      "source": "D:\\dorigumi\\dorigumi\\pnpm-lock.yaml",
+      "path": "repo/pnpm-lock.yaml",
+      "source_sha256": "848be6e2d2bfd78e04f28894f2ab1ab52d1354ca50a434e86035a91ccd4d5e56"
+    },
+    {
+      "source": "D:\\dorigumi\\dorigumi\\pnpm-workspace.yaml",
+      "path": "repo/pnpm-workspace.yaml",
+      "source_sha256": "368fd9e50a46d5ca8af48e7eb08751063280a5d933be56ed5eed91e304cda90e"
+    },
+    {
+      "source": "D:\\dorigumi\\dorigumi\\public\\dorilogo.png",
+      "path": "repo/public/dorilogo.png",
+      "source_sha256": "9b01217b25acc2e1812b6091f81001a35e2e446d142eca827d713705e2e3c649"
+    },
+    {
+      "source": "D:\\dorigumi\\dorigumi\\public\\favicon.ico",
+      "path": "repo/public/favicon.ico",
+      "source_sha256": "961eab0ce5e98aaa3d74b30970a2fa72f665fcba306c82b29ba18cac84fca960"
+    },
+    {
+      "source": "D:\\dorigumi\\dorigumi\\public\\profilepic.jpg",
+      "path": "repo/public/profilepic.jpg",
+      "source_sha256": "cfacd0c5ab76fb266a3362c669eb632597f3947f0a6addc3755f461ff378c4bb"
+    },
+    {
+      "source": "D:\\dorigumi\\dorigumi\\scripts\\copy-server-deps.mjs",
+      "path": "repo/scripts/copy-server-deps.mjs",
+      "source_sha256": "df4365f1195b447be63cd2170e4b32982f04602280b7802c6cdf083ba4aefd31"
+    },
+    {
+      "source": "D:\\dorigumi\\dorigumi\\server\\downloadManager.test.ts",
+      "path": "repo/server/downloadManager.test.ts",
+      "source_sha256": "fccf5af62b4c60b8a3e885240b578c9e21637e10a8d6f3bf5fbd0d564c54bf59"
+    },
+    {
+      "source": "D:\\dorigumi\\dorigumi\\server\\downloadManager.ts",
+      "path": "repo/server/downloadManager.ts",
+      "source_sha256": "7271574b68e8689a513545fc86735b0a60fde037726e3367d35968796f9bff6f"
+    },
+    {
+      "source": "D:\\dorigumi\\dorigumi\\server\\downloadRoutes.test.ts",
+      "path": "repo/server/downloadRoutes.test.ts",
+      "source_sha256": "57393c377a98a1f9536f9e066a9734504bf9bd47dd2031c70b4120c324b8c93a"
+    },
+    {
+      "source": "D:\\dorigumi\\dorigumi\\server\\downloadRoutes.ts",
+      "path": "repo/server/downloadRoutes.ts",
+      "source_sha256": "7967db849ea2b137b9522e78f5c643b973bb7c5033d8981495d9731d5329cd38"
+    },
+    {
+      "source": "D:\\dorigumi\\dorigumi\\server\\node-server.test.ts",
+      "path": "repo/server/node-server.test.ts",
+      "source_sha256": "073dd2c8b66a8f691f219f02a1bda707af50623ed9ddd302128196109f0484e6"
+    },
+    {
+      "source": "D:\\dorigumi\\dorigumi\\server\\node-server.ts",
+      "path": "repo/server/node-server.ts",
+      "source_sha256": "543e9154d1497669de9e69bdd959404b9af035ab60069cd1eda5c2b21d0591fe"
+    },
+    {
+      "source": "D:\\dorigumi\\dorigumi\\server\\videoDownloadResolver.test.ts",
+      "path": "repo/server/videoDownloadResolver.test.ts",
+      "source_sha256": "c91f2b774aa7b604e3f818e25ead3a2c47376fbdb4a10eb901860ddd5fd03053"
+    },
+    {
+      "source": "D:\\dorigumi\\dorigumi\\server\\videoDownloadResolver.ts",
+      "path": "repo/server/videoDownloadResolver.ts",
+      "source_sha256": "af85689c742f6b0d7905f610a9d4fc63ef44d4c6795753244338cbc05e70e4fc"
+    },
+    {
+      "source": "D:\\dorigumi\\dorigumi\\src\\App.tsx",
+      "path": "repo/src/App.tsx",
+      "source_sha256": "51ddffe1ddd1ddd6ca24491d480f41c6a85cd494e7a8b3514499a27fa15f53ab"
+    },
+    {
+      "source": "D:\\dorigumi\\dorigumi\\src\\api\\client.test.ts",
+      "path": "repo/src/api/client.test.ts",
+      "source_sha256": "a0f06409376a02b3f6a2870e8ea7c34d2710a2074f975e1b958d7f8bce4b3051"
+    },
+    {
+      "source": "D:\\dorigumi\\dorigumi\\src\\api\\client.ts",
+      "path": "repo/src/api/client.ts",
+      "source_sha256": "27d64c7f7dee54ebf51537e514f24514307ecfc50abeec09020190a9747eb077"
+    },
+    {
+      "source": "D:\\dorigumi\\dorigumi\\src\\api\\downloads.ts",
+      "path": "repo/src/api/downloads.ts",
+      "source_sha256": "49ada300fe2e80f263461e357c7352ad5a908c626922142ce7a4a6b138128247"
+    },
+    {
+      "source": "D:\\dorigumi\\dorigumi\\src\\components\\AnimeCard.test.tsx",
+      "path": "repo/src/components/AnimeCard.test.tsx",
+      "source_sha256": "07b018a2b7ece935caa8c3d8b6219115223d2711a54103f1c38371b14d9cf803"
+    },
+    {
+      "source": "D:\\dorigumi\\dorigumi\\src\\components\\AnimeCard.tsx",
+      "path": "repo/src/components/AnimeCard.tsx",
+      "source_sha256": "48cb499d486903b25779c736eba16022dca2d357438aa8833c3e139202de5a2a"
+    },
+    {
+      "source": "D:\\dorigumi\\dorigumi\\src\\components\\AppShell.test.tsx",
+      "path": "repo/src/components/AppShell.test.tsx",
+      "source_sha256": "511656736cff19d491749b9f1efde6839fdf3010eb79e7a2edc25b1eee6d4426"
+    },
+    {
+      "source": "D:\\dorigumi\\dorigumi\\src\\components\\AppShell.tsx",
+      "path": "repo/src/components/AppShell.tsx",
+      "source_sha256": "2391d5cf2e63f501fdae0b6799340c3199b15deb43e98a7c94f9e63f1994e72d"
+    },
+    {
+      "source": "D:\\dorigumi\\dorigumi\\src\\components\\FollowStatusSheet.tsx",
+      "path": "repo/src/components/FollowStatusSheet.tsx",
+      "source_sha256": "9bab490be6cfa78d62ad803387c1cc9585a03ecf70b8a8488cdd3e10abd7898e"
+    },
+    {
+      "source": "D:\\dorigumi\\dorigumi\\src\\components\\FollowingUpdates.test.tsx",
+      "path": "repo/src/components/FollowingUpdates.test.tsx",
+      "source_sha256": "b3bd2477cfdbdde30cfa1673518b3d2a224bacae8848b346638ee2e4c83942e5"
+    },
+    {
+      "source": "D:\\dorigumi\\dorigumi\\src\\components\\FollowingUpdates.tsx",
+      "path": "repo/src/components/FollowingUpdates.tsx",
+      "source_sha256": "6596b33208349472c730d12b64f31a411624e335b1e8675ee908ad880d060cd0"
+    },
+    {
+      "source": "D:\\dorigumi\\dorigumi\\src\\components\\PlaybackCard.tsx",
+      "path": "repo/src/components/PlaybackCard.tsx",
+      "source_sha256": "c9828be0a84f75393bb9967be1d9bbb168e6c84e6a8d80338a183837ae7c386c"
+    },
+    {
+      "source": "D:\\dorigumi\\dorigumi\\src\\components\\RecentPlayback.test.tsx",
+      "path": "repo/src/components/RecentPlayback.test.tsx",
+      "source_sha256": "d67840947b29f63605f1ffc913c1fec5cbc962c956db7b6afbc5ce354657ff41"
+    },
+    {
+      "source": "D:\\dorigumi\\dorigumi\\src\\components\\RecentPlayback.tsx",
+      "path": "repo/src/components/RecentPlayback.tsx",
+      "source_sha256": "9374422a5080f103839429d0579823d75e6d25f7141dd146c25a186071620706"
+    },
+    {
+      "source": "D:\\dorigumi\\dorigumi\\src\\components\\ResumePlayer.test.tsx",
+      "path": "repo/src/components/ResumePlayer.test.tsx",
+      "source_sha256": "575af9843d561ee031845285e590a117d4267f7595c42fef6cfceb6a103c85ca"
+    },
+    {
+      "source": "D:\\dorigumi\\dorigumi\\src\\components\\ResumePlayer.tsx",
+      "path": "repo/src/components/ResumePlayer.tsx",
+      "source_sha256": "fe28598a7f949aaa94074690b7f9b7421276cebacf992bbefccef3f4dde7de5c"
+    },
+    {
+      "source": "D:\\dorigumi\\dorigumi\\src\\components\\SortButton.test.tsx",
+      "path": "repo/src/components/SortButton.test.tsx",
+      "source_sha256": "21e3976cf5839723ee7b58add867a7035dcf34469a49265ab67af703a1e2e53f"
+    },
+    {
+      "source": "D:\\dorigumi\\dorigumi\\src\\components\\SortButton.tsx",
+      "path": "repo/src/components/SortButton.tsx",
+      "source_sha256": "3d5fa03b1180dccc4469d8fef1965350f3395366115708f8e5fab05f75bf0e4e"
+    },
+    {
+      "source": "D:\\dorigumi\\dorigumi\\src\\components\\SourceResourceButton.tsx",
+      "path": "repo/src/components/SourceResourceButton.tsx",
+      "source_sha256": "9b6de5c0ed2623f2329730697c18ed86e1a538ae3b4381551d1237a6a34772cd"
+    },
+    {
+      "source": "D:\\dorigumi\\dorigumi\\src\\components\\StateBlock.tsx",
+      "path": "repo/src/components/StateBlock.tsx",
+      "source_sha256": "6c0012807c5c69961afc778518e749a9d4c12d33a0adefc0a769c2aa299c3ba0"
+    },
+    {
+      "source": "D:\\dorigumi\\dorigumi\\src\\components\\SubjectSummary.test.tsx",
+      "path": "repo/src/components/SubjectSummary.test.tsx",
+      "source_sha256": "d764747bf88550cc1949dfa11b6b996960488a08b1058dc4e41b78c01767b675"
+    },
+    {
+      "source": "D:\\dorigumi\\dorigumi\\src\\components\\SubjectSummary.tsx",
+      "path": "repo/src/components/SubjectSummary.tsx",
+      "source_sha256": "8fca2e6abc32aae724461e1afb7270797b5ca4e2e1bb563adb79443bc35ac978"
+    },
+    {
+      "source": "D:\\dorigumi\\dorigumi\\src\\components\\TodayBroadcast.test.tsx",
+      "path": "repo/src/components/TodayBroadcast.test.tsx",
+      "source_sha256": "9d9291065eb015a64de5917f48c199d390f9296ce102169ae67e34ee542257ee"
+    },
+    {
+      "source": "D:\\dorigumi\\dorigumi\\src\\components\\TodayBroadcast.tsx",
+      "path": "repo/src/components/TodayBroadcast.tsx",
+      "source_sha256": "e01d2231bf3a666efb6942ca0974e7a574f9d6650b19195efe4f3922094ea1df"
+    },
+    {
+      "source": "D:\\dorigumi\\dorigumi\\src\\components\\WatchSourcePicker.tsx",
+      "path": "repo/src/components/WatchSourcePicker.tsx",
+      "source_sha256": "db1dbaac539729a33fa3fb84e0c5edaa1575f5d19dabd2ed46847f1f99f52e5d"
+    },
+    {
+      "source": "D:\\dorigumi\\dorigumi\\src\\contexts\\AuthContext.test.tsx",
+      "path": "repo/src/contexts/AuthContext.test.tsx",
+      "source_sha256": "fa5eda09cc378067af4b68a73b39e61ab4b2523e1b6d891bc8b77916709539f2"
+    },
+    {
+      "source": "D:\\dorigumi\\dorigumi\\src\\contexts\\AuthContext.tsx",
+      "path": "repo/src/contexts/AuthContext.tsx",
+      "source_sha256": "7a70000addcc519745612ff2ea059dff02ac422031f5e3692658c91212ec3157"
+    },
+    {
+      "source": "D:\\dorigumi\\dorigumi\\src\\contexts\\FollowStatusContext.tsx",
+      "path": "repo/src/contexts/FollowStatusContext.tsx",
+      "source_sha256": "f8bdb8d03cd28e3da9f7a44a03205195dc0a0bfca6ea1e583a754d4ad064b9b0"
+    },
+    {
+      "source": "D:\\dorigumi\\dorigumi\\src\\hooks\\useAsyncResource.test.tsx",
+      "path": "repo/src/hooks/useAsyncResource.test.tsx",
+      "source_sha256": "5ad4eea18f0e9fc9ed19330a10e01fd8ca2995b9cc370dd357d0425ccff6ac21"
+    },
+    {
+      "source": "D:\\dorigumi\\dorigumi\\src\\hooks\\useAsyncResource.ts",
+      "path": "repo/src/hooks/useAsyncResource.ts",
+      "source_sha256": "cdcad4c313d8a644fb75b08edc68443e9b87415d02e3bca1c1b23fded1fe5247"
+    },
+    {
+      "source": "D:\\dorigumi\\dorigumi\\src\\lib\\auth\\authService.test.ts",
+      "path": "repo/src/lib/auth/authService.test.ts",
+      "source_sha256": "7ce48148eb2429d91f0bcab29cbd4288b5b60eb49c7fe73c18522c17235fbb19"
+    },
+    {
+      "source": "D:\\dorigumi\\dorigumi\\src\\lib\\auth\\authService.ts",
+      "path": "repo/src/lib/auth/authService.ts",
+      "source_sha256": "2787b048fb1ff943f084c8e0090d4d46aab1f4692352880d55ea9afda744679e"
+    },
+    {
+      "source": "D:\\dorigumi\\dorigumi\\src\\lib\\auth\\credentials.test.ts",
+      "path": "repo/src/lib/auth/credentials.test.ts",
+      "source_sha256": "e0e93db8c322497e8440539a3d88f00f716b2b75b916af3769b42d39ac37e207"
+    },
+    {
+      "source": "D:\\dorigumi\\dorigumi\\src\\lib\\auth\\credentials.ts",
+      "path": "repo/src/lib/auth/credentials.ts",
+      "source_sha256": "0234d15eeb5b2deb8df74304d9b692c064815ac4f3a90f3c67c56022053611c7"
+    },
+    {
+      "source": "D:\\dorigumi\\dorigumi\\src\\lib\\auth\\inviteCodes.test.ts",
+      "path": "repo/src/lib/auth/inviteCodes.test.ts",
+      "source_sha256": "02dba984829bce260bfec73bc70a86dd2a8749dbb5dd21b85661560f83bd13de"
+    },
+    {
+      "source": "D:\\dorigumi\\dorigumi\\src\\lib\\auth\\inviteCodes.ts",
+      "path": "repo/src/lib/auth/inviteCodes.ts",
+      "source_sha256": "2be1fe2854ad9cc7b2ee97d8df7dd7600165827f160f43734e86a61ca95701c7"
+    },
+    {
+      "source": "D:\\dorigumi\\dorigumi\\src\\lib\\bangumi\\imageUrl.ts",
+      "path": "repo/src/lib/bangumi/imageUrl.ts",
+      "source_sha256": "43e8dde1432906e7304922f1eb6ed599cf71d969fa36609671d842a19744d34a"
+    },
+    {
+      "source": "D:\\dorigumi\\dorigumi\\src\\lib\\bangumi\\normalize.test.ts",
+      "path": "repo/src/lib/bangumi/normalize.test.ts",
+      "source_sha256": "b1e01da4f4bc5ea23c882991f8fbb01ac483c34e3292444e21762bb0f39f90f7"
+    },
+    {
+      "source": "D:\\dorigumi\\dorigumi\\src\\lib\\bangumi\\normalize.ts",
+      "path": "repo/src/lib/bangumi/normalize.ts",
+      "source_sha256": "069ccf7c337abe8a598b8f58c5e338444aac6105ba5fc55cec1deaa07f27b9c1"
+    },
+    {
+      "source": "D:\\dorigumi\\dorigumi\\src\\lib\\bangumi\\sort.test.ts",
+      "path": "repo/src/lib/bangumi/sort.test.ts",
+      "source_sha256": "a201a5b24c20174a6ef31846fe23da80e429a765882f1a9570d660b67346602f"
+    },
+    {
+      "source": "D:\\dorigumi\\dorigumi\\src\\lib\\bangumi\\sort.ts",
+      "path": "repo/src/lib/bangumi/sort.ts",
+      "source_sha256": "1dc7b324c4f28dcdc126f2364ae2d19858ce6a40df949fbd7ebbe4396a2f5c6c"
+    },
+    {
+      "source": "D:\\dorigumi\\dorigumi\\src\\lib\\bbcode\\BBCodeRenderer.test.tsx",
+      "path": "repo/src/lib/bbcode/BBCodeRenderer.test.tsx",
+      "source_sha256": "85ba8eb61a783bbe4a86cc107203485dabe04e035bd66faffe864f2214238509"
+    },
+    {
+      "source": "D:\\dorigumi\\dorigumi\\src\\lib\\bbcode\\BBCodeRenderer.tsx",
+      "path": "repo/src/lib/bbcode/BBCodeRenderer.tsx",
+      "source_sha256": "365ac3f69cb005c36358f2c9a054645db636c698aa7403337a728ec417baf5d6"
+    },
+    {
+      "source": "D:\\dorigumi\\dorigumi\\src\\lib\\bbcode\\parse.test.ts",
+      "path": "repo/src/lib/bbcode/parse.test.ts",
+      "source_sha256": "51d1377136c105fd3696eb0d2c0d1b2a52269ce9f400c3e934581d4e8e49487d"
+    },
+    {
+      "source": "D:\\dorigumi\\dorigumi\\src\\lib\\bbcode\\parse.ts",
+      "path": "repo/src/lib/bbcode/parse.ts",
+      "source_sha256": "a9ade828340f65934985df3eeb7deda48cf8b841a0e7181ab16020dab1800c50"
+    },
+    {
+      "source": "D:\\dorigumi\\dorigumi\\src\\lib\\following\\followingRefresh.ts",
+      "path": "repo/src/lib/following/followingRefresh.ts",
+      "source_sha256": "43e5e13f406a339cd9ffa85f7a79ca8089ad942e859f3fc56bfb1d1d070371a0"
+    },
+    {
+      "source": "D:\\dorigumi\\dorigumi\\src\\lib\\following\\followingService.test.ts",
+      "path": "repo/src/lib/following/followingService.test.ts",
+      "source_sha256": "a0df3d19f1f5ddb84a4ad94856abbe84853f3eb391e2fe9c44769954c6e13a22"
+    },
+    {
+      "source": "D:\\dorigumi\\dorigumi\\src\\lib\\following\\followingService.ts",
+      "path": "repo/src/lib/following/followingService.ts",
+      "source_sha256": "a839f334336b0e8cf5c3d924d9b03616253556525f23500aaf1ed5c8659d08f2"
+    },
+    {
+      "source": "D:\\dorigumi\\dorigumi\\src\\lib\\following\\followingUpdates.test.ts",
+      "path": "repo/src/lib/following/followingUpdates.test.ts",
+      "source_sha256": "afe3656b248100bca6d04817484cace560765150798c5d0dff6430a7dbb17fcd"
+    },
+    {
+      "source": "D:\\dorigumi\\dorigumi\\src\\lib\\following\\followingUpdates.ts",
+      "path": "repo/src/lib/following/followingUpdates.ts",
+      "source_sha256": "a84b2f5fe3dc177a1ea49d36ac01ab3992b94e713abe20c517a0238f7846dce8"
+    },
+    {
+      "source": "D:\\dorigumi\\dorigumi\\src\\lib\\playback\\progressService.test.ts",
+      "path": "repo/src/lib/playback/progressService.test.ts",
+      "source_sha256": "0134cc44b39887cec8741c873dec9fb40bb25fc1d803ce0a7dce5e64dc020e15"
+    },
+    {
+      "source": "D:\\dorigumi\\dorigumi\\src\\lib\\playback\\progressService.ts",
+      "path": "repo/src/lib/playback/progressService.ts",
+      "source_sha256": "576c24729500d3673d0c60989963eb4eb614a22195a9e5afb03bbb1278c94111"
+    },
+    {
+      "source": "D:\\dorigumi\\dorigumi\\src\\lib\\playback\\sourceEpisodes.test.ts",
+      "path": "repo/src/lib/playback/sourceEpisodes.test.ts",
+      "source_sha256": "0e1ad960b88c66cbe36538f644bb2b91f20bed058fb8227ae73abdbe25afa5a2"
+    },
+    {
+      "source": "D:\\dorigumi\\dorigumi\\src\\lib\\playback\\sourceEpisodes.ts",
+      "path": "repo/src/lib/playback/sourceEpisodes.ts",
+      "source_sha256": "7fdfd9cc4166ddd1b54b6b3af4d35e9e3e76ab77254dec4149dfc1e3d42cda3e"
+    },
+    {
+      "source": "D:\\dorigumi\\dorigumi\\src\\lib\\supabase\\client.ts",
+      "path": "repo/src/lib/supabase/client.ts",
+      "source_sha256": "f7a819d955ae10892aef59cf42b780a7a01c09c483b88463b74c0727092a2cf5"
+    },
+    {
+      "source": "D:\\dorigumi\\dorigumi\\src\\main.tsx",
+      "path": "repo/src/main.tsx",
+      "source_sha256": "7aed34dd515b39820a8ba88c0eca7f2cab7c789ed4fbd42171406d6a47909533"
+    },
+    {
+      "source": "D:\\dorigumi\\dorigumi\\src\\pages\\ComingSoonPage.tsx",
+      "path": "repo/src/pages/ComingSoonPage.tsx",
+      "source_sha256": "b99ecb560b47927d1552e29ed23603dbd2f15aa718c88bb14f05efe12d1c61b1"
+    },
+    {
+      "source": "D:\\dorigumi\\dorigumi\\src\\pages\\DownloadsPage.test.tsx",
+      "path": "repo/src/pages/DownloadsPage.test.tsx",
+      "source_sha256": "7f96c434f60f4fd7ba475a140c7fe1b6a72646f161fa1372e1400da672395721"
+    },
+    {
+      "source": "D:\\dorigumi\\dorigumi\\src\\pages\\DownloadsPage.tsx",
+      "path": "repo/src/pages/DownloadsPage.tsx",
+      "source_sha256": "7391bb9af88fa69deb3655e3bf82aab2258f285bad3781bd9f9b39a12ef6dc8d"
+    },
+    {
+      "source": "D:\\dorigumi\\dorigumi\\src\\pages\\FollowingPage.test.tsx",
+      "path": "repo/src/pages/FollowingPage.test.tsx",
+      "source_sha256": "fc06e27930a8e5ecb7c8159c2461246fa322c42d8d37c059c94b72814503229e"
+    },
+    {
+      "source": "D:\\dorigumi\\dorigumi\\src\\pages\\FollowingPage.tsx",
+      "path": "repo/src/pages/FollowingPage.tsx",
+      "source_sha256": "e9af45cdac7effeb0a14ec10930c93070f6f9d2937e7c8a5035f59f2cdd8a99f"
+    },
+    {
+      "source": "D:\\dorigumi\\dorigumi\\src\\pages\\HomePage.test.tsx",
+      "path": "repo/src/pages/HomePage.test.tsx",
+      "source_sha256": "d0764dbbb205abede4703e0d9e054f13f2728d2c0db8ecda5b6946faf0d452e6"
+    },
+    {
+      "source": "D:\\dorigumi\\dorigumi\\src\\pages\\HomePage.tsx",
+      "path": "repo/src/pages/HomePage.tsx",
+      "source_sha256": "ec3094fb5b1d424509e625908d166f5f25caeef17902af0114a365e6495681e2"
+    },
+    {
+      "source": "D:\\dorigumi\\dorigumi\\src\\pages\\PlaybackHistoryPage.test.tsx",
+      "path": "repo/src/pages/PlaybackHistoryPage.test.tsx",
+      "source_sha256": "21d51c8cc9af369021a88dbbfd3b7fa342ffccb435d577851c00380a2184e545"
+    },
+    {
+      "source": "D:\\dorigumi\\dorigumi\\src\\pages\\PlaybackHistoryPage.tsx",
+      "path": "repo/src/pages/PlaybackHistoryPage.tsx",
+      "source_sha256": "6193febc54f9d37022c889b6227a8273db6576fd2992d251e5a705bf3a525c81"
+    },
+    {
+      "source": "D:\\dorigumi\\dorigumi\\src\\pages\\SchedulePage.tsx",
+      "path": "repo/src/pages/SchedulePage.tsx",
+      "source_sha256": "efe164655b6710b26ab9262a01c785749257f896223f71cbed4e10e829fd40ae"
+    },
+    {
+      "source": "D:\\dorigumi\\dorigumi\\src\\pages\\SearchPage.test.tsx",
+      "path": "repo/src/pages/SearchPage.test.tsx",
+      "source_sha256": "2e1150cfe38a0d22f5e959915eb90a5addccbb49b49a85a13a993ac4de36ea62"
+    },
+    {
+      "source": "D:\\dorigumi\\dorigumi\\src\\pages\\SearchPage.tsx",
+      "path": "repo/src/pages/SearchPage.tsx",
+      "source_sha256": "26e93e8936599bccfe47dd675aa6e650b8349d994703d11bf6eb2ee85f1a2bcb"
+    },
+    {
+      "source": "D:\\dorigumi\\dorigumi\\src\\pages\\SubjectPage.test.tsx",
+      "path": "repo/src/pages/SubjectPage.test.tsx",
+      "source_sha256": "9ba41c2dd55cac4055b0c5e52e08b3f7854e4b8aeac3bebe82c8e243da003daf"
+    },
+    {
+      "source": "D:\\dorigumi\\dorigumi\\src\\pages\\SubjectPage.tsx",
+      "path": "repo/src/pages/SubjectPage.tsx",
+      "source_sha256": "5866fcc0ef0259a05b5291b4af4ad3687ba307b9d3d7e328af262e6d22646b6a"
+    },
+    {
+      "source": "D:\\dorigumi\\dorigumi\\src\\pages\\UserPage.test.tsx",
+      "path": "repo/src/pages/UserPage.test.tsx",
+      "source_sha256": "e127d704024e1b5cc9a142ca53acc417b795e059ba93c1070c1dbf4cc6df3582"
+    },
+    {
+      "source": "D:\\dorigumi\\dorigumi\\src\\pages\\UserPage.tsx",
+      "path": "repo/src/pages/UserPage.tsx",
+      "source_sha256": "5268358e4b72f6f76e08128bd2a7dad8b91b4b8f5d13b83481c3a8638bfb011e"
+    },
+    {
+      "source": "D:\\dorigumi\\dorigumi\\src\\pages\\WatchPage.test.tsx",
+      "path": "repo/src/pages/WatchPage.test.tsx",
+      "source_sha256": "e362fad751d161baa274b48f62c84708d32a2c9d57efb9978eeb1fe54cb06f61"
+    },
+    {
+      "source": "D:\\dorigumi\\dorigumi\\src\\pages\\WatchPage.tsx",
+      "path": "repo/src/pages/WatchPage.tsx",
+      "source_sha256": "222bce769bf2df5ee387e540653aba340ff5b24b9aced7b6c761f13160a877ed"
+    },
+    {
+      "source": "D:\\dorigumi\\dorigumi\\src\\styles\\global.css",
+      "path": "repo/src/styles/global.css",
+      "source_sha256": "3326e74339c0132047da1594d2cc00329df23e9cb03c51fdec4f939562550f2c"
+    },
+    {
+      "source": "D:\\dorigumi\\dorigumi\\src\\styles\\global.test.ts",
+      "path": "repo/src/styles/global.test.ts",
+      "source_sha256": "6b4b99d1f013e72793c2bd6c3ed7c4c98d9d5b96f23bd9f2472603489bd22707"
+    },
+    {
+      "source": "D:\\dorigumi\\dorigumi\\src\\types\\anime.ts",
+      "path": "repo/src/types/anime.ts",
+      "source_sha256": "64503c8c376c8f19bce153edff4dfd9759c8ef8be0abe82f308e0a86e7714db7"
+    },
+    {
+      "source": "D:\\dorigumi\\dorigumi\\src\\types\\download.ts",
+      "path": "repo/src/types/download.ts",
+      "source_sha256": "dc50c89068f0437fde57944aad2b5119ed0f37078ad97b24467689774c9b5a98"
+    },
+    {
+      "source": "D:\\dorigumi\\dorigumi\\src\\types\\video.ts",
+      "path": "repo/src/types/video.ts",
+      "source_sha256": "96d827e84682e51dd190aa1afb8653f4a93ed9af592f3f47b94cc55531b20e87"
+    },
+    {
+      "source": "D:\\dorigumi\\dorigumi\\src\\vite-env.d.ts",
+      "path": "repo/src/vite-env.d.ts",
+      "source_sha256": "65996936fbb042915f7b74a200fcdde7e410f32a669b1ab9597cfaa4b0faddb5"
+    },
+    {
+      "source": "D:\\dorigumi\\dorigumi\\supabase\\migrations\\20260630000000_add_wish_follow_status.sql",
+      "path": "repo/supabase/migrations/20260630000000_add_wish_follow_status.sql",
+      "source_sha256": "800806de0c1d70f3f1715867a0125db38001cb9fb534e438bc3490dd6459543b"
+    },
+    {
+      "source": "D:\\dorigumi\\dorigumi\\supabase\\migrations\\20260701000000_add_invite_code_admin_system.sql",
+      "path": "repo/supabase/migrations/20260701000000_add_invite_code_admin_system.sql",
+      "source_sha256": "e012b7a555de46c178e6f38b6f731f2a05d88c8e7f8b1fb0448c999710d52f6c"
+    },
+    {
+      "source": "D:\\dorigumi\\dorigumi\\supabase\\migrations\\20260910194450_add_playback_progress.sql",
+      "path": "repo/supabase/migrations/20260910194450_add_playback_progress.sql",
+      "source_sha256": "76be7b0f80a8c53aec67d41f69947fe3ba398a58f98bf0444c2a5e1ab2b95291"
+    },
+    {
+      "source": "D:\\dorigumi\\dorigumi\\supabase\\tests\\playback_progress_rls.sql",
+      "path": "repo/supabase/tests/playback_progress_rls.sql",
+      "source_sha256": "506ae6494b87a1815874bdf93478044325529e9076960819254e9a50082fda94"
+    },
+    {
+      "source": "D:\\dorigumi\\dorigumi\\tsconfig.json",
+      "path": "repo/tsconfig.json",
+      "source_sha256": "6c883ed04445d7a186a4bb04eefbdc1b170c063bf2e6a37afd7b82497d325cda"
+    },
+    {
+      "source": "D:\\dorigumi\\dorigumi\\tsconfig.node.json",
+      "path": "repo/tsconfig.node.json",
+      "source_sha256": "3874c522640a63de0e1f1c642fc44719f3a1ba488c01fdc82076d2bddc1f629b"
+    },
+    {
+      "source": "D:\\dorigumi\\dorigumi\\vite.config.ts",
+      "path": "repo/vite.config.ts",
+      "source_sha256": "b61499695b76c1f5c283742460710fd1590f3dc9125dff14d558053c480ea17c"
+    },
+    {
+      "source": "D:\\dorigumi\\dorigumi\\vite.server.config.ts",
+      "path": "repo/vite.server.config.ts",
+      "source_sha256": "8ee74236ee1673684c1f20b64df8951e96219b3322c5043f87469c442f5d4b40"
+    },
+    {
+      "source": "D:\\dorigumi\\dorigumi\\wrangler.toml",
+      "path": "repo/wrangler.toml",
+      "source_sha256": "f2a5058abe1f9eab95ed5ebe64b06506b0760844f8b13b1040181c3355679217"
+    }
+  ],
+  "instruction_sources": [
+    {
+      "source": "C:\\Users\\Xinran Wang\\.codex\\AGENTS.md",
+      "path": "originals/rules/global/AGENTS.md",
+      "source_sha256": "5934b96a2e83f37fc0ed4a80ae67458443e11b16a02db9437a1c5bcbe863757c"
+    },
+    {
+      "source": "D:\\dorigumi\\AGENTS.md",
+      "path": "originals/rules/workspace/AGENTS.md",
+      "source_sha256": "b3eb6a4285d35b76ce045f4460975c4cf9bb7fb8368c412d7879ba4ad616f4f4"
+    }
+  ],
+  "skills": [
+    {
+      "name": "adding-video-source-rules",
+      "source": "C:\\Users\\Xinran Wang\\.codex\\skills\\adding-video-source-rules",
+      "files": [
+        {
+          "source": "C:\\Users\\Xinran Wang\\.codex\\skills\\adding-video-source-rules\\agents\\openai.yaml",
+          "path": "originals/skills/adding-video-source-rules/agents/openai.yaml",
+          "source_sha256": "27c598770cfba87d451c073dae0ab45071b329dccba92dcfcdf878f7eed135a1"
+        },
+        {
+          "source": "C:\\Users\\Xinran Wang\\.codex\\skills\\adding-video-source-rules\\SKILL.md",
+          "path": "originals/skills/adding-video-source-rules/SKILL.md",
+          "source_sha256": "3c766313cdc4cd2e61957fea08f6eb51adfdee17f4432e6bba5c96987464f622"
+        }
+      ]
+    },
+    {
+      "name": "apple-design",
+      "source": "C:\\Users\\Xinran Wang\\.codex\\skills\\apple-design",
+      "files": [
+        {
+          "source": "C:\\Users\\Xinran Wang\\.codex\\skills\\apple-design\\SKILL.md",
+          "path": "originals/skills/apple-design/SKILL.md",
+          "source_sha256": "11840b24a11d7f94f39c6aaab074750ae4e4de4ef54ee4b1dd97e16ebd485e61"
+        }
+      ]
+    },
+    {
+      "name": "generate-code-map",
+      "source": "C:\\Users\\Xinran Wang\\.codex\\skills\\generate-code-map",
+      "files": [
+        {
+          "source": "C:\\Users\\Xinran Wang\\.codex\\skills\\generate-code-map\\agents\\openai.yaml",
+          "path": "originals/skills/generate-code-map/agents/openai.yaml",
+          "source_sha256": "95200b6da04e1f31bcaf8b9cb26a3a339d33717be19cdef14e5d4a2109c7440e"
+        },
+        {
+          "source": "C:\\Users\\Xinran Wang\\.codex\\skills\\generate-code-map\\examples\\checkout.codemap.json",
+          "path": "originals/skills/generate-code-map/examples/checkout.codemap.json",
+          "source_sha256": "4d0c490e1cd047e79032c8c80ff95ad88089e9f4a56b19f8408476ed6e0fc6e6"
+        },
+        {
+          "source": "C:\\Users\\Xinran Wang\\.codex\\skills\\generate-code-map\\references\\ajv-LICENSE.txt",
+          "path": "originals/skills/generate-code-map/references/ajv-LICENSE.txt",
+          "source_sha256": "a05350a88e318e4f5f2c2a1ff1e2e88daa4dd38e6e78b71cccae422bdc762cc3"
+        },
+        {
+          "source": "C:\\Users\\Xinran Wang\\.codex\\skills\\generate-code-map\\references\\codemap.schema.json",
+          "path": "originals/skills/generate-code-map/references/codemap.schema.json",
+          "source_sha256": "bd9dc8e87a2eb65e58e1d86a0d67125826c727bb6ec9cfbf9a453928c597c431"
+        },
+        {
+          "source": "C:\\Users\\Xinran Wang\\.codex\\skills\\generate-code-map\\references\\fast-deep-equal-LICENSE.txt",
+          "path": "originals/skills/generate-code-map/references/fast-deep-equal-LICENSE.txt",
+          "source_sha256": "7bf9b2de73a6b356761c948d0e9eeb4be6c1270bd04c79cd489c1e400ffdfc1a"
+        },
+        {
+          "source": "C:\\Users\\Xinran Wang\\.codex\\skills\\generate-code-map\\references\\format.md",
+          "path": "originals/skills/generate-code-map/references/format.md",
+          "source_sha256": "ac85714b17650e1746bff2ad716b081d0be6382dd59c5d697fac464716f58cf7"
+        },
+        {
+          "source": "C:\\Users\\Xinran Wang\\.codex\\skills\\generate-code-map\\scripts\\contract.mjs",
+          "path": "originals/skills/generate-code-map/scripts/contract.mjs",
+          "source_sha256": "45d2c4b9863bcdfdf7632202c4588cddd9403a9a61a4863f47356c0beb2f61cf"
+        },
+        {
+          "source": "C:\\Users\\Xinran Wang\\.codex\\skills\\generate-code-map\\scripts\\schema-validator.mjs",
+          "path": "originals/skills/generate-code-map/scripts/schema-validator.mjs",
+          "source_sha256": "a152bb10c91f373a49a3dada787bc63732a081f1228e4ebacc2596d5b4583a39"
+        },
+        {
+          "source": "C:\\Users\\Xinran Wang\\.codex\\skills\\generate-code-map\\scripts\\validate.mjs",
+          "path": "originals/skills/generate-code-map/scripts/validate.mjs",
+          "source_sha256": "8ea1c86ba7df56c10574a5c46086bb74aedde384a80e7cae8b86f8dcec5bff0f"
+        },
+        {
+          "source": "C:\\Users\\Xinran Wang\\.codex\\skills\\generate-code-map\\SKILL.md",
+          "path": "originals/skills/generate-code-map/SKILL.md",
+          "source_sha256": "6c55a59d6afe8a0af578dc39f8a1ad37c7003bb8c5310098c22a37f06538057e"
+        }
+      ]
+    },
+    {
+      "name": "karpathy-guidelines",
+      "source": "C:\\Users\\Xinran Wang\\.codex\\skills\\karpathy-guidelines",
+      "files": [
+        {
+          "source": "C:\\Users\\Xinran Wang\\.codex\\skills\\karpathy-guidelines\\SKILL.md",
+          "path": "originals/skills/karpathy-guidelines/SKILL.md",
+          "source_sha256": "6e22cc54cb02a5e98ae42d06d9d7292db0c1b43894831b32879beb0166b2aea7"
+        }
+      ]
+    },
+    {
+      "name": "subagent-verified-development",
+      "source": "C:\\Users\\Xinran Wang\\.codex\\skills\\subagent-verified-development",
+      "files": [
+        {
+          "source": "C:\\Users\\Xinran Wang\\.codex\\skills\\subagent-verified-development\\agents\\openai.yaml",
+          "path": "originals/skills/subagent-verified-development/agents/openai.yaml",
+          "source_sha256": "11a3aebac213982a4ed21110c6459bdc11a200a4b39582664b4d9a188d550dc8"
+        },
+        {
+          "source": "C:\\Users\\Xinran Wang\\.codex\\skills\\subagent-verified-development\\references\\agent-contracts.md",
+          "path": "originals/skills/subagent-verified-development/references/agent-contracts.md",
+          "source_sha256": "6dc30901ec44b8a9c9c60e4a6f439d9714b9cd506ba24e252d78e4a540781ff1"
+        },
+        {
+          "source": "C:\\Users\\Xinran Wang\\.codex\\skills\\subagent-verified-development\\SKILL.md",
+          "path": "originals/skills/subagent-verified-development/SKILL.md",
+          "source_sha256": "7e7a3468080ba0f1abb2ab47063042846edc0dafdded20cba00ecdbd9bfb9521"
+        }
+      ]
+    },
+    {
+      "name": "web-black-screen-troubleshooting",
+      "source": "C:\\Users\\Xinran Wang\\.codex\\skills\\web-black-screen-troubleshooting",
+      "files": [
+        {
+          "source": "C:\\Users\\Xinran Wang\\.codex\\skills\\web-black-screen-troubleshooting\\agents\\openai.yaml",
+          "path": "originals/skills/web-black-screen-troubleshooting/agents/openai.yaml",
+          "source_sha256": "5d04d8ba4821801ff91cdf3528538d0383798f9b040903a31ab3536570545225"
+        },
+        {
+          "source": "C:\\Users\\Xinran Wang\\.codex\\skills\\web-black-screen-troubleshooting\\SKILL.md",
+          "path": "originals/skills/web-black-screen-troubleshooting/SKILL.md",
+          "source_sha256": "1b5357783023951ed53b943cfffa3b9bf30c78883c9dbd4df2e38b420d6f5c1f"
+        }
+      ]
+    },
+    {
+      "name": "agent-reach",
+      "source": "C:\\Users\\Xinran Wang\\.agents\\skills\\agent-reach",
+      "files": [
+        {
+          "source": "C:\\Users\\Xinran Wang\\.agents\\skills\\agent-reach\\references\\career.md",
+          "path": "originals/skills/agent-reach/references/career.md",
+          "source_sha256": "749b72febaca636bde7bdd322b1bb27e9cce33a4c48f951d3f7e43637ec1e032"
+        },
+        {
+          "source": "C:\\Users\\Xinran Wang\\.agents\\skills\\agent-reach\\references\\dev.md",
+          "path": "originals/skills/agent-reach/references/dev.md",
+          "source_sha256": "217491504b7eb6d88244e8f2be4307e99eac844c045b7545bdeff9365bf07b8e"
+        },
+        {
+          "source": "C:\\Users\\Xinran Wang\\.agents\\skills\\agent-reach\\references\\search.md",
+          "path": "originals/skills/agent-reach/references/search.md",
+          "source_sha256": "279f62efd8726eac445ad0421e8256c54624fab0919c876e1974f4c0303186fc"
+        },
+        {
+          "source": "C:\\Users\\Xinran Wang\\.agents\\skills\\agent-reach\\references\\social.md",
+          "path": "originals/skills/agent-reach/references/social.md",
+          "source_sha256": "806c89ebe7f277eb9c7f82b2097efdfbd8014b5392c7c10da86cb90fc4e16ebe"
+        },
+        {
+          "source": "C:\\Users\\Xinran Wang\\.agents\\skills\\agent-reach\\references\\video.md",
+          "path": "originals/skills/agent-reach/references/video.md",
+          "source_sha256": "0f1cafd30c7feba64c90a8dd5e95ff1d567d083ea40331fb00932a4979978cb8"
+        },
+        {
+          "source": "C:\\Users\\Xinran Wang\\.agents\\skills\\agent-reach\\references\\web.md",
+          "path": "originals/skills/agent-reach/references/web.md",
+          "source_sha256": "d1128567c463e11c9bc3b1d5032fdca83dd323863da408c03cfcff227ebe7a1c"
+        },
+        {
+          "source": "C:\\Users\\Xinran Wang\\.agents\\skills\\agent-reach\\SKILL.md",
+          "path": "originals/skills/agent-reach/SKILL.md",
+          "source_sha256": "38cbe2e80e8e23b36b7dfc26262eb03bae1c20664da6e8ce393bd480d9f03f0e"
+        }
+      ]
+    },
+    {
+      "name": "luna-milestone-runner",
+      "source": "C:\\Users\\Xinran Wang\\.agents\\skills\\luna-milestone-runner",
+      "files": [
+        {
+          "source": "C:\\Users\\Xinran Wang\\.agents\\skills\\luna-milestone-runner\\references\\milestone-contract.md",
+          "path": "originals/skills/luna-milestone-runner/references/milestone-contract.md",
+          "source_sha256": "c2101cca0fe2bffb94202fc4eb7eade679ba814c1f40586595683a9242684fad"
+        },
+        {
+          "source": "C:\\Users\\Xinran Wang\\.agents\\skills\\luna-milestone-runner\\SKILL.md",
+          "path": "originals/skills/luna-milestone-runner/SKILL.md",
+          "source_sha256": "d1132cb9055b84a2ab8b2a7acc40df05be70d2855fe9a9bb90ea3b81e691a697"
+        }
+      ]
+    },
+    {
+      "name": "sol-project-planner",
+      "source": "C:\\Users\\Xinran Wang\\.agents\\skills\\sol-project-planner",
+      "files": [
+        {
+          "source": "C:\\Users\\Xinran Wang\\.agents\\skills\\sol-project-planner\\references\\planning-doc-templates.md",
+          "path": "originals/skills/sol-project-planner/references/planning-doc-templates.md",
+          "source_sha256": "d36832b8687be188dfaad449cc1f1e96cbec317902b9d4d78a6fda5ccda6c5d7"
+        },
+        {
+          "source": "C:\\Users\\Xinran Wang\\.agents\\skills\\sol-project-planner\\SKILL.md",
+          "path": "originals/skills/sol-project-planner/SKILL.md",
+          "source_sha256": "08ea1dba21707459da044016722f4b3d8bf879a0b589c4ed9e839dc49f68c065"
+        }
+      ]
+    },
+    {
+      "name": "supabase",
+      "source": "C:\\Users\\Xinran Wang\\.agents\\skills\\supabase",
+      "files": [
+        {
+          "source": "C:\\Users\\Xinran Wang\\.agents\\skills\\supabase\\assets\\feedback-issue-template.md",
+          "path": "originals/skills/supabase/assets/feedback-issue-template.md",
+          "source_sha256": "74b5dfa3a8f7d6584af059a12bae4cd6bb66d1f3205dc306bf31d4f4ae2a13b1"
+        },
+        {
+          "source": "C:\\Users\\Xinran Wang\\.agents\\skills\\supabase\\CHANGELOG.md",
+          "path": "originals/skills/supabase/CHANGELOG.md",
+          "source_sha256": "4045e05d088151ed75a0d6f96c0be7873fb99852adb8016861b67a0ae60343f6"
+        },
+        {
+          "source": "C:\\Users\\Xinran Wang\\.agents\\skills\\supabase\\references\\skill-feedback.md",
+          "path": "originals/skills/supabase/references/skill-feedback.md",
+          "source_sha256": "85e688b56623f9250d23b60ea950dee740fd537980fc72178fe185eab76742b7"
+        },
+        {
+          "source": "C:\\Users\\Xinran Wang\\.agents\\skills\\supabase\\SKILL.md",
+          "path": "originals/skills/supabase/SKILL.md",
+          "source_sha256": "f207aef0962817121512de305dd10b00ed2604292f3251bdafc0ae4bd98c3f6f"
+        }
+      ]
+    },
+    {
+      "name": "supabase-postgres-best-practices",
+      "source": "C:\\Users\\Xinran Wang\\.agents\\skills\\supabase-postgres-best-practices",
+      "files": [
+        {
+          "source": "C:\\Users\\Xinran Wang\\.agents\\skills\\supabase-postgres-best-practices\\CHANGELOG.md",
+          "path": "originals/skills/supabase-postgres-best-practices/CHANGELOG.md",
+          "source_sha256": "6401c0a627b68ce2c76a8a019396b720daacc039e7741dddaafc379a5c678633"
+        },
+        {
+          "source": "C:\\Users\\Xinran Wang\\.agents\\skills\\supabase-postgres-best-practices\\references\\_contributing.md",
+          "path": "originals/skills/supabase-postgres-best-practices/references/_contributing.md",
+          "source_sha256": "b851de03355ea919862b637fdc14fefab648149cf1013b0194a17108b2d8af4c"
+        },
+        {
+          "source": "C:\\Users\\Xinran Wang\\.agents\\skills\\supabase-postgres-best-practices\\references\\_sections.md",
+          "path": "originals/skills/supabase-postgres-best-practices/references/_sections.md",
+          "source_sha256": "ad2d6f6b0938ff844f7f8971153ab6d08a03ef6511b02fb9cee9336c7b209e93"
+        },
+        {
+          "source": "C:\\Users\\Xinran Wang\\.agents\\skills\\supabase-postgres-best-practices\\references\\_template.md",
+          "path": "originals/skills/supabase-postgres-best-practices/references/_template.md",
+          "source_sha256": "39e9fce3c6ae1af110f689e018d4417f3547ed0417a7b6198b207285e60bf9b8"
+        },
+        {
+          "source": "C:\\Users\\Xinran Wang\\.agents\\skills\\supabase-postgres-best-practices\\references\\advanced-full-text-search.md",
+          "path": "originals/skills/supabase-postgres-best-practices/references/advanced-full-text-search.md",
+          "source_sha256": "0682b713263c5b6b9638a31f810bad07aa179bc4f79bbb787b92ed287e00fe76"
+        },
+        {
+          "source": "C:\\Users\\Xinran Wang\\.agents\\skills\\supabase-postgres-best-practices\\references\\advanced-jsonb-indexing.md",
+          "path": "originals/skills/supabase-postgres-best-practices/references/advanced-jsonb-indexing.md",
+          "source_sha256": "9bcbf7da33f6fe6fa9525680ca26d4e3412b534104cffb5f8529596d76631e4f"
+        },
+        {
+          "source": "C:\\Users\\Xinran Wang\\.agents\\skills\\supabase-postgres-best-practices\\references\\conn-idle-timeout.md",
+          "path": "originals/skills/supabase-postgres-best-practices/references/conn-idle-timeout.md",
+          "source_sha256": "cd4386d0b5a2bd6d0148975f0f379016b47c7cf139b9483c4f24619c6a89f5e3"
+        },
+        {
+          "source": "C:\\Users\\Xinran Wang\\.agents\\skills\\supabase-postgres-best-practices\\references\\conn-limits.md",
+          "path": "originals/skills/supabase-postgres-best-practices/references/conn-limits.md",
+          "source_sha256": "9ed6e5e3a45458a52f2863a60324a05d80da1d9f3e23bcb83b06f464f6a3cee7"
+        },
+        {
+          "source": "C:\\Users\\Xinran Wang\\.agents\\skills\\supabase-postgres-best-practices\\references\\conn-pooling.md",
+          "path": "originals/skills/supabase-postgres-best-practices/references/conn-pooling.md",
+          "source_sha256": "60cd5f7942c44bdf6d8622a49a2e9f0f7fd01daf8e62bd1bd66b195cd6942975"
+        },
+        {
+          "source": "C:\\Users\\Xinran Wang\\.agents\\skills\\supabase-postgres-best-practices\\references\\conn-prepared-statements.md",
+          "path": "originals/skills/supabase-postgres-best-practices/references/conn-prepared-statements.md",
+          "source_sha256": "5ce48ff1e426c9b90c75c5733817fc2dd8feea9e4db3298ec9373b9cd0cf3bf8"
+        },
+        {
+          "source": "C:\\Users\\Xinran Wang\\.agents\\skills\\supabase-postgres-best-practices\\references\\data-batch-inserts.md",
+          "path": "originals/skills/supabase-postgres-best-practices/references/data-batch-inserts.md",
+          "source_sha256": "98251b608bb6cfefd28828c9e5fffc705a155f1212fa0cb82904c5bc2e417572"
+        },
+        {
+          "source": "C:\\Users\\Xinran Wang\\.agents\\skills\\supabase-postgres-best-practices\\references\\data-n-plus-one.md",
+          "path": "originals/skills/supabase-postgres-best-practices/references/data-n-plus-one.md",
+          "source_sha256": "f5c60f85f208161cd7567bb7cff0f559618814216a4426bb1351b51f75ec334d"
+        },
+        {
+          "source": "C:\\Users\\Xinran Wang\\.agents\\skills\\supabase-postgres-best-practices\\references\\data-pagination.md",
+          "path": "originals/skills/supabase-postgres-best-practices/references/data-pagination.md",
+          "source_sha256": "c0bffeb6880c1f5b961e7c2ff36fd16686ebb09e5e49ed17499654beabea3e60"
+        },
+        {
+          "source": "C:\\Users\\Xinran Wang\\.agents\\skills\\supabase-postgres-best-practices\\references\\data-upsert.md",
+          "path": "originals/skills/supabase-postgres-best-practices/references/data-upsert.md",
+          "source_sha256": "b366aa7da1e7929fba3011f99d949b2593967920d0c3c8572e07c0407c367054"
+        },
+        {
+          "source": "C:\\Users\\Xinran Wang\\.agents\\skills\\supabase-postgres-best-practices\\references\\lock-advisory.md",
+          "path": "originals/skills/supabase-postgres-best-practices/references/lock-advisory.md",
+          "source_sha256": "6d6b50c5ec9f85eb7aebbb1466e642e427c1732efa558488a9cae7ef9903febd"
+        },
+        {
+          "source": "C:\\Users\\Xinran Wang\\.agents\\skills\\supabase-postgres-best-practices\\references\\lock-deadlock-prevention.md",
+          "path": "originals/skills/supabase-postgres-best-practices/references/lock-deadlock-prevention.md",
+          "source_sha256": "55f2074581d4db4996fc3ea1d3c120295209a70115f773e2c54f6b312405b293"
+        },
+        {
+          "source": "C:\\Users\\Xinran Wang\\.agents\\skills\\supabase-postgres-best-practices\\references\\lock-short-transactions.md",
+          "path": "originals/skills/supabase-postgres-best-practices/references/lock-short-transactions.md",
+          "source_sha256": "2538a22231c0dfde9967812b6bd5fb347287b671f72806495f89d0d0764e5fe6"
+        },
+        {
+          "source": "C:\\Users\\Xinran Wang\\.agents\\skills\\supabase-postgres-best-practices\\references\\lock-skip-locked.md",
+          "path": "originals/skills/supabase-postgres-best-practices/references/lock-skip-locked.md",
+          "source_sha256": "42c7492ba7f5d2c8ede9a5af072ea63deacf71e5695e022cae15b46b1ce4df13"
+        },
+        {
+          "source": "C:\\Users\\Xinran Wang\\.agents\\skills\\supabase-postgres-best-practices\\references\\monitor-explain-analyze.md",
+          "path": "originals/skills/supabase-postgres-best-practices/references/monitor-explain-analyze.md",
+          "source_sha256": "94881b47194cb164b1d2a004e79f181370af44ec830b9263e990e2710bd02b76"
+        },
+        {
+          "source": "C:\\Users\\Xinran Wang\\.agents\\skills\\supabase-postgres-best-practices\\references\\monitor-pg-stat-statements.md",
+          "path": "originals/skills/supabase-postgres-best-practices/references/monitor-pg-stat-statements.md",
+          "source_sha256": "812bf181876bacac5a2f914e7ffcf2a0a215b6d18dda752e65e75d926cbbcef4"
+        },
+        {
+          "source": "C:\\Users\\Xinran Wang\\.agents\\skills\\supabase-postgres-best-practices\\references\\monitor-vacuum-analyze.md",
+          "path": "originals/skills/supabase-postgres-best-practices/references/monitor-vacuum-analyze.md",
+          "source_sha256": "8d35221e676f13b122865d5df947a008c41367bd180010e52fde3c429e8552a9"
+        },
+        {
+          "source": "C:\\Users\\Xinran Wang\\.agents\\skills\\supabase-postgres-best-practices\\references\\query-composite-indexes.md",
+          "path": "originals/skills/supabase-postgres-best-practices/references/query-composite-indexes.md",
+          "source_sha256": "7e75d1b4d4431cb874ecc28710e95b7d2d7364511daa5d2c8e9d7de7ce1d0054"
+        },
+        {
+          "source": "C:\\Users\\Xinran Wang\\.agents\\skills\\supabase-postgres-best-practices\\references\\query-covering-indexes.md",
+          "path": "originals/skills/supabase-postgres-best-practices/references/query-covering-indexes.md",
+          "source_sha256": "028770393de8c0be6dcc7b9fb017f8209761d1854ebf433f036367e602f2d04d"
+        },
+        {
+          "source": "C:\\Users\\Xinran Wang\\.agents\\skills\\supabase-postgres-best-practices\\references\\query-index-types.md",
+          "path": "originals/skills/supabase-postgres-best-practices/references/query-index-types.md",
+          "source_sha256": "5f054ce4f835091bb5ff89875deb5f8ade9e447e2ea62d1ca07382d104af0f2d"
+        },
+        {
+          "source": "C:\\Users\\Xinran Wang\\.agents\\skills\\supabase-postgres-best-practices\\references\\query-missing-indexes.md",
+          "path": "originals/skills/supabase-postgres-best-practices/references/query-missing-indexes.md",
+          "source_sha256": "15ddf120c86020612d2713225c850e0e4f022b38021f40f45e5bbe58f245dcc3"
+        },
+        {
+          "source": "C:\\Users\\Xinran Wang\\.agents\\skills\\supabase-postgres-best-practices\\references\\query-partial-indexes.md",
+          "path": "originals/skills/supabase-postgres-best-practices/references/query-partial-indexes.md",
+          "source_sha256": "106e2b88ff64115efa0a6b5f448d31788681493eeec05ad373f7c2ce6c8e0381"
+        },
+        {
+          "source": "C:\\Users\\Xinran Wang\\.agents\\skills\\supabase-postgres-best-practices\\references\\schema-constraints.md",
+          "path": "originals/skills/supabase-postgres-best-practices/references/schema-constraints.md",
+          "source_sha256": "d6e16d565c9832b70f8b1d472f7dc86dafa1351a44e8da72c88b48d337f73d7f"
+        },
+        {
+          "source": "C:\\Users\\Xinran Wang\\.agents\\skills\\supabase-postgres-best-practices\\references\\schema-data-types.md",
+          "path": "originals/skills/supabase-postgres-best-practices/references/schema-data-types.md",
+          "source_sha256": "df3197b3393f37b065396c2d3d2035d870d5d572ceaf6562e7c85559dcd11871"
+        },
+        {
+          "source": "C:\\Users\\Xinran Wang\\.agents\\skills\\supabase-postgres-best-practices\\references\\schema-foreign-key-indexes.md",
+          "path": "originals/skills/supabase-postgres-best-practices/references/schema-foreign-key-indexes.md",
+          "source_sha256": "b49a4e74ded6dd2a2bcf82d21fd22470c403b54cc526dc387f95c001c005c5d2"
+        },
+        {
+          "source": "C:\\Users\\Xinran Wang\\.agents\\skills\\supabase-postgres-best-practices\\references\\schema-lowercase-identifiers.md",
+          "path": "originals/skills/supabase-postgres-best-practices/references/schema-lowercase-identifiers.md",
+          "source_sha256": "e7e3e073df2fd787cc4e58dbfe1b7eb1f80439326042c5e73a69ae8a3b1dd734"
+        },
+        {
+          "source": "C:\\Users\\Xinran Wang\\.agents\\skills\\supabase-postgres-best-practices\\references\\schema-partitioning.md",
+          "path": "originals/skills/supabase-postgres-best-practices/references/schema-partitioning.md",
+          "source_sha256": "d940ee09551e970f97c629e816502989c37f7dcea1df94b4b52f79f6eefc9971"
+        },
+        {
+          "source": "C:\\Users\\Xinran Wang\\.agents\\skills\\supabase-postgres-best-practices\\references\\schema-primary-keys.md",
+          "path": "originals/skills/supabase-postgres-best-practices/references/schema-primary-keys.md",
+          "source_sha256": "8e4350d0c4b0034fa843ef74716978729329543ff57fe9fad1d22e31a86ae0c5"
+        },
+        {
+          "source": "C:\\Users\\Xinran Wang\\.agents\\skills\\supabase-postgres-best-practices\\references\\security-privileges.md",
+          "path": "originals/skills/supabase-postgres-best-practices/references/security-privileges.md",
+          "source_sha256": "079b20aba6ce8dbea81678fafdd95b4f9785440e91d07eb96029104597cb9693"
+        },
+        {
+          "source": "C:\\Users\\Xinran Wang\\.agents\\skills\\supabase-postgres-best-practices\\references\\security-rls-basics.md",
+          "path": "originals/skills/supabase-postgres-best-practices/references/security-rls-basics.md",
+          "source_sha256": "e1b419ae752d06f6180a0dd61fa21cfdc2b19e34902495bd2827d3e6e350dfe3"
+        },
+        {
+          "source": "C:\\Users\\Xinran Wang\\.agents\\skills\\supabase-postgres-best-practices\\references\\security-rls-performance.md",
+          "path": "originals/skills/supabase-postgres-best-practices/references/security-rls-performance.md",
+          "source_sha256": "b9defa5e5815a5dadf792b7c9ad7941eeaa1034082b3b06c9cd56083184022ad"
+        },
+        {
+          "source": "C:\\Users\\Xinran Wang\\.agents\\skills\\supabase-postgres-best-practices\\SKILL.md",
+          "path": "originals/skills/supabase-postgres-best-practices/SKILL.md",
+          "source_sha256": "be9a8dcecb83376f38ef92aad6ae78f28a23865501aba941fdce213b58f00996"
+        }
+      ]
+    }
+  ],
+  "deduplicated_skills": [
+    {
+      "name": "agent-reach",
+      "identical_alternate_source": "C:\\Users\\Xinran Wang\\.codex\\skills\\agent-reach"
+    }
+  ],
+  "deployment_sources": [
+    {
+      "source": "D:\\dorigumi\\deploy-ui-20260927.sh",
+      "path": "originals/deployment/deploy-ui-20260927.sh",
+      "source_sha256": "9d7a22d15584a1d1e670995cdfc6f79f1f9b35b93720e21956be84fdb7092136"
+    },
+    {
+      "source": "D:\\dorigumi\\deploy-ui-bulk-bottom-20260927.sh",
+      "path": "originals/deployment/deploy-ui-bulk-bottom-20260927.sh",
+      "source_sha256": "db6f1f94e06ba28fe150a52a0ec974c20b29b3da429de337a9c0d38a503e275c"
+    },
+    {
+      "source": "D:\\dorigumi\\deploy-ui-dmbus-default-20260927.sh",
+      "path": "originals/deployment/deploy-ui-dmbus-default-20260927.sh",
+      "source_sha256": "b7d2e8f135a1bfa3e955f9042ad8b92418468bae41062edbaff5ca152e41fd20"
+    },
+    {
+      "source": "D:\\dorigumi\\deploy-ui-dock-20260927.sh",
+      "path": "originals/deployment/deploy-ui-dock-20260927.sh",
+      "source_sha256": "79d780c7e4b8497cf312d03f8dc09ac5b3afc09b28d886992da3c71e4a8fb80a"
+    },
+    {
+      "source": "D:\\dorigumi\\deploy-ui-player-note-20260927.sh",
+      "path": "originals/deployment/deploy-ui-player-note-20260927.sh",
+      "source_sha256": "bb0836eab618c14512cbd90c1d855f6e9ff49deb5e54b4a9698288be3a688ab6"
+    },
+    {
+      "source": "D:\\dorigumi\\deploy-ui-rail-visible-20260927.sh",
+      "path": "originals/deployment/deploy-ui-rail-visible-20260927.sh",
+      "source_sha256": "5d0ddd84b5bd060aae27eafff4f8a3f93bbbbcf407b24d333f143c7254464578"
+    },
+    {
+      "source": "D:\\dorigumi\\deploy-ui-watch-expanded-20260927.sh",
+      "path": "originals/deployment/deploy-ui-watch-expanded-20260927.sh",
+      "source_sha256": "8b90d2610fab0afe94f101fa5905f7b8f1bc2841f8c3dc7983547d8184ca8a17"
+    },
+    {
+      "source": "D:\\dorigumi\\dorigumi\\deploy\\build-production.mjs",
+      "path": "originals/deployment/repository/build-production.mjs",
+      "source_sha256": "2a0a413f28dcd29577c543732843308a470116f78d45a2f2ffcb98c56ded49e6"
+    },
+    {
+      "source": "D:\\dorigumi\\dorigumi\\deploy\\dorigumi-chromium.apparmor",
+      "path": "originals/deployment/repository/dorigumi-chromium.apparmor",
+      "source_sha256": "4a0771662ff7496c9ee11438c394ed5f8b428f92ca2c06e664a33270899ac777"
+    },
+    {
+      "source": "D:\\dorigumi\\dorigumi\\deploy\\dorigumi-libvio-refresh.service",
+      "path": "originals/deployment/repository/dorigumi-libvio-refresh.service",
+      "source_sha256": "8bc7783d3a000897a69001a2b037e313b410c7513e81633732874e4a10872525"
+    },
+    {
+      "source": "D:\\dorigumi\\dorigumi\\deploy\\dorigumi-libvio-refresh.timer",
+      "path": "originals/deployment/repository/dorigumi-libvio-refresh.timer",
+      "source_sha256": "69542d7e9e6b8f10a6ab9b4d1ad5513c8e2f50a9cbd198a8ab164975d9a6d522"
+    },
+    {
+      "source": "D:\\dorigumi\\dorigumi\\deploy\\dorigumi.service",
+      "path": "originals/deployment/repository/dorigumi.service",
+      "source_sha256": "034bbd32cfbf0959f22c229a899d4cf59b0c68aaf3a06f3c0eebef51336a4656"
+    },
+    {
+      "source": "D:\\dorigumi\\dorigumi\\deploy\\downloads.conf",
+      "path": "originals/deployment/repository/downloads.conf",
+      "source_sha256": "cdf573534c8a085435fad55838086e4b4c3ce9047f5e924b5579e8a6c2b34799"
+    },
+    {
+      "source": "D:\\dorigumi\\dorigumi\\deploy\\nginx-dorigumi.conf",
+      "path": "originals/deployment/repository/nginx-dorigumi.conf",
+      "source_sha256": "1c379223616862226c0ca2eadbfb570987969aa3c49c14ee41d70c300487aee5"
+    }
+  ],
+  "adaptations": [
+    "Global and workspace rules combined at exported repository root",
+    "Windows paths converted to repository-relative paths in source-rule skill",
+    "PowerShell HTTP examples converted to Bash in black-screen skill",
+    "SSH examples use a dedicated cloud SSH configuration",
+    "Exported gitignore protects credential files",
+    "UTF-8 BOM removed from portable black-screen skill; original bytes preserved"
+  ],
+  "excluded": [
+    "Git history",
+    "node_modules",
+    "dist",
+    "dist-server",
+    "caches",
+    "unrelated tokens",
+    "SSH private keys",
+    "DPAPI unlock material"
+  ],
+  "cloud_provisioned": false,
+  "production_modified": false,
+  "files": [
+    {
+      "path": "credential-inventory.json",
+      "sha256": "b7b91b55981ff83eabef04d3bd02575508e7e51622ec6e84aa8eb1089fd3b7f4",
+      "bytes": 462
+    },
+    {
+      "path": "deployment/known_hosts",
+      "sha256": "408d2aee9326cce3695381d20d1e617099a3b3cedab15dd7669592e739da6218",
+      "bytes": 840
+    },
+    {
+      "path": "deployment/ssh-config.cloud",
+      "sha256": "3a1bb163395de2da34855ed53996707ec893b8a77b1c95b6438914b0b6d330c7",
+      "bytes": 298
+    },
+    {
+      "path": "deployment/ssh-config.local-reference",
+      "sha256": "7397c92f672a14b64e2f62a7745f812fc047915bd8f15dd70a3aed2d83c7208a",
+      "bytes": 143
+    },
+    {
+      "path": "originals/deployment/deploy-ui-20260927.sh",
+      "sha256": "9d7a22d15584a1d1e670995cdfc6f79f1f9b35b93720e21956be84fdb7092136",
+      "bytes": 1652
+    },
+    {
+      "path": "originals/deployment/deploy-ui-bulk-bottom-20260927.sh",
+      "sha256": "db6f1f94e06ba28fe150a52a0ec974c20b29b3da429de337a9c0d38a503e275c",
+      "bytes": 1709
+    },
+    {
+      "path": "originals/deployment/deploy-ui-dmbus-default-20260927.sh",
+      "sha256": "b7d2e8f135a1bfa3e955f9042ad8b92418468bae41062edbaff5ca152e41fd20",
+      "bytes": 1726
+    },
+    {
+      "path": "originals/deployment/deploy-ui-dock-20260927.sh",
+      "sha256": "79d780c7e4b8497cf312d03f8dc09ac5b3afc09b28d886992da3c71e4a8fb80a",
+      "bytes": 1669
+    },
+    {
+      "path": "originals/deployment/deploy-ui-player-note-20260927.sh",
+      "sha256": "bb0836eab618c14512cbd90c1d855f6e9ff49deb5e54b4a9698288be3a688ab6",
+      "bytes": 1702
+    },
+    {
+      "path": "originals/deployment/deploy-ui-rail-visible-20260927.sh",
+      "sha256": "5d0ddd84b5bd060aae27eafff4f8a3f93bbbbcf407b24d333f143c7254464578",
+      "bytes": 1710
+    },
+    {
+      "path": "originals/deployment/deploy-ui-watch-expanded-20260927.sh",
+      "sha256": "8b90d2610fab0afe94f101fa5905f7b8f1bc2841f8c3dc7983547d8184ca8a17",
+      "bytes": 1715
+    },
+    {
+      "path": "originals/deployment/repository/build-production.mjs",
+      "sha256": "2a0a413f28dcd29577c543732843308a470116f78d45a2f2ffcb98c56ded49e6",
+      "bytes": 1512
+    },
+    {
+      "path": "originals/deployment/repository/dorigumi-chromium.apparmor",
+      "sha256": "4a0771662ff7496c9ee11438c394ed5f8b428f92ca2c06e664a33270899ac777",
+      "bytes": 176
+    },
+    {
+      "path": "originals/deployment/repository/dorigumi-libvio-refresh.service",
+      "sha256": "8bc7783d3a000897a69001a2b037e313b410c7513e81633732874e4a10872525",
+      "bytes": 387
+    },
+    {
+      "path": "originals/deployment/repository/dorigumi-libvio-refresh.timer",
+      "sha256": "69542d7e9e6b8f10a6ab9b4d1ad5513c8e2f50a9cbd198a8ab164975d9a6d522",
+      "bytes": 162
+    },
+    {
+      "path": "originals/deployment/repository/dorigumi.service",
+      "sha256": "034bbd32cfbf0959f22c229a899d4cf59b0c68aaf3a06f3c0eebef51336a4656",
+      "bytes": 451
+    },
+    {
+      "path": "originals/deployment/repository/downloads.conf",
+      "sha256": "cdf573534c8a085435fad55838086e4b4c3ce9047f5e924b5579e8a6c2b34799",
+      "bytes": 234
+    },
+    {
+      "path": "originals/deployment/repository/nginx-dorigumi.conf",
+      "sha256": "1c379223616862226c0ca2eadbfb570987969aa3c49c14ee41d70c300487aee5",
+      "bytes": 395
+    },
+    {
+      "path": "originals/rules/global/AGENTS.md",
+      "sha256": "5934b96a2e83f37fc0ed4a80ae67458443e11b16a02db9437a1c5bcbe863757c",
+      "bytes": 6210
+    },
+    {
+      "path": "originals/rules/workspace/AGENTS.md",
+      "sha256": "b3eb6a4285d35b76ce045f4460975c4cf9bb7fb8368c412d7879ba4ad616f4f4",
+      "bytes": 5340
+    },
+    {
+      "path": "originals/skills/adding-video-source-rules/agents/openai.yaml",
+      "sha256": "27c598770cfba87d451c073dae0ab45071b329dccba92dcfcdf878f7eed135a1",
+      "bytes": 222
+    },
+    {
+      "path": "originals/skills/adding-video-source-rules/SKILL.md",
+      "sha256": "3c766313cdc4cd2e61957fea08f6eb51adfdee17f4432e6bba5c96987464f622",
+      "bytes": 3560
+    },
+    {
+      "path": "originals/skills/agent-reach/references/career.md",
+      "sha256": "749b72febaca636bde7bdd322b1bb27e9cce33a4c48f951d3f7e43637ec1e032",
+      "bytes": 741
+    },
+    {
+      "path": "originals/skills/agent-reach/references/dev.md",
+      "sha256": "217491504b7eb6d88244e8f2be4307e99eac844c045b7545bdeff9365bf07b8e",
+      "bytes": 1445
+    },
+    {
+      "path": "originals/skills/agent-reach/references/search.md",
+      "sha256": "279f62efd8726eac445ad0421e8256c54624fab0919c876e1974f4c0303186fc",
+      "bytes": 854
+    },
+    {
+      "path": "originals/skills/agent-reach/references/social.md",
+      "sha256": "806c89ebe7f277eb9c7f82b2097efdfbd8014b5392c7c10da86cb90fc4e16ebe",
+      "bytes": 7961
+    },
+    {
+      "path": "originals/skills/agent-reach/references/video.md",
+      "sha256": "0f1cafd30c7feba64c90a8dd5e95ff1d567d083ea40331fb00932a4979978cb8",
+      "bytes": 4180
+    },
+    {
+      "path": "originals/skills/agent-reach/references/web.md",
+      "sha256": "d1128567c463e11c9bc3b1d5032fdca83dd323863da408c03cfcff227ebe7a1c",
+      "bytes": 1153
+    },
+    {
+      "path": "originals/skills/agent-reach/SKILL.md",
+      "sha256": "38cbe2e80e8e23b36b7dfc26262eb03bae1c20664da6e8ce393bd480d9f03f0e",
+      "bytes": 5756
+    },
+    {
+      "path": "originals/skills/apple-design/SKILL.md",
+      "sha256": "11840b24a11d7f94f39c6aaab074750ae4e4de4ef54ee4b1dd97e16ebd485e61",
+      "bytes": 22715
+    },
+    {
+      "path": "originals/skills/generate-code-map/agents/openai.yaml",
+      "sha256": "95200b6da04e1f31bcaf8b9cb26a3a339d33717be19cdef14e5d4a2109c7440e",
+      "bytes": 272
+    },
+    {
+      "path": "originals/skills/generate-code-map/examples/checkout.codemap.json",
+      "sha256": "4d0c490e1cd047e79032c8c80ff95ad88089e9f4a56b19f8408476ed6e0fc6e6",
+      "bytes": 28402
+    },
+    {
+      "path": "originals/skills/generate-code-map/references/ajv-LICENSE.txt",
+      "sha256": "a05350a88e318e4f5f2c2a1ff1e2e88daa4dd38e6e78b71cccae422bdc762cc3",
+      "bytes": 1090
+    },
+    {
+      "path": "originals/skills/generate-code-map/references/codemap.schema.json",
+      "sha256": "bd9dc8e87a2eb65e58e1d86a0d67125826c727bb6ec9cfbf9a453928c597c431",
+      "bytes": 14919
+    },
+    {
+      "path": "originals/skills/generate-code-map/references/fast-deep-equal-LICENSE.txt",
+      "sha256": "7bf9b2de73a6b356761c948d0e9eeb4be6c1270bd04c79cd489c1e400ffdfc1a",
+      "bytes": 1074
+    },
+    {
+      "path": "originals/skills/generate-code-map/references/format.md",
+      "sha256": "ac85714b17650e1746bff2ad716b081d0be6382dd59c5d697fac464716f58cf7",
+      "bytes": 6376
+    },
+    {
+      "path": "originals/skills/generate-code-map/scripts/contract.mjs",
+      "sha256": "45d2c4b9863bcdfdf7632202c4588cddd9403a9a61a4863f47356c0beb2f61cf",
+      "bytes": 6661
+    },
+    {
+      "path": "originals/skills/generate-code-map/scripts/schema-validator.mjs",
+      "sha256": "a152bb10c91f373a49a3dada787bc63732a081f1228e4ebacc2596d5b4583a39",
+      "bytes": 78341
+    },
+    {
+      "path": "originals/skills/generate-code-map/scripts/validate.mjs",
+      "sha256": "8ea1c86ba7df56c10574a5c46086bb74aedde384a80e7cae8b86f8dcec5bff0f",
+      "bytes": 2388
+    },
+    {
+      "path": "originals/skills/generate-code-map/SKILL.md",
+      "sha256": "6c55a59d6afe8a0af578dc39f8a1ad37c7003bb8c5310098c22a37f06538057e",
+      "bytes": 6665
+    },
+    {
+      "path": "originals/skills/karpathy-guidelines/SKILL.md",
+      "sha256": "6e22cc54cb02a5e98ae42d06d9d7292db0c1b43894831b32879beb0166b2aea7",
+      "bytes": 2518
+    },
+    {
+      "path": "originals/skills/luna-milestone-runner/references/milestone-contract.md",
+      "sha256": "c2101cca0fe2bffb94202fc4eb7eade679ba814c1f40586595683a9242684fad",
+      "bytes": 1117
+    },
+    {
+      "path": "originals/skills/luna-milestone-runner/SKILL.md",
+      "sha256": "d1132cb9055b84a2ab8b2a7acc40df05be70d2855fe9a9bb90ea3b81e691a697",
+      "bytes": 10801
+    },
+    {
+      "path": "originals/skills/sol-project-planner/references/planning-doc-templates.md",
+      "sha256": "d36832b8687be188dfaad449cc1f1e96cbec317902b9d4d78a6fda5ccda6c5d7",
+      "bytes": 959
+    },
+    {
+      "path": "originals/skills/sol-project-planner/SKILL.md",
+      "sha256": "08ea1dba21707459da044016722f4b3d8bf879a0b589c4ed9e839dc49f68c065",
+      "bytes": 9543
+    },
+    {
+      "path": "originals/skills/subagent-verified-development/agents/openai.yaml",
+      "sha256": "11a3aebac213982a4ed21110c6459bdc11a200a4b39582664b4d9a188d550dc8",
+      "bytes": 312
+    },
+    {
+      "path": "originals/skills/subagent-verified-development/references/agent-contracts.md",
+      "sha256": "6dc30901ec44b8a9c9c60e4a6f439d9714b9cd506ba24e252d78e4a540781ff1",
+      "bytes": 3402
+    },
+    {
+      "path": "originals/skills/subagent-verified-development/SKILL.md",
+      "sha256": "7e7a3468080ba0f1abb2ab47063042846edc0dafdded20cba00ecdbd9bfb9521",
+      "bytes": 7009
+    },
+    {
+      "path": "originals/skills/supabase/assets/feedback-issue-template.md",
+      "sha256": "74b5dfa3a8f7d6584af059a12bae4cd6bb66d1f3205dc306bf31d4f4ae2a13b1",
+      "bytes": 476
+    },
+    {
+      "path": "originals/skills/supabase/CHANGELOG.md",
+      "sha256": "4045e05d088151ed75a0d6f96c0be7873fb99852adb8016861b67a0ae60343f6",
+      "bytes": 5200
+    },
+    {
+      "path": "originals/skills/supabase/references/skill-feedback.md",
+      "sha256": "85e688b56623f9250d23b60ea950dee740fd537980fc72178fe185eab76742b7",
+      "bytes": 1052
+    },
+    {
+      "path": "originals/skills/supabase/SKILL.md",
+      "sha256": "f207aef0962817121512de305dd10b00ed2604292f3251bdafc0ae4bd98c3f6f",
+      "bytes": 12091
+    },
+    {
+      "path": "originals/skills/supabase-postgres-best-practices/CHANGELOG.md",
+      "sha256": "6401c0a627b68ce2c76a8a019396b720daacc039e7741dddaafc379a5c678633",
+      "bytes": 3091
+    },
+    {
+      "path": "originals/skills/supabase-postgres-best-practices/references/_contributing.md",
+      "sha256": "b851de03355ea919862b637fdc14fefab648149cf1013b0194a17108b2d8af4c",
+      "bytes": 4283
+    },
+    {
+      "path": "originals/skills/supabase-postgres-best-practices/references/_sections.md",
+      "sha256": "ad2d6f6b0938ff844f7f8971153ab6d08a03ef6511b02fb9cee9336c7b209e93",
+      "bytes": 1721
+    },
+    {
+      "path": "originals/skills/supabase-postgres-best-practices/references/_template.md",
+      "sha256": "39e9fce3c6ae1af110f689e018d4417f3547ed0417a7b6198b207285e60bf9b8",
+      "bytes": 1074
+    },
+    {
+      "path": "originals/skills/supabase-postgres-best-practices/references/advanced-full-text-search.md",
+      "sha256": "0682b713263c5b6b9638a31f810bad07aa179bc4f79bbb787b92ed287e00fe76",
+      "bytes": 1523
+    },
+    {
+      "path": "originals/skills/supabase-postgres-best-practices/references/advanced-jsonb-indexing.md",
+      "sha256": "9bcbf7da33f6fe6fa9525680ca26d4e3412b534104cffb5f8529596d76631e4f",
+      "bytes": 1493
+    },
+    {
+      "path": "originals/skills/supabase-postgres-best-practices/references/conn-idle-timeout.md",
+      "sha256": "cd4386d0b5a2bd6d0148975f0f379016b47c7cf139b9483c4f24619c6a89f5e3",
+      "bytes": 1328
+    },
+    {
+      "path": "originals/skills/supabase-postgres-best-practices/references/conn-limits.md",
+      "sha256": "9ed6e5e3a45458a52f2863a60324a05d80da1d9f3e23bcb83b06f464f6a3cee7",
+      "bytes": 1369
+    },
+    {
+      "path": "originals/skills/supabase-postgres-best-practices/references/conn-pooling.md",
+      "sha256": "60cd5f7942c44bdf6d8622a49a2e9f0f7fd01daf8e62bd1bd66b195cd6942975",
+      "bytes": 1423
+    },
+    {
+      "path": "originals/skills/supabase-postgres-best-practices/references/conn-prepared-statements.md",
+      "sha256": "5ce48ff1e426c9b90c75c5733817fc2dd8feea9e4db3298ec9373b9cd0cf3bf8",
+      "bytes": 1575
+    },
+    {
+      "path": "originals/skills/supabase-postgres-best-practices/references/data-batch-inserts.md",
+      "sha256": "98251b608bb6cfefd28828c9e5fffc705a155f1212fa0cb82904c5bc2e417572",
+      "bytes": 1341
+    },
+    {
+      "path": "originals/skills/supabase-postgres-best-practices/references/data-n-plus-one.md",
+      "sha256": "f5c60f85f208161cd7567bb7cff0f559618814216a4426bb1351b51f75ec334d",
+      "bytes": 1414
+    },
+    {
+      "path": "originals/skills/supabase-postgres-best-practices/references/data-pagination.md",
+      "sha256": "c0bffeb6880c1f5b961e7c2ff36fd16686ebb09e5e49ed17499654beabea3e60",
+      "bytes": 1408
+    },
+    {
+      "path": "originals/skills/supabase-postgres-best-practices/references/data-upsert.md",
+      "sha256": "b366aa7da1e7929fba3011f99d949b2593967920d0c3c8572e07c0407c367054",
+      "bytes": 1440
+    },
+    {
+      "path": "originals/skills/supabase-postgres-best-practices/references/lock-advisory.md",
+      "sha256": "6d6b50c5ec9f85eb7aebbb1466e642e427c1732efa558488a9cae7ef9903febd",
+      "bytes": 1587
+    },
+    {
+      "path": "originals/skills/supabase-postgres-best-practices/references/lock-deadlock-prevention.md",
+      "sha256": "55f2074581d4db4996fc3ea1d3c120295209a70115f773e2c54f6b312405b293",
+      "bytes": 1923
+    },
+    {
+      "path": "originals/skills/supabase-postgres-best-practices/references/lock-short-transactions.md",
+      "sha256": "2538a22231c0dfde9967812b6bd5fb347287b671f72806495f89d0d0764e5fe6",
+      "bytes": 1400
+    },
+    {
+      "path": "originals/skills/supabase-postgres-best-practices/references/lock-skip-locked.md",
+      "sha256": "42c7492ba7f5d2c8ede9a5af072ea63deacf71e5695e022cae15b46b1ce4df13",
+      "bytes": 1407
+    },
+    {
+      "path": "originals/skills/supabase-postgres-best-practices/references/monitor-explain-analyze.md",
+      "sha256": "94881b47194cb164b1d2a004e79f181370af44ec830b9263e990e2710bd02b76",
+      "bytes": 1486
+    },
+    {
+      "path": "originals/skills/supabase-postgres-best-practices/references/monitor-pg-stat-statements.md",
+      "sha256": "812bf181876bacac5a2f914e7ffcf2a0a215b6d18dda752e65e75d926cbbcef4",
+      "bytes": 1473
+    },
+    {
+      "path": "originals/skills/supabase-postgres-best-practices/references/monitor-vacuum-analyze.md",
+      "sha256": "8d35221e676f13b122865d5df947a008c41367bd180010e52fde3c429e8552a9",
+      "bytes": 1561
+    },
+    {
+      "path": "originals/skills/supabase-postgres-best-practices/references/query-composite-indexes.md",
+      "sha256": "7e75d1b4d4431cb874ecc28710e95b7d2d7364511daa5d2c8e9d7de7ce1d0054",
+      "bytes": 1498
+    },
+    {
+      "path": "originals/skills/supabase-postgres-best-practices/references/query-covering-indexes.md",
+      "sha256": "028770393de8c0be6dcc7b9fb017f8209761d1854ebf433f036367e602f2d04d",
+      "bytes": 1327
+    },
+    {
+      "path": "originals/skills/supabase-postgres-best-practices/references/query-index-types.md",
+      "sha256": "5f054ce4f835091bb5ff89875deb5f8ade9e447e2ea62d1ca07382d104af0f2d",
+      "bytes": 1569
+    },
+    {
+      "path": "originals/skills/supabase-postgres-best-practices/references/query-missing-indexes.md",
+      "sha256": "15ddf120c86020612d2713225c850e0e4f022b38021f40f45e5bbe58f245dcc3",
+      "bytes": 1261
+    },
+    {
+      "path": "originals/skills/supabase-postgres-best-practices/references/query-partial-indexes.md",
+      "sha256": "106e2b88ff64115efa0a6b5f448d31788681493eeec05ad373f7c2ce6c8e0381",
+      "bytes": 1392
+    },
+    {
+      "path": "originals/skills/supabase-postgres-best-practices/references/schema-constraints.md",
+      "sha256": "d6e16d565c9832b70f8b1d472f7dc86dafa1351a44e8da72c88b48d337f73d7f",
+      "bytes": 1960
+    },
+    {
+      "path": "originals/skills/supabase-postgres-best-practices/references/schema-data-types.md",
+      "sha256": "df3197b3393f37b065396c2d3d2035d870d5d572ceaf6562e7c85559dcd11871",
+      "bytes": 1499
+    },
+    {
+      "path": "originals/skills/supabase-postgres-best-practices/references/schema-foreign-key-indexes.md",
+      "sha256": "b49a4e74ded6dd2a2bcf82d21fd22470c403b54cc526dc387f95c001c005c5d2",
+      "bytes": 1738
+    },
+    {
+      "path": "originals/skills/supabase-postgres-best-practices/references/schema-lowercase-identifiers.md",
+      "sha256": "e7e3e073df2fd787cc4e58dbfe1b7eb1f80439326042c5e73a69ae8a3b1dd734",
+      "bytes": 1783
+    },
+    {
+      "path": "originals/skills/supabase-postgres-best-practices/references/schema-partitioning.md",
+      "sha256": "d940ee09551e970f97c629e816502989c37f7dcea1df94b4b52f79f6eefc9971",
+      "bytes": 1603
+    },
+    {
+      "path": "originals/skills/supabase-postgres-best-practices/references/schema-primary-keys.md",
+      "sha256": "8e4350d0c4b0034fa843ef74716978729329543ff57fe9fad1d22e31a86ae0c5",
+      "bytes": 1882
+    },
+    {
+      "path": "originals/skills/supabase-postgres-best-practices/references/security-privileges.md",
+      "sha256": "079b20aba6ce8dbea81678fafdd95b4f9785440e91d07eb96029104597cb9693",
+      "bytes": 1620
+    },
+    {
+      "path": "originals/skills/supabase-postgres-best-practices/references/security-rls-basics.md",
+      "sha256": "e1b419ae752d06f6180a0dd61fa21cfdc2b19e34902495bd2827d3e6e350dfe3",
+      "bytes": 1422
+    },
+    {
+      "path": "originals/skills/supabase-postgres-best-practices/references/security-rls-performance.md",
+      "sha256": "b9defa5e5815a5dadf792b7c9ad7941eeaa1034082b3b06c9cd56083184022ad",
+      "bytes": 2166
+    },
+    {
+      "path": "originals/skills/supabase-postgres-best-practices/SKILL.md",
+      "sha256": "be9a8dcecb83376f38ef92aad6ae78f28a23865501aba941fdce213b58f00996",
+      "bytes": 2640
+    },
+    {
+      "path": "originals/skills/web-black-screen-troubleshooting/agents/openai.yaml",
+      "sha256": "5d04d8ba4821801ff91cdf3528538d0383798f9b040903a31ab3536570545225",
+      "bytes": 239
+    },
+    {
+      "path": "originals/skills/web-black-screen-troubleshooting/SKILL.md",
+      "sha256": "1b5357783023951ed53b943cfffa3b9bf30c78883c9dbd4df2e38b420d6f5c1f",
+      "bytes": 4853
+    },
+    {
+      "path": "README.md",
+      "sha256": "149fa04b64138ff227d1242c4d61dbc4a539024132056f58d195239a2972a458",
+      "bytes": 8298
+    },
+    {
+      "path": "repo/.agents/skills/adding-video-source-rules/agents/openai.yaml",
+      "sha256": "27c598770cfba87d451c073dae0ab45071b329dccba92dcfcdf878f7eed135a1",
+      "bytes": 222
+    },
+    {
+      "path": "repo/.agents/skills/adding-video-source-rules/SKILL.md",
+      "sha256": "c354a1363db4fba95fdd80ba9843a7cc56662b9fb7b81e302c8e8471d1cffbb2",
+      "bytes": 3521
+    },
+    {
+      "path": "repo/.agents/skills/agent-reach/references/career.md",
+      "sha256": "749b72febaca636bde7bdd322b1bb27e9cce33a4c48f951d3f7e43637ec1e032",
+      "bytes": 741
+    },
+    {
+      "path": "repo/.agents/skills/agent-reach/references/dev.md",
+      "sha256": "217491504b7eb6d88244e8f2be4307e99eac844c045b7545bdeff9365bf07b8e",
+      "bytes": 1445
+    },
+    {
+      "path": "repo/.agents/skills/agent-reach/references/search.md",
+      "sha256": "279f62efd8726eac445ad0421e8256c54624fab0919c876e1974f4c0303186fc",
+      "bytes": 854
+    },
+    {
+      "path": "repo/.agents/skills/agent-reach/references/social.md",
+      "sha256": "806c89ebe7f277eb9c7f82b2097efdfbd8014b5392c7c10da86cb90fc4e16ebe",
+      "bytes": 7961
+    },
+    {
+      "path": "repo/.agents/skills/agent-reach/references/video.md",
+      "sha256": "0f1cafd30c7feba64c90a8dd5e95ff1d567d083ea40331fb00932a4979978cb8",
+      "bytes": 4180
+    },
+    {
+      "path": "repo/.agents/skills/agent-reach/references/web.md",
+      "sha256": "d1128567c463e11c9bc3b1d5032fdca83dd323863da408c03cfcff227ebe7a1c",
+      "bytes": 1153
+    },
+    {
+      "path": "repo/.agents/skills/agent-reach/SKILL.md",
+      "sha256": "38cbe2e80e8e23b36b7dfc26262eb03bae1c20664da6e8ce393bd480d9f03f0e",
+      "bytes": 5756
+    },
+    {
+      "path": "repo/.agents/skills/apple-design/SKILL.md",
+      "sha256": "11840b24a11d7f94f39c6aaab074750ae4e4de4ef54ee4b1dd97e16ebd485e61",
+      "bytes": 22715
+    },
+    {
+      "path": "repo/.agents/skills/generate-code-map/agents/openai.yaml",
+      "sha256": "95200b6da04e1f31bcaf8b9cb26a3a339d33717be19cdef14e5d4a2109c7440e",
+      "bytes": 272
+    },
+    {
+      "path": "repo/.agents/skills/generate-code-map/examples/checkout.codemap.json",
+      "sha256": "4d0c490e1cd047e79032c8c80ff95ad88089e9f4a56b19f8408476ed6e0fc6e6",
+      "bytes": 28402
+    },
+    {
+      "path": "repo/.agents/skills/generate-code-map/references/ajv-LICENSE.txt",
+      "sha256": "a05350a88e318e4f5f2c2a1ff1e2e88daa4dd38e6e78b71cccae422bdc762cc3",
+      "bytes": 1090
+    },
+    {
+      "path": "repo/.agents/skills/generate-code-map/references/codemap.schema.json",
+      "sha256": "bd9dc8e87a2eb65e58e1d86a0d67125826c727bb6ec9cfbf9a453928c597c431",
+      "bytes": 14919
+    },
+    {
+      "path": "repo/.agents/skills/generate-code-map/references/fast-deep-equal-LICENSE.txt",
+      "sha256": "7bf9b2de73a6b356761c948d0e9eeb4be6c1270bd04c79cd489c1e400ffdfc1a",
+      "bytes": 1074
+    },
+    {
+      "path": "repo/.agents/skills/generate-code-map/references/format.md",
+      "sha256": "ac85714b17650e1746bff2ad716b081d0be6382dd59c5d697fac464716f58cf7",
+      "bytes": 6376
+    },
+    {
+      "path": "repo/.agents/skills/generate-code-map/scripts/contract.mjs",
+      "sha256": "45d2c4b9863bcdfdf7632202c4588cddd9403a9a61a4863f47356c0beb2f61cf",
+      "bytes": 6661
+    },
+    {
+      "path": "repo/.agents/skills/generate-code-map/scripts/schema-validator.mjs",
+      "sha256": "a152bb10c91f373a49a3dada787bc63732a081f1228e4ebacc2596d5b4583a39",
+      "bytes": 78341
+    },
+    {
+      "path": "repo/.agents/skills/generate-code-map/scripts/validate.mjs",
+      "sha256": "8ea1c86ba7df56c10574a5c46086bb74aedde384a80e7cae8b86f8dcec5bff0f",
+      "bytes": 2388
+    },
+    {
+      "path": "repo/.agents/skills/generate-code-map/SKILL.md",
+      "sha256": "6c55a59d6afe8a0af578dc39f8a1ad37c7003bb8c5310098c22a37f06538057e",
+      "bytes": 6665
+    },
+    {
+      "path": "repo/.agents/skills/karpathy-guidelines/SKILL.md",
+      "sha256": "6e22cc54cb02a5e98ae42d06d9d7292db0c1b43894831b32879beb0166b2aea7",
+      "bytes": 2518
+    },
+    {
+      "path": "repo/.agents/skills/luna-milestone-runner/references/milestone-contract.md",
+      "sha256": "c2101cca0fe2bffb94202fc4eb7eade679ba814c1f40586595683a9242684fad",
+      "bytes": 1117
+    },
+    {
+      "path": "repo/.agents/skills/luna-milestone-runner/SKILL.md",
+      "sha256": "d1132cb9055b84a2ab8b2a7acc40df05be70d2855fe9a9bb90ea3b81e691a697",
+      "bytes": 10801
+    },
+    {
+      "path": "repo/.agents/skills/sol-project-planner/references/planning-doc-templates.md",
+      "sha256": "d36832b8687be188dfaad449cc1f1e96cbec317902b9d4d78a6fda5ccda6c5d7",
+      "bytes": 959
+    },
+    {
+      "path": "repo/.agents/skills/sol-project-planner/SKILL.md",
+      "sha256": "08ea1dba21707459da044016722f4b3d8bf879a0b589c4ed9e839dc49f68c065",
+      "bytes": 9543
+    },
+    {
+      "path": "repo/.agents/skills/subagent-verified-development/agents/openai.yaml",
+      "sha256": "11a3aebac213982a4ed21110c6459bdc11a200a4b39582664b4d9a188d550dc8",
+      "bytes": 312
+    },
+    {
+      "path": "repo/.agents/skills/subagent-verified-development/references/agent-contracts.md",
+      "sha256": "6dc30901ec44b8a9c9c60e4a6f439d9714b9cd506ba24e252d78e4a540781ff1",
+      "bytes": 3402
+    },
+    {
+      "path": "repo/.agents/skills/subagent-verified-development/SKILL.md",
+      "sha256": "7e7a3468080ba0f1abb2ab47063042846edc0dafdded20cba00ecdbd9bfb9521",
+      "bytes": 7009
+    },
+    {
+      "path": "repo/.agents/skills/supabase/assets/feedback-issue-template.md",
+      "sha256": "74b5dfa3a8f7d6584af059a12bae4cd6bb66d1f3205dc306bf31d4f4ae2a13b1",
+      "bytes": 476
+    },
+    {
+      "path": "repo/.agents/skills/supabase/CHANGELOG.md",
+      "sha256": "4045e05d088151ed75a0d6f96c0be7873fb99852adb8016861b67a0ae60343f6",
+      "bytes": 5200
+    },
+    {
+      "path": "repo/.agents/skills/supabase/references/skill-feedback.md",
+      "sha256": "85e688b56623f9250d23b60ea950dee740fd537980fc72178fe185eab76742b7",
+      "bytes": 1052
+    },
+    {
+      "path": "repo/.agents/skills/supabase/SKILL.md",
+      "sha256": "f207aef0962817121512de305dd10b00ed2604292f3251bdafc0ae4bd98c3f6f",
+      "bytes": 12091
+    },
+    {
+      "path": "repo/.agents/skills/supabase-postgres-best-practices/CHANGELOG.md",
+      "sha256": "6401c0a627b68ce2c76a8a019396b720daacc039e7741dddaafc379a5c678633",
+      "bytes": 3091
+    },
+    {
+      "path": "repo/.agents/skills/supabase-postgres-best-practices/references/_contributing.md",
+      "sha256": "b851de03355ea919862b637fdc14fefab648149cf1013b0194a17108b2d8af4c",
+      "bytes": 4283
+    },
+    {
+      "path": "repo/.agents/skills/supabase-postgres-best-practices/references/_sections.md",
+      "sha256": "ad2d6f6b0938ff844f7f8971153ab6d08a03ef6511b02fb9cee9336c7b209e93",
+      "bytes": 1721
+    },
+    {
+      "path": "repo/.agents/skills/supabase-postgres-best-practices/references/_template.md",
+      "sha256": "39e9fce3c6ae1af110f689e018d4417f3547ed0417a7b6198b207285e60bf9b8",
+      "bytes": 1074
+    },
+    {
+      "path": "repo/.agents/skills/supabase-postgres-best-practices/references/advanced-full-text-search.md",
+      "sha256": "0682b713263c5b6b9638a31f810bad07aa179bc4f79bbb787b92ed287e00fe76",
+      "bytes": 1523
+    },
+    {
+      "path": "repo/.agents/skills/supabase-postgres-best-practices/references/advanced-jsonb-indexing.md",
+      "sha256": "9bcbf7da33f6fe6fa9525680ca26d4e3412b534104cffb5f8529596d76631e4f",
+      "bytes": 1493
+    },
+    {
+      "path": "repo/.agents/skills/supabase-postgres-best-practices/references/conn-idle-timeout.md",
+      "sha256": "cd4386d0b5a2bd6d0148975f0f379016b47c7cf139b9483c4f24619c6a89f5e3",
+      "bytes": 1328
+    },
+    {
+      "path": "repo/.agents/skills/supabase-postgres-best-practices/references/conn-limits.md",
+      "sha256": "9ed6e5e3a45458a52f2863a60324a05d80da1d9f3e23bcb83b06f464f6a3cee7",
+      "bytes": 1369
+    },
+    {
+      "path": "repo/.agents/skills/supabase-postgres-best-practices/references/conn-pooling.md",
+      "sha256": "60cd5f7942c44bdf6d8622a49a2e9f0f7fd01daf8e62bd1bd66b195cd6942975",
+      "bytes": 1423
+    },
+    {
+      "path": "repo/.agents/skills/supabase-postgres-best-practices/references/conn-prepared-statements.md",
+      "sha256": "5ce48ff1e426c9b90c75c5733817fc2dd8feea9e4db3298ec9373b9cd0cf3bf8",
+      "bytes": 1575
+    },
+    {
+      "path": "repo/.agents/skills/supabase-postgres-best-practices/references/data-batch-inserts.md",
+      "sha256": "98251b608bb6cfefd28828c9e5fffc705a155f1212fa0cb82904c5bc2e417572",
+      "bytes": 1341
+    },
+    {
+      "path": "repo/.agents/skills/supabase-postgres-best-practices/references/data-n-plus-one.md",
+      "sha256": "f5c60f85f208161cd7567bb7cff0f559618814216a4426bb1351b51f75ec334d",
+      "bytes": 1414
+    },
+    {
+      "path": "repo/.agents/skills/supabase-postgres-best-practices/references/data-pagination.md",
+      "sha256": "c0bffeb6880c1f5b961e7c2ff36fd16686ebb09e5e49ed17499654beabea3e60",
+      "bytes": 1408
+    },
+    {
+      "path": "repo/.agents/skills/supabase-postgres-best-practices/references/data-upsert.md",
+      "sha256": "b366aa7da1e7929fba3011f99d949b2593967920d0c3c8572e07c0407c367054",
+      "bytes": 1440
+    },
+    {
+      "path": "repo/.agents/skills/supabase-postgres-best-practices/references/lock-advisory.md",
+      "sha256": "6d6b50c5ec9f85eb7aebbb1466e642e427c1732efa558488a9cae7ef9903febd",
+      "bytes": 1587
+    },
+    {
+      "path": "repo/.agents/skills/supabase-postgres-best-practices/references/lock-deadlock-prevention.md",
+      "sha256": "55f2074581d4db4996fc3ea1d3c120295209a70115f773e2c54f6b312405b293",
+      "bytes": 1923
+    },
+    {
+      "path": "repo/.agents/skills/supabase-postgres-best-practices/references/lock-short-transactions.md",
+      "sha256": "2538a22231c0dfde9967812b6bd5fb347287b671f72806495f89d0d0764e5fe6",
+      "bytes": 1400
+    },
+    {
+      "path": "repo/.agents/skills/supabase-postgres-best-practices/references/lock-skip-locked.md",
+      "sha256": "42c7492ba7f5d2c8ede9a5af072ea63deacf71e5695e022cae15b46b1ce4df13",
+      "bytes": 1407
+    },
+    {
+      "path": "repo/.agents/skills/supabase-postgres-best-practices/references/monitor-explain-analyze.md",
+      "sha256": "94881b47194cb164b1d2a004e79f181370af44ec830b9263e990e2710bd02b76",
+      "bytes": 1486
+    },
+    {
+      "path": "repo/.agents/skills/supabase-postgres-best-practices/references/monitor-pg-stat-statements.md",
+      "sha256": "812bf181876bacac5a2f914e7ffcf2a0a215b6d18dda752e65e75d926cbbcef4",
+      "bytes": 1473
+    },
+    {
+      "path": "repo/.agents/skills/supabase-postgres-best-practices/references/monitor-vacuum-analyze.md",
+      "sha256": "8d35221e676f13b122865d5df947a008c41367bd180010e52fde3c429e8552a9",
+      "bytes": 1561
+    },
+    {
+      "path": "repo/.agents/skills/supabase-postgres-best-practices/references/query-composite-indexes.md",
+      "sha256": "7e75d1b4d4431cb874ecc28710e95b7d2d7364511daa5d2c8e9d7de7ce1d0054",
+      "bytes": 1498
+    },
+    {
+      "path": "repo/.agents/skills/supabase-postgres-best-practices/references/query-covering-indexes.md",
+      "sha256": "028770393de8c0be6dcc7b9fb017f8209761d1854ebf433f036367e602f2d04d",
+      "bytes": 1327
+    },
+    {
+      "path": "repo/.agents/skills/supabase-postgres-best-practices/references/query-index-types.md",
+      "sha256": "5f054ce4f835091bb5ff89875deb5f8ade9e447e2ea62d1ca07382d104af0f2d",
+      "bytes": 1569
+    },
+    {
+      "path": "repo/.agents/skills/supabase-postgres-best-practices/references/query-missing-indexes.md",
+      "sha256": "15ddf120c86020612d2713225c850e0e4f022b38021f40f45e5bbe58f245dcc3",
+      "bytes": 1261
+    },
+    {
+      "path": "repo/.agents/skills/supabase-postgres-best-practices/references/query-partial-indexes.md",
+      "sha256": "106e2b88ff64115efa0a6b5f448d31788681493eeec05ad373f7c2ce6c8e0381",
+      "bytes": 1392
+    },
+    {
+      "path": "repo/.agents/skills/supabase-postgres-best-practices/references/schema-constraints.md",
+      "sha256": "d6e16d565c9832b70f8b1d472f7dc86dafa1351a44e8da72c88b48d337f73d7f",
+      "bytes": 1960
+    },
+    {
+      "path": "repo/.agents/skills/supabase-postgres-best-practices/references/schema-data-types.md",
+      "sha256": "df3197b3393f37b065396c2d3d2035d870d5d572ceaf6562e7c85559dcd11871",
+      "bytes": 1499
+    },
+    {
+      "path": "repo/.agents/skills/supabase-postgres-best-practices/references/schema-foreign-key-indexes.md",
+      "sha256": "b49a4e74ded6dd2a2bcf82d21fd22470c403b54cc526dc387f95c001c005c5d2",
+      "bytes": 1738
+    },
+    {
+      "path": "repo/.agents/skills/supabase-postgres-best-practices/references/schema-lowercase-identifiers.md",
+      "sha256": "e7e3e073df2fd787cc4e58dbfe1b7eb1f80439326042c5e73a69ae8a3b1dd734",
+      "bytes": 1783
+    },
+    {
+      "path": "repo/.agents/skills/supabase-postgres-best-practices/references/schema-partitioning.md",
+      "sha256": "d940ee09551e970f97c629e816502989c37f7dcea1df94b4b52f79f6eefc9971",
+      "bytes": 1603
+    },
+    {
+      "path": "repo/.agents/skills/supabase-postgres-best-practices/references/schema-primary-keys.md",
+      "sha256": "8e4350d0c4b0034fa843ef74716978729329543ff57fe9fad1d22e31a86ae0c5",
+      "bytes": 1882
+    },
+    {
+      "path": "repo/.agents/skills/supabase-postgres-best-practices/references/security-privileges.md",
+      "sha256": "079b20aba6ce8dbea81678fafdd95b4f9785440e91d07eb96029104597cb9693",
+      "bytes": 1620
+    },
+    {
+      "path": "repo/.agents/skills/supabase-postgres-best-practices/references/security-rls-basics.md",
+      "sha256": "e1b419ae752d06f6180a0dd61fa21cfdc2b19e34902495bd2827d3e6e350dfe3",
+      "bytes": 1422
+    },
+    {
+      "path": "repo/.agents/skills/supabase-postgres-best-practices/references/security-rls-performance.md",
+      "sha256": "b9defa5e5815a5dadf792b7c9ad7941eeaa1034082b3b06c9cd56083184022ad",
+      "bytes": 2166
+    },
+    {
+      "path": "repo/.agents/skills/supabase-postgres-best-practices/SKILL.md",
+      "sha256": "be9a8dcecb83376f38ef92aad6ae78f28a23865501aba941fdce213b58f00996",
+      "bytes": 2640
+    },
+    {
+      "path": "repo/.agents/skills/web-black-screen-troubleshooting/agents/openai.yaml",
+      "sha256": "5d04d8ba4821801ff91cdf3528538d0383798f9b040903a31ab3536570545225",
+      "bytes": 239
+    },
+    {
+      "path": "repo/.agents/skills/web-black-screen-troubleshooting/SKILL.md",
+      "sha256": "a52204cf8d6d22aa0b63b89ec0bdaf5d6406ae62e70ed3e4ea817a742113fbc2",
+      "bytes": 4906
+    },
+    {
+      "path": "repo/.gitattributes",
+      "sha256": "1a1dbe176bc233b499d35a57db7513f2941c99ab9759f177830c9149be99005b",
+      "bytes": 66
+    },
+    {
+      "path": "repo/.gitignore",
+      "sha256": "f81291fa97da5ba7262348c7c377c817c87786d7cf0c581a6ff1cc58b5052859",
+      "bytes": 2324
+    },
+    {
+      "path": "repo/.migration/bootstrap.mjs",
+      "sha256": "26c166f66570099b6b64fddb4652a99605b9635822e6688535b6f25b4dc1eafb",
+      "bytes": 1238
+    },
+    {
+      "path": "repo/.migration/build.mjs",
+      "sha256": "d122798b1cf00501a1241345907ac4a1edab92f3b8d642a3282396873ead7d17",
+      "bytes": 2510
+    },
+    {
+      "path": "repo/.migration/decrypt-credentials.mjs",
+      "sha256": "4937b6296417bdb553f0447deb1c50655030a7fc5ee7cd8e8e0120d0727b1167",
+      "bytes": 2049
+    },
+    {
+      "path": "repo/.migration/deployment/known_hosts",
+      "sha256": "408d2aee9326cce3695381d20d1e617099a3b3cedab15dd7669592e739da6218",
+      "bytes": 840
+    },
+    {
+      "path": "repo/.migration/deployment/ssh-config.cloud",
+      "sha256": "3a1bb163395de2da34855ed53996707ec893b8a77b1c95b6438914b0b6d330c7",
+      "bytes": 298
+    },
+    {
+      "path": "repo/.migration/install-ssh.mjs",
+      "sha256": "b2d822a0f062e2751329c6c831da246472ecb789c758ef1fceb241017d0e721f",
+      "bytes": 1736
+    },
+    {
+      "path": "repo/.migration/supabase.env.example",
+      "sha256": "42d9852690d6948c39ac0b1fb7ac1657b2ce0bb1540f55b6e82aad6a9876fae4",
+      "bytes": 220
+    },
+    {
+      "path": "repo/AGENTS.md",
+      "sha256": "52b3b90bcf5dfc05d067078b7c60eb1af1367be8c5c4667f9c30abfc8a98fb1a",
+      "bytes": 12525
+    },
+    {
+      "path": "repo/deploy/build-production.mjs",
+      "sha256": "2a0a413f28dcd29577c543732843308a470116f78d45a2f2ffcb98c56ded49e6",
+      "bytes": 1512
+    },
+    {
+      "path": "repo/deploy/dorigumi-chromium.apparmor",
+      "sha256": "4a0771662ff7496c9ee11438c394ed5f8b428f92ca2c06e664a33270899ac777",
+      "bytes": 176
+    },
+    {
+      "path": "repo/deploy/dorigumi-libvio-refresh.service",
+      "sha256": "8bc7783d3a000897a69001a2b037e313b410c7513e81633732874e4a10872525",
+      "bytes": 387
+    },
+    {
+      "path": "repo/deploy/dorigumi-libvio-refresh.timer",
+      "sha256": "69542d7e9e6b8f10a6ab9b4d1ad5513c8e2f50a9cbd198a8ab164975d9a6d522",
+      "bytes": 162
+    },
+    {
+      "path": "repo/deploy/dorigumi.service",
+      "sha256": "034bbd32cfbf0959f22c229a899d4cf59b0c68aaf3a06f3c0eebef51336a4656",
+      "bytes": 451
+    },
+    {
+      "path": "repo/deploy/downloads.conf",
+      "sha256": "cdf573534c8a085435fad55838086e4b4c3ce9047f5e924b5579e8a6c2b34799",
+      "bytes": 234
+    },
+    {
+      "path": "repo/deploy/nginx-dorigumi.conf",
+      "sha256": "1c379223616862226c0ca2eadbfb570987969aa3c49c14ee41d70c300487aee5",
+      "bytes": 395
+    },
+    {
+      "path": "repo/design-qa.md",
+      "sha256": "f6a288b7515d0f72925c4fd7e05d054e255f1688472ff9669d84e7416e4595e2",
+      "bytes": 12908
+    },
+    {
+      "path": "repo/dist-server/dorilogo.png",
+      "sha256": "9b01217b25acc2e1812b6091f81001a35e2e446d142eca827d713705e2e3c649",
+      "bytes": 1630468
+    },
+    {
+      "path": "repo/dist-server/favicon.ico",
+      "sha256": "961eab0ce5e98aaa3d74b30970a2fa72f665fcba306c82b29ba18cac84fca960",
+      "bytes": 219363
+    },
+    {
+      "path": "repo/dist-server/node-server.mjs",
+      "sha256": "7342243c2c4e82a8357c1f2fc0f72adb5a21d895b799ca0bba7b21e87199e982",
+      "bytes": 818576
+    },
+    {
+      "path": "repo/dist-server/profilepic.jpg",
+      "sha256": "cfacd0c5ab76fb266a3362c669eb632597f3947f0a6addc3755f461ff378c4bb",
+      "bytes": 28951
+    },
+    {
+      "path": "repo/docs/following-updates-mvp.md",
+      "sha256": "83be11b3838a55d9e8c2afa18c920ca1c17380156e0c133df7a306b851801f31",
+      "bytes": 5716
+    },
+    {
+      "path": "repo/docs/playback-progress-and-source-switching.md",
+      "sha256": "8dbe248312f6290a8536ce62246b26547b8b0a9bd6ae15a42dc3824e73bb3f25",
+      "bytes": 4406
+    },
+    {
+      "path": "repo/docs/subject-data-fallback.md",
+      "sha256": "513f01fda12331cf7e440ac4c9ff04223f2354c7e0d2a438cac4c371f59563f7",
+      "bytes": 3014
+    },
+    {
+      "path": "repo/docs/summary-toggle-release.md",
+      "sha256": "fba504fc51d3c61c16cf785855d79e72ce8cfe0f23e3c28c5541c29d4d40ee07",
+      "bytes": 1727
+    },
+    {
+      "path": "repo/docs/superpowers/plans/2026-06-28-dorigumi-phase-1-implementation.md",
+      "sha256": "cc4179264971b647f7f9e9e9699b1f6e28276ce18539ae4f8ac2d57b368ddda6",
+      "bytes": 63010
+    },
+    {
+      "path": "repo/docs/superpowers/plans/2026-06-29-dorigumi-phase-2-auth-following-implementation.md",
+      "sha256": "cde3f76f212afc427cc93ebfd5aae9253f416a4e4252b21b540d34d8fc5f4fb9",
+      "bytes": 78372
+    },
+    {
+      "path": "repo/docs/superpowers/plans/2026-06-30-following-wish-status-implementation.md",
+      "sha256": "88680fff2c88c44890409951ecc5c4195bafe76d5a1507ae3789f2786f086a98",
+      "bytes": 11907
+    },
+    {
+      "path": "repo/docs/superpowers/plans/2026-06-30-playback-enlienli-deploy-implementation.md",
+      "sha256": "0659133405ba2393d673965dec7ecd09aa673ff28598b4aad06e8f2cac8fc1aa",
+      "bytes": 3440
+    },
+    {
+      "path": "repo/docs/superpowers/plans/2026-06-30-subject-detail-bulk-episode-and-metadata-implementation.md",
+      "sha256": "990cb95469c9ac87d67d61b8beef2d394baaf9d06e16ff2f52b12a0aa46212ca",
+      "bytes": 51194
+    },
+    {
+      "path": "repo/docs/superpowers/plans/2026-07-01-invite-code-admin-implementation.md",
+      "sha256": "683a82bbe3a6aba4d686c72a883074099ea7abdca07d983281cfc6d1ff401afa",
+      "bytes": 45390
+    },
+    {
+      "path": "repo/docs/superpowers/specs/2026-06-28-dorigumi-phase-1-design.md",
+      "sha256": "a651696fefb67ffb54b3479b62d8e5040dc1834228edfafd4d928a73525e1ed5",
+      "bytes": 13183
+    },
+    {
+      "path": "repo/docs/superpowers/specs/2026-06-29-dorigumi-phase-2-auth-following-design.md",
+      "sha256": "c11134680e6bc7c3afaeafe631d0827c7c0f087ab72e642deb5d9c0da0124c95",
+      "bytes": 17568
+    },
+    {
+      "path": "repo/docs/superpowers/specs/2026-06-30-following-wish-status-design.md",
+      "sha256": "9c33c59ecedd81ef8217ae447183ce7e5590a2a8c25fddb1ce2a453e0783cd6a",
+      "bytes": 4125
+    },
+    {
+      "path": "repo/docs/superpowers/specs/2026-06-30-subject-detail-bulk-episode-and-metadata-design.md",
+      "sha256": "fdac616b188d1614fe2d8589f1b09b29d32b346bebe32e0d7ce0c48c44a52bc3",
+      "bytes": 12036
+    },
+    {
+      "path": "repo/docs/superpowers/specs/2026-07-01-invite-code-admin-design.md",
+      "sha256": "719980ec850cd7f0b39ef19345d0852fbc8e4c963f9c28b1f674cad37ac8b6da",
+      "bytes": 12906
+    },
+    {
+      "path": "repo/docs/video-download-feasibility.md",
+      "sha256": "efeccb252ca5113f879af34acc41f689cb634120f20bea5e06a2343904974456",
+      "bytes": 7692
+    },
+    {
+      "path": "repo/docs/video-playback-architecture.md",
+      "sha256": "e7388d342736b12e2f490783d505c1ee137f12133c8adc0fb5aa04303c571a7b",
+      "bytes": 7443
+    },
+    {
+      "path": "repo/functions/_lib/bangumi.ts",
+      "sha256": "094851f608c2021f47e21b22c2ab7d899cef45fa60fa7c60ea5d4f5992b1a90e",
+      "bytes": 1084
+    },
+    {
+      "path": "repo/functions/_lib/http.ts",
+      "sha256": "c5ade06a7697464c15919d7c649b32fc11ebf423bbffc2a3b95e699ff0ba910d",
+      "bytes": 829
+    },
+    {
+      "path": "repo/functions/_lib/subjectData.test.ts",
+      "sha256": "59f8368d04658458e5dd82217c6635fb2138b50263c8355d045f71843f795432",
+      "bytes": 2912
+    },
+    {
+      "path": "repo/functions/_lib/subjectData.ts",
+      "sha256": "87ebb005e24467cc15a56edfafc2b8e00363690726f94c0f6afa964aa433ef63",
+      "bytes": 2272
+    },
+    {
+      "path": "repo/functions/_lib/supabaseAdmin.ts",
+      "sha256": "454acc68ab6b9c1eaffa7f1716bfc47009b7744cbf40566448bc7f3d09778f5d",
+      "bytes": 508
+    },
+    {
+      "path": "repo/functions/_lib/videoSources.test.ts",
+      "sha256": "632c08adf0942a05b0f5ac2be3083eceee74e7611a2bee2423c4ad1008c36e64",
+      "bytes": 21495
+    },
+    {
+      "path": "repo/functions/_lib/videoSources.ts",
+      "sha256": "68628b466b023a2402430e7fb6a9db7de3319fca058c3711ce793735ec14ef36",
+      "bytes": 43053
+    },
+    {
+      "path": "repo/functions/api/auth/invite-codes.test.ts",
+      "sha256": "c6c5662f71ce10150c2853b8901633a1e4d323cdbbc24afe4ef24ddd56fb355e",
+      "bytes": 3448
+    },
+    {
+      "path": "repo/functions/api/auth/invite-codes.ts",
+      "sha256": "7aa4e95c3c7c2888eb01f8b74d698052d0229604a73751e1613ebb714cec23ab",
+      "bytes": 1881
+    },
+    {
+      "path": "repo/functions/api/auth/register.test.ts",
+      "sha256": "a03ee56596a6c44cf3b8e04eccb78d6ce38d69cc47f204ddcb2bf016f28c259f",
+      "bytes": 7479
+    },
+    {
+      "path": "repo/functions/api/auth/register.ts",
+      "sha256": "bc4d3cdce282fc85e9003ac8fb560ef3ad8eb6413cadc3907391d7e384916ecc",
+      "bytes": 4153
+    },
+    {
+      "path": "repo/functions/api/auth/reset-password.test.ts",
+      "sha256": "e97786e4fb561428e3241a49e71d7dcd1dd279dd187be6b8714144f010e0fe38",
+      "bytes": 5515
+    },
+    {
+      "path": "repo/functions/api/auth/reset-password.ts",
+      "sha256": "c0eb33c0b81ce555e6c39291585e55a5f8fcc58ed6b6224f1afab2438d17c170",
+      "bytes": 2795
+    },
+    {
+      "path": "repo/functions/api/bangumi-image.ts",
+      "sha256": "13e8d85b75c46b808c7c98049664a6c5a5a61b01e3f1639fc1ef81d135d381de",
+      "bytes": 2424
+    },
+    {
+      "path": "repo/functions/api/recommendations.ts",
+      "sha256": "b81dcc9c214ba289b2b37125a49f1ec65ab35223039f60fdcdfbb95dcef64fc1",
+      "bytes": 4905
+    },
+    {
+      "path": "repo/functions/api/routes.test.ts",
+      "sha256": "3efdf1ff1b04e831225bf20418d5d74bbc9692052c66211b34fbcbb15f6dc654",
+      "bytes": 22510
+    },
+    {
+      "path": "repo/functions/api/schedule.ts",
+      "sha256": "9b0c8a480eca76aba54dd4d008352dd544f42079b385e596ac2f14e1711afc82",
+      "bytes": 2999
+    },
+    {
+      "path": "repo/functions/api/search.ts",
+      "sha256": "db05a6648e146e72c28471ea69503512d91a8a93064f9a1e734f5715e8db87cb",
+      "bytes": 1305
+    },
+    {
+      "path": "repo/functions/api/subjects/[id]/comments.ts",
+      "sha256": "9bebdf6f557533e4737ad6421f942c42ebdf961567f4cdcaa04c31951a047f31",
+      "bytes": 179
+    },
+    {
+      "path": "repo/functions/api/subjects/[id].ts",
+      "sha256": "133a5b202356b15534f2be24d8c843df1e5a1874333b034a6b5e43754a8c178b",
+      "bytes": 3150
+    },
+    {
+      "path": "repo/functions/api/video-sources/episodes.ts",
+      "sha256": "a820ce588627e5f1bed361164879fe1159b29c4b52dff15884b94274bf592d24",
+      "bytes": 654
+    },
+    {
+      "path": "repo/functions/api/video-sources/proxy.test.ts",
+      "sha256": "6500200be50a6be8dab1e8ef1c67a70aa7b885ea76e58dc330e1ac593e437901",
+      "bytes": 1019
+    },
+    {
+      "path": "repo/functions/api/video-sources/proxy.ts",
+      "sha256": "387a73c630cdc05da654deec3e90b4cd0fabb10c7d8ea5eb367cee12e2afad27",
+      "bytes": 925
+    },
+    {
+      "path": "repo/functions/api/video-sources/resolve.ts",
+      "sha256": "0f156e600596d1d6d050eebd7d720757cb7dfd5b9a0a705b9c54293db587df05",
+      "bytes": 692
+    },
+    {
+      "path": "repo/functions/api/video-sources.ts",
+      "sha256": "4107261593de2b91f25c32b215a5d64ba3365ffc815421a959e9d585d592cf89",
+      "bytes": 1151
+    },
+    {
+      "path": "repo/index.html",
+      "sha256": "e4b98a2824a2a1cfd68643aec49389b80eee12fbffc7978808393a94865d7551",
+      "bytes": 404
+    },
+    {
+      "path": "repo/LICENSE",
+      "sha256": "1920e697ba295d7d5efeb2f5b60b156988951574ba7aa8f3301137a932708562",
+      "bytes": 1087
+    },
+    {
+      "path": "repo/package.json",
+      "sha256": "d58dca74de1ebad2a66ec50e8bd422ce04a10d56b4d71e13494df1cd30428551",
+      "bytes": 1335
+    },
+    {
+      "path": "repo/pnpm-lock.yaml",
+      "sha256": "848be6e2d2bfd78e04f28894f2ab1ab52d1354ca50a434e86035a91ccd4d5e56",
+      "bytes": 81695
+    },
+    {
+      "path": "repo/pnpm-workspace.yaml",
+      "sha256": "368fd9e50a46d5ca8af48e7eb08751063280a5d933be56ed5eed91e304cda90e",
+      "bytes": 59
+    },
+    {
+      "path": "repo/public/dorilogo.png",
+      "sha256": "9b01217b25acc2e1812b6091f81001a35e2e446d142eca827d713705e2e3c649",
+      "bytes": 1630468
+    },
+    {
+      "path": "repo/public/favicon.ico",
+      "sha256": "961eab0ce5e98aaa3d74b30970a2fa72f665fcba306c82b29ba18cac84fca960",
+      "bytes": 219363
+    },
+    {
+      "path": "repo/public/profilepic.jpg",
+      "sha256": "cfacd0c5ab76fb266a3362c669eb632597f3947f0a6addc3755f461ff378c4bb",
+      "bytes": 28951
+    },
+    {
+      "path": "repo/scripts/copy-server-deps.mjs",
+      "sha256": "df4365f1195b447be63cd2170e4b32982f04602280b7802c6cdf083ba4aefd31",
+      "bytes": 470
+    },
+    {
+      "path": "repo/server/downloadManager.test.ts",
+      "sha256": "fccf5af62b4c60b8a3e885240b578c9e21637e10a8d6f3bf5fbd0d564c54bf59",
+      "bytes": 12729
+    },
+    {
+      "path": "repo/server/downloadManager.ts",
+      "sha256": "7271574b68e8689a513545fc86735b0a60fde037726e3367d35968796f9bff6f",
+      "bytes": 21442
+    },
+    {
+      "path": "repo/server/downloadRoutes.test.ts",
+      "sha256": "57393c377a98a1f9536f9e066a9734504bf9bd47dd2031c70b4120c324b8c93a",
+      "bytes": 2004
+    },
+    {
+      "path": "repo/server/downloadRoutes.ts",
+      "sha256": "7967db849ea2b137b9522e78f5c643b973bb7c5033d8981495d9731d5329cd38",
+      "bytes": 4766
+    },
+    {
+      "path": "repo/server/node-server.test.ts",
+      "sha256": "073dd2c8b66a8f691f219f02a1bda707af50623ed9ddd302128196109f0484e6",
+      "bytes": 3406
+    },
+    {
+      "path": "repo/server/node-server.ts",
+      "sha256": "543e9154d1497669de9e69bdd959404b9af035ab60069cd1eda5c2b21d0591fe",
+      "bytes": 10482
+    },
+    {
+      "path": "repo/server/videoDownloadResolver.test.ts",
+      "sha256": "c91f2b774aa7b604e3f818e25ead3a2c47376fbdb4a10eb901860ddd5fd03053",
+      "bytes": 1298
+    },
+    {
+      "path": "repo/server/videoDownloadResolver.ts",
+      "sha256": "af85689c742f6b0d7905f610a9d4fc63ef44d4c6795753244338cbc05e70e4fc",
+      "bytes": 6432
+    },
+    {
+      "path": "repo/src/api/client.test.ts",
+      "sha256": "a0f06409376a02b3f6a2870e8ea7c34d2710a2074f975e1b958d7f8bce4b3051",
+      "bytes": 1360
+    },
+    {
+      "path": "repo/src/api/client.ts",
+      "sha256": "27d64c7f7dee54ebf51537e514f24514307ecfc50abeec09020190a9747eb077",
+      "bytes": 2219
+    },
+    {
+      "path": "repo/src/api/downloads.ts",
+      "sha256": "49ada300fe2e80f263461e357c7352ad5a908c626922142ce7a4a6b138128247",
+      "bytes": 2325
+    },
+    {
+      "path": "repo/src/App.tsx",
+      "sha256": "51ddffe1ddd1ddd6ca24491d480f41c6a85cd494e7a8b3514499a27fa15f53ab",
+      "bytes": 1890
+    },
+    {
+      "path": "repo/src/components/AnimeCard.test.tsx",
+      "sha256": "07b018a2b7ece935caa8c3d8b6219115223d2711a54103f1c38371b14d9cf803",
+      "bytes": 10758
+    },
+    {
+      "path": "repo/src/components/AnimeCard.tsx",
+      "sha256": "48cb499d486903b25779c736eba16022dca2d357438aa8833c3e139202de5a2a",
+      "bytes": 2718
+    },
+    {
+      "path": "repo/src/components/AppShell.test.tsx",
+      "sha256": "511656736cff19d491749b9f1efde6839fdf3010eb79e7a2edc25b1eee6d4426",
+      "bytes": 4980
+    },
+    {
+      "path": "repo/src/components/AppShell.tsx",
+      "sha256": "2391d5cf2e63f501fdae0b6799340c3199b15deb43e98a7c94f9e63f1994e72d",
+      "bytes": 2838
+    },
+    {
+      "path": "repo/src/components/FollowingUpdates.test.tsx",
+      "sha256": "b3bd2477cfdbdde30cfa1673518b3d2a224bacae8848b346638ee2e4c83942e5",
+      "bytes": 4188
+    },
+    {
+      "path": "repo/src/components/FollowingUpdates.tsx",
+      "sha256": "6596b33208349472c730d12b64f31a411624e335b1e8675ee908ad880d060cd0",
+      "bytes": 4258
+    },
+    {
+      "path": "repo/src/components/FollowStatusSheet.tsx",
+      "sha256": "9bab490be6cfa78d62ad803387c1cc9585a03ecf70b8a8488cdd3e10abd7898e",
+      "bytes": 2691
+    },
+    {
+      "path": "repo/src/components/PlaybackCard.tsx",
+      "sha256": "c9828be0a84f75393bb9967be1d9bbb168e6c84e6a8d80338a183837ae7c386c",
+      "bytes": 1146
+    },
+    {
+      "path": "repo/src/components/RecentPlayback.test.tsx",
+      "sha256": "d67840947b29f63605f1ffc913c1fec5cbc962c956db7b6afbc5ce354657ff41",
+      "bytes": 1993
+    },
+    {
+      "path": "repo/src/components/RecentPlayback.tsx",
+      "sha256": "9374422a5080f103839429d0579823d75e6d25f7141dd146c25a186071620706",
+      "bytes": 1672
+    },
+    {
+      "path": "repo/src/components/ResumePlayer.test.tsx",
+      "sha256": "575af9843d561ee031845285e590a117d4267f7595c42fef6cfceb6a103c85ca",
+      "bytes": 5695
+    },
+    {
+      "path": "repo/src/components/ResumePlayer.tsx",
+      "sha256": "fe28598a7f949aaa94074690b7f9b7421276cebacf992bbefccef3f4dde7de5c",
+      "bytes": 5789
+    },
+    {
+      "path": "repo/src/components/SortButton.test.tsx",
+      "sha256": "21e3976cf5839723ee7b58add867a7035dcf34469a49265ab67af703a1e2e53f",
+      "bytes": 991
+    },
+    {
+      "path": "repo/src/components/SortButton.tsx",
+      "sha256": "3d5fa03b1180dccc4469d8fef1965350f3395366115708f8e5fab05f75bf0e4e",
+      "bytes": 2792
+    },
+    {
+      "path": "repo/src/components/SourceResourceButton.tsx",
+      "sha256": "9b6de5c0ed2623f2329730697c18ed86e1a538ae3b4381551d1237a6a34772cd",
+      "bytes": 1274
+    },
+    {
+      "path": "repo/src/components/StateBlock.tsx",
+      "sha256": "6c0012807c5c69961afc778518e749a9d4c12d33a0adefc0a769c2aa299c3ba0",
+      "bytes": 218
+    },
+    {
+      "path": "repo/src/components/SubjectSummary.test.tsx",
+      "sha256": "d764747bf88550cc1949dfa11b6b996960488a08b1058dc4e41b78c01767b675",
+      "bytes": 2582
+    },
+    {
+      "path": "repo/src/components/SubjectSummary.tsx",
+      "sha256": "8fca2e6abc32aae724461e1afb7270797b5ca4e2e1bb563adb79443bc35ac978",
+      "bytes": 1813
+    },
+    {
+      "path": "repo/src/components/TodayBroadcast.test.tsx",
+      "sha256": "9d9291065eb015a64de5917f48c199d390f9296ce102169ae67e34ee542257ee",
+      "bytes": 2321
+    },
+    {
+      "path": "repo/src/components/TodayBroadcast.tsx",
+      "sha256": "e01d2231bf3a666efb6942ca0974e7a574f9d6650b19195efe4f3922094ea1df",
+      "bytes": 2124
+    },
+    {
+      "path": "repo/src/components/WatchSourcePicker.tsx",
+      "sha256": "db1dbaac539729a33fa3fb84e0c5edaa1575f5d19dabd2ed46847f1f99f52e5d",
+      "bytes": 4228
+    },
+    {
+      "path": "repo/src/contexts/AuthContext.test.tsx",
+      "sha256": "fa5eda09cc378067af4b68a73b39e61ab4b2523e1b6d891bc8b77916709539f2",
+      "bytes": 4924
+    },
+    {
+      "path": "repo/src/contexts/AuthContext.tsx",
+      "sha256": "7a70000addcc519745612ff2ea059dff02ac422031f5e3692658c91212ec3157",
+      "bytes": 6162
+    },
+    {
+      "path": "repo/src/contexts/FollowStatusContext.tsx",
+      "sha256": "f8bdb8d03cd28e3da9f7a44a03205195dc0a0bfca6ea1e583a754d4ad064b9b0",
+      "bytes": 6526
+    },
+    {
+      "path": "repo/src/hooks/useAsyncResource.test.tsx",
+      "sha256": "5ad4eea18f0e9fc9ed19330a10e01fd8ca2995b9cc370dd357d0425ccff6ac21",
+      "bytes": 968
+    },
+    {
+      "path": "repo/src/hooks/useAsyncResource.ts",
+      "sha256": "cdcad4c313d8a644fb75b08edc68443e9b87415d02e3bca1c1b23fded1fe5247",
+      "bytes": 953
+    },
+    {
+      "path": "repo/src/lib/auth/authService.test.ts",
+      "sha256": "7ce48148eb2429d91f0bcab29cbd4288b5b60eb49c7fe73c18522c17235fbb19",
+      "bytes": 7736
+    },
+    {
+      "path": "repo/src/lib/auth/authService.ts",
+      "sha256": "2787b048fb1ff943f084c8e0090d4d46aab1f4692352880d55ea9afda744679e",
+      "bytes": 5130
+    },
+    {
+      "path": "repo/src/lib/auth/credentials.test.ts",
+      "sha256": "e0e93db8c322497e8440539a3d88f00f716b2b75b916af3769b42d39ac37e207",
+      "bytes": 1942
+    },
+    {
+      "path": "repo/src/lib/auth/credentials.ts",
+      "sha256": "0234d15eeb5b2deb8df74304d9b692c064815ac4f3a90f3c67c56022053611c7",
+      "bytes": 1172
+    },
+    {
+      "path": "repo/src/lib/auth/inviteCodes.test.ts",
+      "sha256": "02dba984829bce260bfec73bc70a86dd2a8749dbb5dd21b85661560f83bd13de",
+      "bytes": 1143
+    },
+    {
+      "path": "repo/src/lib/auth/inviteCodes.ts",
+      "sha256": "2be1fe2854ad9cc7b2ee97d8df7dd7600165827f160f43734e86a61ca95701c7",
+      "bytes": 1081
+    },
+    {
+      "path": "repo/src/lib/bangumi/imageUrl.ts",
+      "sha256": "43e8dde1432906e7304922f1eb6ed599cf71d969fa36609671d842a19744d34a",
+      "bytes": 587
+    },
+    {
+      "path": "repo/src/lib/bangumi/normalize.test.ts",
+      "sha256": "b1e01da4f4bc5ea23c882991f8fbb01ac483c34e3292444e21762bb0f39f90f7",
+      "bytes": 7357
+    },
+    {
+      "path": "repo/src/lib/bangumi/normalize.ts",
+      "sha256": "069ccf7c337abe8a598b8f58c5e338444aac6105ba5fc55cec1deaa07f27b9c1",
+      "bytes": 10899
+    },
+    {
+      "path": "repo/src/lib/bangumi/sort.test.ts",
+      "sha256": "a201a5b24c20174a6ef31846fe23da80e429a765882f1a9570d660b67346602f",
+      "bytes": 2737
+    },
+    {
+      "path": "repo/src/lib/bangumi/sort.ts",
+      "sha256": "1dc7b324c4f28dcdc126f2364ae2d19858ce6a40df949fbd7ebbe4396a2f5c6c",
+      "bytes": 1316
+    },
+    {
+      "path": "repo/src/lib/bbcode/BBCodeRenderer.test.tsx",
+      "sha256": "85ba8eb61a783bbe4a86cc107203485dabe04e035bd66faffe864f2214238509",
+      "bytes": 2135
+    },
+    {
+      "path": "repo/src/lib/bbcode/BBCodeRenderer.tsx",
+      "sha256": "365ac3f69cb005c36358f2c9a054645db636c698aa7403337a728ec417baf5d6",
+      "bytes": 3832
+    },
+    {
+      "path": "repo/src/lib/bbcode/parse.test.ts",
+      "sha256": "51d1377136c105fd3696eb0d2c0d1b2a52269ce9f400c3e934581d4e8e49487d",
+      "bytes": 2023
+    },
+    {
+      "path": "repo/src/lib/bbcode/parse.ts",
+      "sha256": "a9ade828340f65934985df3eeb7deda48cf8b841a0e7181ab16020dab1800c50",
+      "bytes": 4802
+    },
+    {
+      "path": "repo/src/lib/following/followingRefresh.ts",
+      "sha256": "43e5e13f406a339cd9ffa85f7a79ca8089ad942e859f3fc56bfb1d1d070371a0",
+      "bytes": 242
+    },
+    {
+      "path": "repo/src/lib/following/followingService.test.ts",
+      "sha256": "a0df3d19f1f5ddb84a4ad94856abbe84853f3eb391e2fe9c44769954c6e13a22",
+      "bytes": 15822
+    },
+    {
+      "path": "repo/src/lib/following/followingService.ts",
+      "sha256": "a839f334336b0e8cf5c3d924d9b03616253556525f23500aaf1ed5c8659d08f2",
+      "bytes": 7464
+    },
+    {
+      "path": "repo/src/lib/following/followingUpdates.test.ts",
+      "sha256": "afe3656b248100bca6d04817484cace560765150798c5d0dff6430a7dbb17fcd",
+      "bytes": 2921
+    },
+    {
+      "path": "repo/src/lib/following/followingUpdates.ts",
+      "sha256": "a84b2f5fe3dc177a1ea49d36ac01ab3992b94e713abe20c517a0238f7846dce8",
+      "bytes": 4394
+    },
+    {
+      "path": "repo/src/lib/playback/progressService.test.ts",
+      "sha256": "0134cc44b39887cec8741c873dec9fb40bb25fc1d803ce0a7dce5e64dc020e15",
+      "bytes": 3053
+    },
+    {
+      "path": "repo/src/lib/playback/progressService.ts",
+      "sha256": "576c24729500d3673d0c60989963eb4eb614a22195a9e5afb03bbb1278c94111",
+      "bytes": 4456
+    },
+    {
+      "path": "repo/src/lib/playback/sourceEpisodes.test.ts",
+      "sha256": "0e1ad960b88c66cbe36538f644bb2b91f20bed058fb8227ae73abdbe25afa5a2",
+      "bytes": 2853
+    },
+    {
+      "path": "repo/src/lib/playback/sourceEpisodes.ts",
+      "sha256": "7fdfd9cc4166ddd1b54b6b3af4d35e9e3e76ab77254dec4149dfc1e3d42cda3e",
+      "bytes": 2423
+    },
+    {
+      "path": "repo/src/lib/supabase/client.ts",
+      "sha256": "f7a819d955ae10892aef59cf42b780a7a01c09c483b88463b74c0727092a2cf5",
+      "bytes": 1303
+    },
+    {
+      "path": "repo/src/main.tsx",
+      "sha256": "7aed34dd515b39820a8ba88c0eca7f2cab7c789ed4fbd42171406d6a47909533",
+      "bytes": 573
+    },
+    {
+      "path": "repo/src/pages/ComingSoonPage.tsx",
+      "sha256": "b99ecb560b47927d1552e29ed23603dbd2f15aa718c88bb14f05efe12d1c61b1",
+      "bytes": 434
+    },
+    {
+      "path": "repo/src/pages/DownloadsPage.test.tsx",
+      "sha256": "7f96c434f60f4fd7ba475a140c7fe1b6a72646f161fa1372e1400da672395721",
+      "bytes": 2666
+    },
+    {
+      "path": "repo/src/pages/DownloadsPage.tsx",
+      "sha256": "7391bb9af88fa69deb3655e3bf82aab2258f285bad3781bd9f9b39a12ef6dc8d",
+      "bytes": 6279
+    },
+    {
+      "path": "repo/src/pages/FollowingPage.test.tsx",
+      "sha256": "fc06e27930a8e5ecb7c8159c2461246fa322c42d8d37c059c94b72814503229e",
+      "bytes": 5246
+    },
+    {
+      "path": "repo/src/pages/FollowingPage.tsx",
+      "sha256": "e9af45cdac7effeb0a14ec10930c93070f6f9d2937e7c8a5035f59f2cdd8a99f",
+      "bytes": 4925
+    },
+    {
+      "path": "repo/src/pages/HomePage.test.tsx",
+      "sha256": "d0764dbbb205abede4703e0d9e054f13f2728d2c0db8ecda5b6946faf0d452e6",
+      "bytes": 2427
+    },
+    {
+      "path": "repo/src/pages/HomePage.tsx",
+      "sha256": "ec3094fb5b1d424509e625908d166f5f25caeef17902af0114a365e6495681e2",
+      "bytes": 3459
+    },
+    {
+      "path": "repo/src/pages/PlaybackHistoryPage.test.tsx",
+      "sha256": "21d51c8cc9af369021a88dbbfd3b7fa342ffccb435d577851c00380a2184e545",
+      "bytes": 3283
+    },
+    {
+      "path": "repo/src/pages/PlaybackHistoryPage.tsx",
+      "sha256": "6193febc54f9d37022c889b6227a8273db6576fd2992d251e5a705bf3a525c81",
+      "bytes": 2934
+    },
+    {
+      "path": "repo/src/pages/SchedulePage.tsx",
+      "sha256": "efe164655b6710b26ab9262a01c785749257f896223f71cbed4e10e829fd40ae",
+      "bytes": 2066
+    },
+    {
+      "path": "repo/src/pages/SearchPage.test.tsx",
+      "sha256": "2e1150cfe38a0d22f5e959915eb90a5addccbb49b49a85a13a993ac4de36ea62",
+      "bytes": 2876
+    },
+    {
+      "path": "repo/src/pages/SearchPage.tsx",
+      "sha256": "26e93e8936599bccfe47dd675aa6e650b8349d994703d11bf6eb2ee85f1a2bcb",
+      "bytes": 3123
+    },
+    {
+      "path": "repo/src/pages/SubjectPage.test.tsx",
+      "sha256": "9ba41c2dd55cac4055b0c5e52e08b3f7854e4b8aeac3bebe82c8e243da003daf",
+      "bytes": 23776
+    },
+    {
+      "path": "repo/src/pages/SubjectPage.tsx",
+      "sha256": "5866fcc0ef0259a05b5291b4af4ad3687ba307b9d3d7e328af262e6d22646b6a",
+      "bytes": 30122
+    },
+    {
+      "path": "repo/src/pages/UserPage.test.tsx",
+      "sha256": "e127d704024e1b5cc9a142ca53acc417b795e059ba93c1070c1dbf4cc6df3582",
+      "bytes": 6725
+    },
+    {
+      "path": "repo/src/pages/UserPage.tsx",
+      "sha256": "5268358e4b72f6f76e08128bd2a7dad8b91b4b8f5d13b83481c3a8638bfb011e",
+      "bytes": 8712
+    },
+    {
+      "path": "repo/src/pages/WatchPage.test.tsx",
+      "sha256": "e362fad751d161baa274b48f62c84708d32a2c9d57efb9978eeb1fe54cb06f61",
+      "bytes": 27780
+    },
+    {
+      "path": "repo/src/pages/WatchPage.tsx",
+      "sha256": "222bce769bf2df5ee387e540653aba340ff5b24b9aced7b6c761f13160a877ed",
+      "bytes": 25995
+    },
+    {
+      "path": "repo/src/styles/global.css",
+      "sha256": "3326e74339c0132047da1594d2cc00329df23e9cb03c51fdec4f939562550f2c",
+      "bytes": 56054
+    },
+    {
+      "path": "repo/src/styles/global.test.ts",
+      "sha256": "6b4b99d1f013e72793c2bd6c3ed7c4c98d9d5b96f23bd9f2472603489bd22707",
+      "bytes": 8920
+    },
+    {
+      "path": "repo/src/types/anime.ts",
+      "sha256": "64503c8c376c8f19bce153edff4dfd9759c8ef8be0abe82f308e0a86e7714db7",
+      "bytes": 1472
+    },
+    {
+      "path": "repo/src/types/download.ts",
+      "sha256": "dc50c89068f0437fde57944aad2b5119ed0f37078ad97b24467689774c9b5a98",
+      "bytes": 624
+    },
+    {
+      "path": "repo/src/types/video.ts",
+      "sha256": "96d827e84682e51dd190aa1afb8653f4a93ed9af592f3f47b94cc55531b20e87",
+      "bytes": 1261
+    },
+    {
+      "path": "repo/src/vite-env.d.ts",
+      "sha256": "65996936fbb042915f7b74a200fcdde7e410f32a669b1ab9597cfaa4b0faddb5",
+      "bytes": 38
+    },
+    {
+      "path": "repo/supabase/migrations/20260630000000_add_wish_follow_status.sql",
+      "sha256": "800806de0c1d70f3f1715867a0125db38001cb9fb534e438bc3490dd6459543b",
+      "bytes": 238
+    },
+    {
+      "path": "repo/supabase/migrations/20260701000000_add_invite_code_admin_system.sql",
+      "sha256": "e012b7a555de46c178e6f38b6f731f2a05d88c8e7f8b1fb0448c999710d52f6c",
+      "bytes": 1501
+    },
+    {
+      "path": "repo/supabase/migrations/20260910194450_add_playback_progress.sql",
+      "sha256": "76be7b0f80a8c53aec67d41f69947fe3ba398a58f98bf0444c2a5e1ab2b95291",
+      "bytes": 1594
+    },
+    {
+      "path": "repo/supabase/tests/playback_progress_rls.sql",
+      "sha256": "506ae6494b87a1815874bdf93478044325529e9076960819254e9a50082fda94",
+      "bytes": 2654
+    },
+    {
+      "path": "repo/tsconfig.json",
+      "sha256": "6c883ed04445d7a186a4bb04eefbdc1b170c063bf2e6a37afd7b82497d325cda",
+      "bytes": 672
+    },
+    {
+      "path": "repo/tsconfig.node.json",
+      "sha256": "3874c522640a63de0e1f1c642fc44719f3a1ba488c01fdc82076d2bddc1f629b",
+      "bytes": 232
+    },
+    {
+      "path": "repo/vite.config.ts",
+      "sha256": "b61499695b76c1f5c283742460710fd1590f3dc9125dff14d558053c480ea17c",
+      "bytes": 636
+    },
+    {
+      "path": "repo/vite.server.config.ts",
+      "sha256": "8ee74236ee1673684c1f20b64df8951e96219b3322c5043f87469c442f5d4b40",
+      "bytes": 358
+    },
+    {
+      "path": "repo/wrangler.toml",
+      "sha256": "f2a5058abe1f9eab95ed5ebe64b06506b0760844f8b13b1040181c3355679217",
+      "bytes": 84
+    },
+    {
+      "path": "VALIDATION.md",
+      "sha256": "2bb4959bd716d3d629bde16ba68768d27b4bbc775a2181263559f6636350bc54",
+      "bytes": 4560
+    },
+    {
+      "path": "verify-package.mjs",
+      "sha256": "6a1f28507babc8b327c99caecb100bc47aa387630ab0724abed5200c7e7f7105",
+      "bytes": 1420
+    }
+  ]
+}

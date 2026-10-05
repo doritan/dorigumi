@@ -1,2 +1,8 @@
 # Auto detect text files and perform LF normalization
 * text=auto
+
+# Imported skill packages and audit snapshots preserve their original bytes.
+# Their upstream whitespace is retained for integrity comparisons.
+.agents/skills/** -text -whitespace
+.migration/local-export/** -text -whitespace
+deploy/skill-snapshots/** -text -whitespace

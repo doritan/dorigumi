@@ -1,0 +1,65 @@
+name: Explore AGE playback alternatives
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'scripts/age-alternative-check.mjs'
+      - 'scripts/age-relay-check.mjs'
+      - 'scripts/build-age-alternative-check.mjs'
+      - '.github/workflows/age-alternatives.yml'
+permissions:
+  contents: read
+concurrency:
+  group: dorigumi-age-alternatives
+  cancel-in-progress: false
+jobs:
+  explore:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    environment: production
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+        with:
+          version: 11.19.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '24'
+      - run: node .migration/bootstrap.mjs
+      - run: node scripts/build-age-alternative-check.mjs
+      - name: Prepare the isolated production Range diagnostic
+        env:
+          DEPLOY_KEY: ${{ secrets.DEPLOY_SSH_PRIVATE_KEY }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          mkdir -p "$RUNNER_TEMP/dorigumi-ssh"
+          printf '%s\n' "$DEPLOY_KEY" > "$RUNNER_TEMP/dorigumi-ssh/id"
+          cp .migration/deployment/known_hosts "$RUNNER_TEMP/dorigumi-ssh/known_hosts"
+          ssh-keygen -y -P '' -f "$RUNNER_TEMP/dorigumi-ssh/id" > /dev/null
+          opts=(-o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o ForwardAgent=no
+            -o ConnectTimeout=15 -o ServerAliveInterval=15 -o ServerAliveCountMax=3
+            -o "UserKnownHostsFile=$RUNNER_TEMP/dorigumi-ssh/known_hosts" -i "$RUNNER_TEMP/dorigumi-ssh/id")
+          diagnostic_id="age-alternative-relay-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          scp "${opts[@]}" .cache/age-alternatives/bundle/age-relay-check.mjs "ubuntu@43.160.200.196:/home/ubuntu/dorigumi/incoming/$diagnostic_id.mjs"
+      - name: Check public player and client seek with strict TLS and browser sandbox
+        env:
+          DORIGUMI_SSH_KEY_FILE: ${{ runner.temp }}/dorigumi-ssh/id
+          DORIGUMI_SSH_KNOWN_HOSTS: ${{ runner.temp }}/dorigumi-ssh/known_hosts
+          DORIGUMI_AGE_RELAY_HELPER: /home/ubuntu/dorigumi/incoming/age-alternative-relay-${{ github.run_id }}-${{ github.run_attempt }}.mjs
+        run: node .cache/age-alternatives/bundle/age-alternative-check.mjs .cache/age-alternatives/results
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: age-alternatives-${{ github.run_id }}-${{ github.run_attempt }}
+          path: .cache/age-alternatives/results/
+          include-hidden-files: true
+          if-no-files-found: warn
+          retention-days: 7
+      - name: Remove the runner identity
+        if: always()
+        shell: bash
+        run: rm -f "$RUNNER_TEMP/dorigumi-ssh/id"

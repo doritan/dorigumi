@@ -1,0 +1,29 @@
+{
+  "purpose": "Reviewed configuration checklist; not an importable platform API request",
+  "repository": "doritan/dorigumi",
+  "network": {
+    "preserve_presets": ["package_managers"],
+    "add_https_hosts": [
+      "api.bgm.tv", "next.bgm.tv", "lain.bgm.tv",
+      "lieattnufnvlzgpergiu.supabase.co", "anime.dorigumi.com",
+      "api.github.com"
+    ],
+    "media_hosts": "Add the exact destinations required by the selected source"
+  },
+  "runtime_variables": {
+    "VITE_SUPABASE_URL": "https://lieattnufnvlzgpergiu.supabase.co",
+    "VITE_SUPABASE_ANON_KEY": {"source": "Current ignored .cloud-handoff/frontend.env or the connected project's public key; value omitted"},
+    "SUPABASE_URL": "https://lieattnufnvlzgpergiu.supabase.co"
+  },
+  "runtime_secrets": {
+    "SUPABASE_SERVICE_ROLE_KEY": {"source": "Authorized backend project credential; not supplied in the uploaded export"}
+  },
+  "github_actions": {
+    "variables": ["VITE_SUPABASE_ANON_KEY"],
+    "secrets": ["DEPLOY_SSH_PRIVATE_KEY"],
+    "known_hosts_source": ".migration/deployment/known_hosts",
+    "configure_command": "python3 .migration/configure-github.py --frontend-env <actual-public-env-file> --ssh-key <explicit-authorized-key-file>"
+  },
+  "authorization": "User explicitly authorized network, Supabase and GitHub Actions setup",
+  "applied_to_managed_environment": false
+}

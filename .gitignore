@@ -84,6 +84,11 @@ web_modules/
 .wrangler-xdg/
 .superpowers/
 
+# Local cloud transfer outputs contain private configuration.
+.cloud-handoff/
+*-private.tgz
+*-local-transfer.tgz
+
 # parcel-bundler cache (https://parceljs.org/)
 .cache
 .parcel-cache
@@ -139,3 +144,14 @@ dist
 .yarn/build-state.yml
 .yarn/install-state.gz
 .pnp.*
+
+# Migration credentials and local exports
+.env*
+!.env.example
+.migration-private/
+*.dpapi
+*.aesgcm.json
+*.key
+*.pem
+__pycache__/
+*.pyc

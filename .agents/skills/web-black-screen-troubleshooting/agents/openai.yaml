@@ -1,0 +1,4 @@
+interface:
+  display_name: "Web Black Screen Troubleshooting"
+  short_description: "Diagnose black screens in deployed web apps."
+  default_prompt: "Use $web-black-screen-troubleshooting to diagnose why my deployed web page is black."

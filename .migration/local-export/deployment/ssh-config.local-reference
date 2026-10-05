@@ -1,0 +1,5 @@
+Host dorigumi-deploy
+    HostName 43.160.200.196
+    User ubuntu
+    IdentityFile ~/.ssh/dorigumi_deploy_nopass_ed25519
+    IdentitiesOnly yes

@@ -333,13 +333,13 @@ describe("SubjectPage", () => {
         : [{ sourceId, sourceLabel: sourceId, status: "empty", results: [] }]
     );
 
-    const { container } = render(
+    const { container } = await act(async () => render(
       <MemoryRouter initialEntries={["/subject/42"]}>
         <Routes>
           <Route path="/subject/:id" element={<SubjectPage />} />
         </Routes>
       </MemoryRouter>
-    );
+    ));
 
     await waitFor(() => expect(container.querySelector("button.play-action")).not.toBeNull());
 
@@ -362,6 +362,7 @@ describe("SubjectPage", () => {
       </MemoryRouter>
     );
 
+    await waitFor(() => expect(getSubjectUserStateMock).toHaveBeenCalledWith(authClient, "user-1", 42));
     fireEvent.click(await screen.findByRole("button", { name: "追番" }));
 
     expect(screen.getByText("设置追番状态")).toBeInTheDocument();
@@ -374,13 +375,13 @@ describe("SubjectPage", () => {
   it("saves wish status from the follow status sheet", async () => {
     getSubjectMock.mockResolvedValue(subjectFixture());
 
-    render(
+    await act(async () => render(
       <MemoryRouter initialEntries={["/subject/42"]}>
         <Routes>
           <Route path="/subject/:id" element={<SubjectPage />} />
         </Routes>
       </MemoryRouter>
-    );
+    ));
 
     fireEvent.click(await screen.findByRole("button", { name: "追番" }));
     fireEvent.click(screen.getByRole("button", { name: "想看" }));
@@ -396,11 +397,11 @@ describe("SubjectPage", () => {
     let rejectSave!: (reason: Error) => void;
     saveFollowedSubjectMock.mockReturnValue(new Promise<void>((_resolve, reject) => { rejectSave = reject; }));
 
-    render(
+    await act(async () => render(
       <MemoryRouter initialEntries={["/subject/42"]}>
         <Routes><Route path="/subject/:id" element={<SubjectPage />} /></Routes>
       </MemoryRouter>
-    );
+    ));
 
     fireEvent.click(await screen.findByRole("button", { name: "追番" }));
     fireEvent.click(screen.getByRole("button", { name: "想看" }));
@@ -533,6 +534,7 @@ describe("SubjectPage", () => {
 
     expect(await screen.findByText("测试番剧")).toBeInTheDocument();
 
+    await waitFor(() => expect(getSubjectUserStateMock).toHaveBeenCalledWith(authClient, "user-1", 42));
     fireEvent.click(screen.getByRole("button", { name: "多选" }));
     const bulkBar = await screen.findByRole("region", { name: "批量设置集数状态" });
     fireEvent.click(screen.getByRole("button", { name: /2\./ }));

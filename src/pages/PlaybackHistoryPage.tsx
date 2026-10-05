@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { ArrowLeft } from "lucide-react";
 import { useAuth } from "../contexts/AuthContext";
@@ -13,12 +13,15 @@ function HistoryList({ userId }: { userId: string }) {
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
   const [hasMore, setHasMore] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const nextOffset = useRef(0);
   useEffect(() => {
     let active = true;
     setLoading(true);
     setFailed(false);
     void getPlaybackHistoryPage(client, userId, offset).then((rows) => {
       if (!active) return;
+      nextOffset.current = offset + rows.length;
       setItems((previous) => {
         const seen = new Set(previous.map((row) => row.subject_id));
         return [...previous, ...rows.filter((row) => {
@@ -33,11 +36,15 @@ function HistoryList({ userId }: { userId: string }) {
     return () => { active = false; };
   }, [client, userId, offset, retry]);
   return <>
-    <div className="playback-history-grid">{items.map((item) => <PlaybackCard key={item.subject_id} item={item} />)}</div>
+    <div className="playback-history-grid">{items.map((item) => <PlaybackCard key={item.subject_id} item={item}
+      deleteDisabled={loading || deleting} onDeletePendingChange={setDeleting} onDeleted={(deletedRows) => {
+        nextOffset.current = Math.max(0, nextOffset.current - deletedRows);
+        setItems((previous) => previous.filter((row) => row.subject_id !== item.subject_id));
+      }} />)}</div>
     {loading ? <p role="status" className="load-more-status">正在读取观看记录…</p> : null}
-    {!loading && failed ? <button type="button" className="load-more-retry" onClick={() => setRetry((value) => value + 1)}>加载失败，点击重试</button> : null}
+    {!loading && failed ? <button type="button" className="load-more-retry" disabled={deleting} onClick={() => { setLoading(true); setOffset(nextOffset.current); setRetry((value) => value + 1); }}>加载失败，点击重试</button> : null}
     {!loading && !failed && !items.length ? <p className="following-updates-empty">还没有观看记录，选一部喜欢的番开始吧。</p> : null}
-    {!loading && !failed && hasMore ? <button type="button" className="load-more-retry" onClick={() => { setLoading(true); setOffset((value) => value + PLAYBACK_HISTORY_PAGE_SIZE); }}>加载更多</button> : null}
+    {!loading && !failed && hasMore ? <button type="button" className="load-more-retry" disabled={deleting} onClick={() => { setLoading(true); setOffset(nextOffset.current); setRetry((value) => value + 1); }}>加载更多</button> : null}
   </>;
 }
 

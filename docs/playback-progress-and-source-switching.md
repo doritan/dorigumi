@@ -16,6 +16,8 @@
 
 Cross-origin iframe playback records the recently opened episode and source, but cannot read or restore a precise timestamp. Existing native progress for the episode is retained instead of replacing it with a fabricated zero.
 
+AGE and DMBUS now have an optional Node MP4 playback path with Range streaming and precise resume. Each source is disabled by default until production verification; iframe fallback explicitly reports episode-only history and preserves existing precise records. See [implementation and verification](./age-dmbus-precise-resume.md).
+
 ## Data and access
 
 `public.playback_progress` is independent of `watched_episodes`, keyed by `(user_id, subject_id, episode_id)`. Signed-in users may select, insert and update only their own rows. Anonymous access and changing a row's owner are denied. Users cannot delete rows through the client API. Removing an auth user cascades to their progress rows.

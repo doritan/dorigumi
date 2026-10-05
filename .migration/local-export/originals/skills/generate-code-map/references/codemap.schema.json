@@ -1,0 +1,626 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Code map 1.0",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "project",
+    "files",
+    "nodes",
+    "edges",
+    "features",
+    "snippets",
+    "analysis"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "const": "1.0"
+    },
+    "project": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "description",
+        "languages",
+        "fingerprint"
+      ],
+      "properties": {
+        "name": {
+          "$ref": "#/definitions/text"
+        },
+        "description": {
+          "type": "string"
+        },
+        "languages": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/text"
+          },
+          "minItems": 1
+        },
+        "fingerprint": {
+          "$ref": "#/definitions/hash"
+        }
+      }
+    },
+    "files": {
+      "type": "array",
+      "maxItems": 5000,
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "path",
+          "sha256",
+          "lineCount"
+        ],
+        "properties": {
+          "id": {
+            "$ref": "#/definitions/text"
+          },
+          "path": {
+            "$ref": "#/definitions/text"
+          },
+          "sha256": {
+            "$ref": "#/definitions/hash"
+          },
+          "lineCount": {
+            "$ref": "#/definitions/line"
+          }
+        }
+      }
+    },
+    "nodes": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 20000,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "kind",
+          "name",
+          "summary",
+          "fileId",
+          "startLine",
+          "endLine",
+          "snippetIds"
+        ],
+        "properties": {
+          "id": {
+            "$ref": "#/definitions/text"
+          },
+          "kind": {
+            "enum": [
+              "module",
+              "interface",
+              "class",
+              "function",
+              "method"
+            ]
+          },
+          "name": {
+            "$ref": "#/definitions/text"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "fileId": {
+            "$ref": "#/definitions/text"
+          },
+          "startLine": {
+            "$ref": "#/definitions/line"
+          },
+          "endLine": {
+            "$ref": "#/definitions/line"
+          },
+          "snippetIds": {
+            "$ref": "#/definitions/ids"
+          },
+          "signature": {
+            "$ref": "#/definitions/signature"
+          }
+        },
+        "allOf": [
+          {
+            "if": {
+              "required": [
+                "signature"
+              ]
+            },
+            "then": {
+              "properties": {
+                "kind": {
+                  "enum": [
+                    "function",
+                    "method"
+                  ]
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    "edges": {
+      "type": "array",
+      "maxItems": 50000,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "source",
+          "target",
+          "kind",
+          "evidence"
+        ],
+        "properties": {
+          "id": {
+            "$ref": "#/definitions/text"
+          },
+          "source": {
+            "$ref": "#/definitions/text"
+          },
+          "target": {
+            "$ref": "#/definitions/text"
+          },
+          "kind": {
+            "enum": [
+              "contains",
+              "extends",
+              "implements",
+              "imports",
+              "calls"
+            ]
+          },
+          "evidence": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "status",
+              "fileId",
+              "startLine",
+              "endLine",
+              "explanation"
+            ],
+            "properties": {
+              "status": {
+                "enum": [
+                  "static",
+                  "manual",
+                  "inferred"
+                ]
+              },
+              "fileId": {
+                "$ref": "#/definitions/text"
+              },
+              "startLine": {
+                "$ref": "#/definitions/line"
+              },
+              "endLine": {
+                "$ref": "#/definitions/line"
+              },
+              "explanation": {
+                "$ref": "#/definitions/text"
+              },
+              "snippetId": {
+                "$ref": "#/definitions/text"
+              }
+            }
+          },
+          "callsite": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "arguments",
+              "result"
+            ],
+            "properties": {
+              "arguments": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "expression"
+                  ],
+                  "properties": {
+                    "expression": {
+                      "$ref": "#/definitions/text"
+                    },
+                    "parameterIndex": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "note": {
+                      "$ref": "#/definitions/text"
+                    }
+                  }
+                }
+              },
+              "result": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "kind"
+                ],
+                "properties": {
+                  "kind": {
+                    "enum": [
+                      "assigned",
+                      "returned",
+                      "expression",
+                      "unused",
+                      "unknown"
+                    ]
+                  },
+                  "expression": {
+                    "$ref": "#/definitions/text"
+                  },
+                  "awaited": {
+                    "type": "boolean"
+                  },
+                  "note": {
+                    "$ref": "#/definitions/text"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "allOf": [
+          {
+            "if": {
+              "required": [
+                "callsite"
+              ]
+            },
+            "then": {
+              "properties": {
+                "kind": {
+                  "const": "calls"
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    "features": {
+      "type": "array",
+      "maxItems": 1000,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "name",
+          "description",
+          "entryNodeIds",
+          "nodeIds",
+          "origin"
+        ],
+        "properties": {
+          "id": {
+            "$ref": "#/definitions/text"
+          },
+          "name": {
+            "$ref": "#/definitions/text"
+          },
+          "description": {
+            "type": "string"
+          },
+          "entryNodeIds": {
+            "$ref": "#/definitions/nonemptyIds"
+          },
+          "nodeIds": {
+            "$ref": "#/definitions/nonemptyIds"
+          },
+          "origin": {
+            "enum": [
+              "ai",
+              "manual",
+              "static"
+            ]
+          }
+        }
+      }
+    },
+    "snippets": {
+      "type": "array",
+      "maxItems": 20000,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "fileId",
+          "startLine",
+          "endLine",
+          "code"
+        ],
+        "properties": {
+          "id": {
+            "$ref": "#/definitions/text"
+          },
+          "fileId": {
+            "$ref": "#/definitions/text"
+          },
+          "startLine": {
+            "$ref": "#/definitions/line"
+          },
+          "endLine": {
+            "$ref": "#/definitions/line"
+          },
+          "code": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "analysis": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "coverage",
+        "scope",
+        "excluded",
+        "limitations",
+        "unresolvedCalls"
+      ],
+      "properties": {
+        "coverage": {
+          "enum": [
+            "partial",
+            "complete"
+          ]
+        },
+        "scope": {
+          "$ref": "#/definitions/text"
+        },
+        "excluded": {
+          "$ref": "#/definitions/strings"
+        },
+        "limitations": {
+          "$ref": "#/definitions/strings"
+        },
+        "unresolvedCalls": {
+          "type": "array",
+          "maxItems": 20000,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "nodeId",
+              "fileId",
+              "startLine",
+              "endLine",
+              "reason"
+            ],
+            "properties": {
+              "nodeId": {
+                "$ref": "#/definitions/text"
+              },
+              "fileId": {
+                "$ref": "#/definitions/text"
+              },
+              "startLine": {
+                "$ref": "#/definitions/line"
+              },
+              "endLine": {
+                "$ref": "#/definitions/line"
+              },
+              "reason": {
+                "$ref": "#/definitions/text"
+              }
+            }
+          }
+        }
+      }
+    },
+    "userState": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "featureNames",
+        "favorites",
+        "notes",
+        "view"
+      ],
+      "properties": {
+        "featureNames": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "featureId",
+              "name"
+            ],
+            "properties": {
+              "featureId": {
+                "$ref": "#/definitions/text"
+              },
+              "name": {
+                "$ref": "#/definitions/text"
+              }
+            }
+          }
+        },
+        "favorites": {
+          "$ref": "#/definitions/ids"
+        },
+        "notes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "nodeId",
+              "text"
+            ],
+            "properties": {
+              "nodeId": {
+                "$ref": "#/definitions/text"
+              },
+              "text": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "view": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "id"
+          ],
+          "properties": {
+            "kind": {
+              "enum": [
+                "overview",
+                "feature",
+                "node"
+              ]
+            },
+            "id": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        },
+        "methodFavorites": {
+          "$ref": "#/definitions/ids"
+        },
+        "readNodeIds": {
+          "$ref": "#/definitions/ids"
+        },
+        "depth": {
+          "enum": [
+            1,
+            2
+          ]
+        }
+      }
+    }
+  },
+  "definitions": {
+    "text": {
+      "type": "string",
+      "minLength": 1
+    },
+    "hash": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "line": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "ids": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/text"
+      },
+      "uniqueItems": true
+    },
+    "nonemptyIds": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/text"
+      },
+      "uniqueItems": true,
+      "minItems": 1
+    },
+    "strings": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "signature": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "parameters",
+        "returns"
+      ],
+      "properties": {
+        "parameters": {
+          "type": "array",
+          "maxItems": 1000,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "name",
+              "type",
+              "typeSource",
+              "optional",
+              "rest"
+            ],
+            "properties": {
+              "type": {
+                "$ref": "#/definitions/text"
+              },
+              "typeSource": {
+                "enum": [
+                  "declared",
+                  "inferred",
+                  "unknown"
+                ]
+              },
+              "description": {
+                "type": "string"
+              },
+              "name": {
+                "$ref": "#/definitions/text"
+              },
+              "optional": {
+                "type": "boolean"
+              },
+              "rest": {
+                "type": "boolean"
+              },
+              "defaultValue": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "returns": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "typeSource"
+          ],
+          "properties": {
+            "type": {
+              "$ref": "#/definitions/text"
+            },
+            "typeSource": {
+              "enum": [
+                "declared",
+                "inferred",
+                "unknown"
+              ]
+            },
+            "description": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    }
+  }
+}

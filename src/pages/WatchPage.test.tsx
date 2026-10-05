@@ -4,6 +4,7 @@ import { MemoryRouter, Route, Routes, useNavigate } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getSubject, getVideoResourceEpisodes, resolveVideoEpisodeSource, searchVideoResources } from "../api/client";
 import { createDownloadJob } from "../api/downloads";
+import { resolveNativePlayback } from "../api/nativePlayback";
 import { getPlaybackProgress, savePlaybackProgress } from "../lib/playback/progressService";
 import { useAuth } from "../contexts/AuthContext";
 import { getSubjectUserState, markEpisodeWatched } from "../lib/following/followingService";
@@ -24,6 +25,7 @@ vi.mock("../api/client", () => ({
 }));
 
 vi.mock("../api/downloads", () => ({ createDownloadJob: vi.fn() }));
+vi.mock("../api/nativePlayback", () => ({ resolveNativePlayback: vi.fn() }));
 
 vi.mock("../lib/playback/sourceEpisodes", async (importOriginal) => ({
   ...await importOriginal<typeof import("../lib/playback/sourceEpisodes")>(),
@@ -93,7 +95,7 @@ function subjectFixture() {
 }
 
 describe("WatchPage", () => {
-  afterEach(() => vi.unstubAllEnvs());
+  afterEach(() => { vi.unstubAllEnvs(); vi.restoreAllMocks(); });
 
   beforeEach(() => {
     vi.mocked(getPlaybackProgress).mockReset().mockResolvedValue(null);
@@ -102,6 +104,7 @@ describe("WatchPage", () => {
     getSubjectMock.mockReset();
     getVideoResourceEpisodesMock.mockReset();
     resolveVideoEpisodeSourceMock.mockReset();
+    vi.mocked(resolveNativePlayback).mockReset().mockImplementation((_client, sourceId, url) => resolveVideoEpisodeSource(sourceId, url));
     getSubjectUserStateMock.mockReset();
     markEpisodeWatchedMock.mockReset();
     createDownloadJobMock.mockReset().mockResolvedValue({ id: "job-1" } as Awaited<ReturnType<typeof createDownloadJob>>);
@@ -133,6 +136,79 @@ describe("WatchPage", () => {
 
     expect(screen.getByText("未登录无法观看")).toBeInTheDocument();
     expect(getSubjectMock).not.toHaveBeenCalled();
+  });
+
+  it.each(["age", "dmbus"])("uses native %s playback and saves the actual default episode URL", async (sourceId) => {
+    vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue();
+    useAuthMock.mockReturnValue({ status: "authenticated", user: { id: "user-1" }, client: authClient } as ReturnType<typeof useAuth>);
+    getSubjectMock.mockResolvedValue(subjectFixture());
+    getSubjectUserStateMock.mockResolvedValue({ follow: null, watchedEpisodeIds: new Set(), latestWatchedEpisodeId: null });
+    const episodeUrl = `https://example.test/${sourceId}/1`;
+    getVideoResourceEpisodesMock.mockResolvedValue([{ title: "第01集", sort: 1, url: episodeUrl }]);
+    vi.mocked(resolveNativePlayback).mockResolvedValue({ kind: "video", pageUrl: episodeUrl, videoUrl: "/api/video-sources/native/stream/test" });
+    markEpisodeWatchedMock.mockResolvedValue();
+    const view = render(<MemoryRouter initialEntries={[`/watch/42/1?sourceId=${sourceId}&detailUrl=https%3A%2F%2Fexample.test%2Fdetail`]}>
+      <Routes><Route path="/watch/:subjectId/:episodeId" element={<WatchPage />} /></Routes>
+    </MemoryRouter>);
+    await waitFor(() => expect(view.container.querySelector("video")).toHaveAttribute("src", "/api/video-sources/native/stream/test"));
+    const video = view.container.querySelector("video")!;
+    await waitFor(() => expect(video.style.visibility).not.toBe("hidden"));
+    Object.defineProperty(video, "duration", { value: 1400 });
+    fireEvent.loadedMetadata(video);
+    video.currentTime = 321;
+    fireEvent.pause(video);
+    expect(savePlaybackProgress).toHaveBeenLastCalledWith(authClient, expect.objectContaining({ source_id: sourceId,
+      source_episode_url: episodeUrl, position_seconds: 321 }));
+    expect(resolveVideoEpisodeSourceMock).not.toHaveBeenCalled();
+  });
+
+  it("shows expired authentication without silently opening an iframe", async () => {
+    useAuthMock.mockReturnValue({ status: "authenticated", user: { id: "user-1" }, client: authClient } as ReturnType<typeof useAuth>);
+    getSubjectMock.mockResolvedValue(subjectFixture());
+    getSubjectUserStateMock.mockResolvedValue({ follow: null, watchedEpisodeIds: new Set(), latestWatchedEpisodeId: null });
+    getVideoResourceEpisodesMock.mockResolvedValue([{ title: "第01集", sort: 1, url: "https://dmbus.cc/p/859-1-1.html" }]);
+    vi.mocked(resolveNativePlayback).mockRejectedValue(new Error("登录状态已失效，请重新登录"));
+    render(<MemoryRouter initialEntries={["/watch/42/1?sourceId=dmbus&detailUrl=https%3A%2F%2Fdmbus.cc%2Fv%2F859.html"]}>
+      <Routes><Route path="/watch/:subjectId/:episodeId" element={<WatchPage />} /></Routes>
+    </MemoryRouter>);
+    expect(await screen.findByRole("alert")).toHaveTextContent("登录状态已失效");
+    expect(resolveVideoEpisodeSourceMock).not.toHaveBeenCalled();
+  });
+
+  it("re-resolves a failed stream once at the observed playhead, then falls back to iframe", async () => {
+    vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue();
+    useAuthMock.mockReturnValue({ status: "authenticated", user: { id: "user-1" }, client: authClient } as ReturnType<typeof useAuth>);
+    getSubjectMock.mockResolvedValue(subjectFixture());
+    getSubjectUserStateMock.mockResolvedValue({ follow: null, watchedEpisodeIds: new Set(), latestWatchedEpisodeId: null });
+    const episodeUrl = "https://dmbus.cc/p/859-1-1.html";
+    getVideoResourceEpisodesMock.mockResolvedValue([{ title: "第01集", sort: 1, url: episodeUrl }]);
+    vi.mocked(resolveNativePlayback).mockResolvedValue({ kind: "video", pageUrl: episodeUrl, videoUrl: "/api/video-sources/native/stream/test" });
+    resolveVideoEpisodeSourceMock.mockResolvedValue({ kind: "iframe", pageUrl: episodeUrl, iframeUrl: "https://player.test/" });
+    markEpisodeWatchedMock.mockResolvedValue();
+    const view = render(<MemoryRouter initialEntries={["/watch/42/1?sourceId=dmbus&detailUrl=https%3A%2F%2Fdmbus.cc%2Fv%2F859.html"]}>
+      <Routes><Route path="/watch/:subjectId/:episodeId" element={<WatchPage />} /></Routes>
+    </MemoryRouter>);
+    await waitFor(() => expect(view.container.querySelector("video")?.style.visibility).toBe(""));
+    const first = view.container.querySelector("video")!;
+    Object.defineProperty(first, "duration", { value: 1400 });
+    fireEvent.loadedMetadata(first);
+    first.currentTime = 321;
+    fireEvent.timeUpdate(first);
+    vi.mocked(getPlaybackProgress).mockResolvedValue(vi.mocked(savePlaybackProgress).mock.calls.at(-1)![1]);
+    fireEvent.error(first);
+    await waitFor(() => expect(resolveNativePlayback).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(view.container.querySelector("video")).not.toBe(first));
+    const second = view.container.querySelector("video")!;
+    await waitFor(() => expect(second.style.visibility).not.toBe("hidden"));
+    Object.defineProperty(second, "duration", { value: 1400 });
+    fireEvent.loadedMetadata(second);
+    expect(second.currentTime).toBe(321);
+    fireEvent.error(second);
+    expect(await screen.findByTitle("测试番剧 1. 第一集")).toHaveAttribute("src", "https://player.test/");
+    expect(screen.getByText("此线路仅记录集数，暂不支持按时间续播。")).toBeInTheDocument();
+    expect(resolveNativePlayback).toHaveBeenCalledTimes(2);
+    fireEvent.load(screen.getByTitle("测试番剧 1. 第一集"));
+    expect(savePlaybackProgress).toHaveBeenLastCalledWith(authClient, expect.objectContaining({ position_seconds: 321 }));
   });
 
   it("does not fall back to episode one and supports an explicit resource choice", async () => {

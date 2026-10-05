@@ -67,6 +67,14 @@ export async function getLastSubjectPlayback(client: AppSupabaseClient, userId: 
 
 export const PLAYBACK_HISTORY_PAGE_SIZE = 50;
 
+export async function deleteSubjectPlayback(client: AppSupabaseClient, userId: string, subjectId: number): Promise<number> {
+  await waitForUserWrites(userId);
+  const { data, error } = await client.from("playback_progress").delete()
+    .eq("user_id", userId).eq("subject_id", subjectId).select("episode_id");
+  if (error) throw new Error("删除观看记录失败，请重试");
+  return data?.length ?? 0;
+}
+
 export async function getPlaybackHistoryPage(client: AppSupabaseClient, userId: string, offset: number): Promise<PlaybackProgress[]> {
   await waitForUserWrites(userId);
   const { data, error } = await client.from("playback_progress").select("*")
