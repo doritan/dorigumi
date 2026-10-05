@@ -5,10 +5,10 @@ import { resolve } from "node:path";
 import { lookup } from "node:dns/promises";
 import https from "node:https";
 
-const release = resolve(process.argv[2]);
+const networkOnly = process.argv[2] === "--network-only";
+const release = networkOnly ? null : resolve(process.argv[2]);
 const output = resolve(process.argv[3]);
 await mkdir(output, { recursive: true });
-const { chromium } = createRequire(`${release}/dist-server/package.json`)("playwright-core");
 const pageUrl = "https://www.agedm.io/play/20060008/1/1";
 const started = Date.now();
 const elapsed = () => Date.now() - started;
@@ -41,8 +41,17 @@ async function probe(url) {
 const probes = Promise.all([
   probe(pageUrl),
   probe("https://xcdn.khfed.com/"),
+  probe("https://xcdn.khfed.com:8443/"),
   probe("https://jx.wuzhoupai.com:8443/"),
+  probe("https://dmbus.cc/p/859-1-1.html"),
 ]);
+if (networkOnly) {
+  report.probes = await probes;
+  await writeFile(`${output}/results.json`, JSON.stringify(report, null, 2));
+  console.log(JSON.stringify(report, null, 2));
+  process.exit(0);
+}
+const { chromium } = createRequire(`${release}/dist-server/package.json`)("playwright-core");
 const browser = await chromium.launch({
   executablePath: "/opt/dorigumi-chromium/chrome-headless-shell-linux64/chrome-headless-shell",
   headless: true, chromiumSandbox: true,
@@ -52,11 +61,16 @@ try {
   const context = await browser.newContext({ acceptDownloads: false, ignoreHTTPSErrors: false, serviceWorkers: "block" });
   const page = await context.newPage();
   const pending = new Map();
+  let htmlPromise;
   page.on("request", (request) => {
     const row = { origin: origin(request.url()), type: request.resourceType(), startMs: elapsed() };
     report.requests.push(row); pending.set(request, row);
   });
-  page.on("response", (response) => { const row = pending.get(response.request()); if (row) { row.status = response.status(); row.responseMs = elapsed(); } });
+  page.on("response", (response) => {
+    const row = pending.get(response.request());
+    if (row) { row.status = response.status(); row.responseMs = elapsed(); }
+    if (response.url() === pageUrl && response.status() === 200) htmlPromise = response.text().catch(() => "");
+  });
   page.on("requestfinished", (request) => { const row = pending.get(request); if (row) row.endMs = elapsed(); pending.delete(request); });
   page.on("requestfailed", (request) => {
     const row = pending.get(request);
@@ -93,6 +107,23 @@ try {
   await snapshot();
   await page.waitForTimeout(20_000);
   await snapshot();
+  // Inspect only the site's own public embedded player, without loading replacements.
+  const html = await htmlPromise || "";
+  const iframe = html.match(/<iframe\b[^>]*\bid="iframeForVideo"[^>]*>/i)?.[0];
+  const src = iframe?.match(/\bsrc="([^"]+)"/i)?.[1]?.replaceAll("&amp;", "&");
+  if (src) {
+    const playerUrl = new URL(src, pageUrl);
+    report.embeddedPlayerOrigin = playerUrl.origin;
+    if (playerUrl.protocol === "https:" && playerUrl.hostname === "jx.wuzhoupai.com" && !playerUrl.username && !playerUrl.password) {
+      const player = await context.newPage();
+      const start = elapsed();
+      try {
+        const response = await player.goto(playerUrl.href, { referer: pageUrl, waitUntil: "domcontentloaded", timeout: 15_000 });
+        report.playerNavigation = { status: response?.status(), durationMs: elapsed() - start };
+      } catch (error) { report.playerNavigation = { error: error.name, durationMs: elapsed() - start }; }
+      await player.close();
+    }
+  } else report.embeddedPlayerOrigin = "not_found";
   await context.close();
 } finally {
   await browser.close();
