@@ -1,11 +1,13 @@
 // Scoped, read-only DNS/routing/firewall/TLS evidence. Never print resolved IPs or environment values.
 import { lookup, Resolver } from "node:dns/promises";
-import { readFile, mkdir, writeFile } from "node:fs/promises";
+import { readFile, access, mkdir, writeFile } from "node:fs/promises";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import https from "node:https";
 import { isIP } from "node:net";
 import { resolve } from "node:path";
+import { X509Certificate } from "node:crypto";
+import { homedir } from "node:os";
 
 const execute = promisify(execFile);
 const systemChecks = process.argv[2] !== "--network-only";
@@ -13,8 +15,9 @@ const output = resolve(process.argv[systemChecks ? 2 : 3]);
 const hosts = ["xcdn.khfed.com", "jx.wuzhoupai.com"];
 const report = { checkedAt: new Date().toISOString(), systemChecks, dns: [], tls: [], system: {} };
 async function command(program, args) {
-  try { const { stdout } = await execute(program, args, { timeout: 8000, maxBuffer: 512 * 1024 }); return { ok: true, stdout }; }
-  catch (error) { return { ok: false, code: typeof error.code === "number" ? error.code : error.code || error.name }; }
+  try { const task = execute(program, args, { timeout: 8000, maxBuffer: 512 * 1024 }); task.child.stdin.end();
+    const { stdout, stderr } = await task; return { ok: true, stdout, stderr }; }
+  catch (error) { return { ok: false, code: typeof error.code === "number" ? error.code : error.code || error.name, stdout: error.stdout || "", stderr: error.stderr || "" }; }
 }
 function publicIp(address) {
   if (isIP(address) !== 4) return false;
@@ -123,7 +126,34 @@ if (systemChecks) {
     try { const data = JSON.parse(route.stdout)[0]; report.system.routes.push({ host, type: data.type || "unicast", device: data.dev, gatewayPresent: Boolean(data.gateway) }); }
     catch { report.system.routes.push({ host, error: route.code || "invalid_route" }); }
   }
+  const authority = await Promise.all([
+    command("cloud-id", []), command("sh", ["-c", "command -v tccli"]),
+    access(`${homedir()}/.tccli/default.credential`).then(() => true, () => false),
+  ]);
+  report.system.cloudAdministration = {
+    provider: authority[0].ok && /^[a-z0-9_-]+\s*$/i.test(authority[0].stdout) ? authority[0].stdout.trim() : "unavailable",
+    tencentCliInstalled: authority[1].ok,
+    defaultTencentProfilePresent: authority[2],
+    tencentCredentialVariablesPresent: ["TENCENTCLOUD_SECRET_ID", "TENCENTCLOUD_SECRET_KEY"].every(name => Boolean(process.env[name])),
+  };
 }
+report.certificateChecks = await Promise.all(hosts.map(async host => {
+  // Fail closed on an invalid chain or hostname; no application request is made after verification fails.
+  const result = await command("openssl", ["s_client", "-connect", `${host}:8443`, "-servername", host,
+    "-verify_return_error", "-verify_hostname", host, "-showcerts"]);
+  const row = { origin: `https://${host}:8443`, verified: result.ok,
+    verificationErrors: [...result.stderr.matchAll(/verify error:num=(\d+):([^\n]+)/g)].map(m => ({ code: Number(m[1]), reason: m[2] })) };
+  const pem = result.stdout.match(/-----BEGIN CERTIFICATE-----[\s\S]+?-----END CERTIFICATE-----/)?.[0];
+  if (pem) {
+    try { const certificate = new X509Certificate(pem);
+      row.certificate = { hostnameMatches: Boolean(certificate.checkHost(host)), selfSigned: certificate.checkIssued(certificate),
+        validFrom: certificate.validFrom, validTo: certificate.validTo,
+        cloudflareOriginCA: /CloudFlare Origin SSL Certificate|CloudFlare Origin Certificate|Cloudflare Origin/i.test(certificate.issuer) };
+    } catch { row.certificate = { error: "certificate_parse_failed" }; }
+  }
+  if (!result.ok && row.verificationErrors.length === 0) row.error = result.code;
+  return row;
+}));
 report.curl = await Promise.all(hosts.map(async host => {
   const port = 8443;
   const url = `https://${host}:${port}/`;
