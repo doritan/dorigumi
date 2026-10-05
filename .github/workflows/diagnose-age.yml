@@ -41,11 +41,22 @@ jobs:
           ssh "${opts[@]}" "$target" "bash -s -- '$diagnostic_id'" <<'REMOTE'
           set -euo pipefail
           base=/home/ubuntu/dorigumi
+          python3 -c 'import json, socket; print("Production SSH host: " + json.dumps({"hostname": socket.gethostname()}))'
           node "$base/incoming/$1-network.mjs" "$base/incoming/$1"
           node "$base/incoming/$1.mjs" "$(readlink -f "$base/current")" "$base/incoming/$1"
           REMOTE
           scp "${opts[@]}" "$target:/home/ubuntu/dorigumi/incoming/$diagnostic_id/results.json" .cache/age-diagnostics/results.json
           scp "${opts[@]}" "$target:/home/ubuntu/dorigumi/incoming/$diagnostic_id/network.json" .cache/age-diagnostics/network.json
+          ssh "${opts[@]}" "$target" "bash -s -- '$diagnostic_id'" <<'REMOTE'
+          set -euo pipefail
+          base=/home/ubuntu/dorigumi
+          release=$(readlink -f "$base/current")
+          # Force local parsing in this isolated process, using the actual release.
+          DORIGUMI_AGE_RESOLVER_URL= DORIGUMI_AGE_RESOLVER_TOKEN= \
+            node "$release/dist-server/native-playback-check.mjs" "$base/incoming/$1/native"
+          REMOTE
+          scp "${opts[@]}" "$target:/home/ubuntu/dorigumi/incoming/$diagnostic_id/native/results.json" .cache/age-diagnostics/native-results.json
+          scp "${opts[@]}" "$target:/home/ubuntu/dorigumi/incoming/$diagnostic_id/native/*.png" .cache/age-diagnostics/ 2>/dev/null || true
       - name: Compare public host connectivity from the runner
         run: |
           node scripts/diagnose-age.mjs --network-only .cache/age-diagnostics/runner
