@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - 'scripts/diagnose-age.mjs'
+      - 'scripts/inspect-age-network.mjs'
       - '.github/workflows/diagnose-age.yml'
 permissions:
   contents: read
@@ -16,7 +17,7 @@ jobs:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     environment: production
-    timeout-minutes: 5
+    timeout-minutes: 8
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Inspect AGE without changing the running release
@@ -36,14 +37,19 @@ jobs:
           diagnostic_id="age-diagnostic-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
           target=ubuntu@43.160.200.196
           scp "${opts[@]}" scripts/diagnose-age.mjs "$target:/home/ubuntu/dorigumi/incoming/$diagnostic_id.mjs"
+          scp "${opts[@]}" scripts/inspect-age-network.mjs "$target:/home/ubuntu/dorigumi/incoming/$diagnostic_id-network.mjs"
           ssh "${opts[@]}" "$target" "bash -s -- '$diagnostic_id'" <<'REMOTE'
           set -euo pipefail
           base=/home/ubuntu/dorigumi
+          node "$base/incoming/$1-network.mjs" "$base/incoming/$1"
           node "$base/incoming/$1.mjs" "$(readlink -f "$base/current")" "$base/incoming/$1"
           REMOTE
           scp "${opts[@]}" "$target:/home/ubuntu/dorigumi/incoming/$diagnostic_id/results.json" .cache/age-diagnostics/results.json
+          scp "${opts[@]}" "$target:/home/ubuntu/dorigumi/incoming/$diagnostic_id/network.json" .cache/age-diagnostics/network.json
       - name: Compare public host connectivity from the runner
-        run: node scripts/diagnose-age.mjs --network-only .cache/age-diagnostics/runner
+        run: |
+          node scripts/diagnose-age.mjs --network-only .cache/age-diagnostics/runner
+          node scripts/inspect-age-network.mjs --network-only .cache/age-diagnostics/runner
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:

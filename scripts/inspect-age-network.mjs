@@ -1,0 +1,135 @@
+// Scoped, read-only DNS/routing/firewall/TLS evidence. Never print resolved IPs or environment values.
+import { lookup, Resolver } from "node:dns/promises";
+import { readFile, mkdir, writeFile } from "node:fs/promises";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
+import https from "node:https";
+import { isIP } from "node:net";
+import { resolve } from "node:path";
+
+const execute = promisify(execFile);
+const systemChecks = process.argv[2] !== "--network-only";
+const output = resolve(process.argv[systemChecks ? 2 : 3]);
+const hosts = ["xcdn.khfed.com", "jx.wuzhoupai.com"];
+const report = { checkedAt: new Date().toISOString(), systemChecks, dns: [], tls: [], system: {} };
+async function command(program, args) {
+  try { const { stdout } = await execute(program, args, { timeout: 8000, maxBuffer: 512 * 1024 }); return { ok: true, stdout }; }
+  catch (error) { return { ok: false, code: typeof error.code === "number" ? error.code : error.code || error.name }; }
+}
+function publicIp(address) {
+  if (isIP(address) !== 4) return false;
+  const [a, b, c] = address.split(".").map(Number);
+  return a >= 1 && a <= 223 && a !== 10 && a !== 127 && !(a === 169 && b === 254) &&
+    !(a === 172 && b >= 16 && b <= 31) && !(a === 192 && (b === 168 || (b === 0 && [0, 2].includes(c)))) &&
+    !(a === 100 && b >= 64 && b <= 127) && !(a === 198 && ([18, 19].includes(b) || (b === 51 && c === 100))) &&
+    !(a === 203 && b === 0 && c === 113);
+}
+async function tlsProbe(host, port, address, dnsSource) {
+  const start = Date.now();
+  const row = { origin: `https://${host}${port === 443 ? "" : `:${port}`}`, dnsSource };
+  if (!publicIp(address)) return { ...row, error: "non_public_dns_answer" };
+  await new Promise(done => {
+    const request = https.request({ hostname: host, port, path: "/", method: "HEAD", servername: host,
+      signal: AbortSignal.timeout(8000),
+      lookup: (_host, options, callback) => options.all ? callback(null, [{ address, family: 4 }]) : callback(null, address, 4),
+    }, response => { row.status = response.statusCode; response.destroy(); done(); });
+    request.on("socket", socket => {
+      socket.on("connect", () => { row.tcpMs = Date.now() - start; });
+      socket.on("secureConnect", () => { row.tlsMs = Date.now() - start; row.authorized = socket.authorized; });
+    });
+    request.on("error", error => {
+      row.error = error.code || error.name;
+      if (error.cert) row.certificate = { validFrom: error.cert.valid_from, validTo: error.cert.valid_to,
+        hostnameMatches: !error.reason?.includes("not in the cert") };
+      done();
+    });
+    request.end();
+  });
+  row.totalMs = Date.now() - start;
+  return row;
+}
+
+const addresses = new Map();
+for (const host of hosts) {
+  const lookups = await Promise.all(["system", "cloudflare", "google"].map(async source => {
+    const start = Date.now();
+    try {
+      let values;
+      if (source === "system") values = (await lookup(host, { all: true })).filter(a => a.family === 4).map(a => a.address);
+      else { const resolver = new Resolver({ timeout: 3000, tries: 1 }); resolver.setServers([source === "cloudflare" ? "1.1.1.1" : "8.8.8.8"]); values = await resolver.resolve4(host); }
+      return { source, values: [...new Set(values)].sort(), durationMs: Date.now() - start };
+    } catch (error) { return { source, values: [], error: error.code || error.name, durationMs: Date.now() - start }; }
+  }));
+  const system = lookups[0].values;
+  addresses.set(host, system);
+  const unique = new Set();
+  for (const view of lookups) {
+    report.dns.push({ host, source: view.source, durationMs: view.durationMs, error: view.error,
+      addressCount: view.values.length, allPublic: view.values.length > 0 && view.values.every(publicIp),
+      matchesSystem: JSON.stringify(view.values) === JSON.stringify(system) });
+    for (const address of view.values.slice(0, 2)) {
+      if (unique.has(address)) continue; unique.add(address);
+      const ports = host === "xcdn.khfed.com" ? [443, 8443] : [8443];
+      report.tls.push(...await Promise.all(ports.map(port => tlsProbe(host, port, address, view.source))));
+    }
+  }
+}
+
+if (systemChecks) {
+  const checks = await Promise.all([
+    readFile("/etc/hosts", "utf8").catch(() => ""),
+    readFile("/etc/resolv.conf", "utf8").catch(() => ""),
+    command("sudo", ["-n", "ufw", "status", "verbose"]),
+    command("sudo", ["-n", "iptables-save"]),
+    command("sudo", ["-n", "nft", "-j", "list", "ruleset"]),
+    command("systemctl", ["show", "dorigumi", "-p", "PrivateNetwork", "-p", "IPAddressDeny", "-p", "RestrictAddressFamilies"]),
+    command("timedatectl", ["show", "-p", "NTPSynchronized"]),
+  ]);
+  report.system.hostsOverrides = hosts.map(host => ({ host, present: checks[0].split("\n").some(line =>
+    line.split("#")[0].trim().split(/\s+/).slice(1).includes(host)) }));
+  const nameservers = [...checks[1].matchAll(/^nameserver\s+(\S+)/gm)].map(m => m[1]);
+  report.system.resolver = { count: nameservers.length, localStub: nameservers.some(a => a.startsWith("127.")),
+    publicServerCount: nameservers.filter(publicIp).length };
+  const ufw = checks[2];
+  report.system.ufw = ufw.ok ? { active: /Status: active/.test(ufw.stdout), defaultPolicy: ufw.stdout.match(/^Default: (.*)$/m)?.[1] } : { unavailable: ufw.code };
+  const iptables = checks[3];
+  if (iptables.ok) {
+    const lines = iptables.stdout.split("\n");
+    const chains = new Set(["OUTPUT"]);
+    for (let pass = 0; pass < 10; pass++) for (const line of lines) {
+      const match = line.match(/^-A (\S+).*? -(?:j|g) (\S+)/);
+      if (match && chains.has(match[1]) && !["ACCEPT", "DROP", "REJECT", "RETURN", "LOG", "MARK"].includes(match[2])) chains.add(match[2]);
+    }
+    report.system.iptables = { outputPolicies: lines.filter(l => l.startsWith(":OUTPUT ")).map(l => l.split(" ")[1]),
+      reachableDenyRules: lines.filter(l => { const chain = l.match(/^-A (\S+)/)?.[1]; return chains.has(chain) && / -j (DROP|REJECT)( |$)/.test(l); }).length };
+  } else report.system.iptables = { unavailable: iptables.code };
+  const nft = checks[4];
+  if (nft.ok) {
+    try { const entries = JSON.parse(nft.stdout).nftables || [];
+      report.system.nft = { outputPolicies: entries.filter(e => e.chain?.hook === "output").map(e => e.chain.policy),
+        denyRules: entries.filter(e => e.rule?.expr?.some(x => "drop" in x || "reject" in x)).length };
+    } catch { report.system.nft = { error: "invalid_json" }; }
+  } else report.system.nft = { unavailable: nft.code };
+  report.system.service = checks[5].ok ? Object.fromEntries(checks[5].stdout.trim().split("\n").map(line => {
+    const split = line.indexOf("="); const key = line.slice(0, split); const value = line.slice(split + 1);
+    return [key, key === "IPAddressDeny" ? Boolean(value) : value];
+  })) : { unavailable: checks[5].code };
+  report.system.ntpSynchronized = checks[6].ok ? /NTPSynchronized=yes/.test(checks[6].stdout) : null;
+  report.system.proxyPresent = ["HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "all_proxy"].some(name => Boolean(process.env[name]));
+  report.system.routes = [];
+  for (const host of hosts) {
+    const address = addresses.get(host)?.find(publicIp); if (!address) continue;
+    const route = await command("ip", ["-j", "route", "get", address]);
+    try { const data = JSON.parse(route.stdout)[0]; report.system.routes.push({ host, type: data.type || "unicast", device: data.dev, gatewayPresent: Boolean(data.gateway) }); }
+    catch { report.system.routes.push({ host, error: route.code || "invalid_route" }); }
+  }
+}
+report.curl = await Promise.all(hosts.map(async host => {
+  const port = 8443;
+  const url = `https://${host}:${port}/`;
+  const result = await command("curl", ["--head", "--silent", "--max-time", "6", "--output", "/dev/null", "--write-out", "%{http_code} %{time_connect} %{time_appconnect} %{ssl_verify_result}", url]);
+  return { origin: url.slice(0, -1), ...(result.ok ? { metrics: result.stdout } : { error: result.code }) };
+}));
+await mkdir(output, { recursive: true });
+await writeFile(`${output}/network.json`, JSON.stringify(report, null, 2));
+console.log(JSON.stringify(report, null, 2));
