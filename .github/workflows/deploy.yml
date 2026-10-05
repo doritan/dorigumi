@@ -17,6 +17,8 @@ on:
       - 'scripts/check-deployment.py'
       - 'scripts/check-native-release.sh'
       - 'scripts/build-native-check.mjs'
+      - 'scripts/configure-native-playback.py'
+      - 'deploy/nginx-dorigumi.conf'
       - '.migration/build.mjs'
       - '.migration/deployment/known_hosts'
       - '.github/workflows/deploy.yml'

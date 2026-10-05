@@ -40,21 +40,29 @@
 
 配置示例见 [`deploy/cloud.env.example`](../deploy/cloud.env.example)。开启前先在生产网络验证相应来源的公开页面、播放器、静态资源、两集 MP4、中途 Range、连续播放和媒体地址重新获取。先验收动漫巴士；AGE 需单独复测此前的生产连接超时。还需配置服务端 Supabase 鉴权与 `DORIGUMI_CHROMIUM_PATH`，保持 Chromium 沙箱和 TLS 验证。
 
-启用前，将 [`deploy/nginx-dorigumi.conf`](../deploy/nginx-dorigumi.conf) 中原生媒体路径的独立 location 合并到实际 Nginx 配置：关闭该路径访问日志与响应缓冲，避免记录会话凭据、避免把视频缓存在代理。普通应用发布包不会自动替换生产 Nginx 配置。部署门禁和回滚仍遵循项目现有流程。
+启用时，将 [`deploy/nginx-dorigumi.conf`](../deploy/nginx-dorigumi.conf) 中原生媒体路径的独立 location 合并到实际 Nginx 配置：关闭该路径访问日志与响应缓冲，避免记录会话凭据、避免把视频缓存在代理。普通应用发布包不会替换生产 Nginx 配置。
+
+工作流在实际媒体验收后运行 `scripts/configure-native-playback.py`，只启用报告中通过两集、桌面/手机宽度、秒数恢复和连续播放门禁的来源。它只修改实际应用的 Nginx 站点文件，新增 `/home/ubuntu/dorigumi/native-playback.env` 和 systemd 的 `99-native-playback.conf`；该独立环境文件覆盖主 `.env` 中的播放开关，不读取或改写数据库密钥。每次修改保留配置备份，执行 `nginx -t`、重启服务并重新验证页面、静态资源和 API；失败恢复原配置并重启。未知的 Nginx 布局或不完整验收报告会停止启用。
 
 发布工作流通过 `scripts/check-native-release.sh` 在服务器运行隔离验收进程，使用共享媒体解析器、Range 会话及实际 `ResumePlayer` 组件。每站解析两集并重新获取第一集，验证文件头、中途 Range、416、1280px/390px 播放、跳到中点、保存后重新挂载恢复，以及恢复后连续播放 30 秒。进度仅保存在验收浏览器 localStorage，不写用户数据库；它验证真实浏览器与媒体行为，不能替代登录用户的数据库同步验收。报告和截图保存为 Actions artifact。验收进程的开关不影响生产服务；未通过的来源须保持关闭。
 
-关闭对应开关并重启服务可恢复 iframe 路径，已有播放进度无需删除；新解析不再启动该来源的原生会话。
+在 `native-playback.env` 中关闭对应开关并重启服务可恢复 iframe 路径，已有播放进度无需删除；新解析不再启动该来源的原生会话。配置修改前的备份保存在服务器 `incoming/native-settings-<release>`，应用旧版本也继续保留。
 
 ## 验证记录
 
 - `XDG_DATA_HOME="$PWD/.cache/xdg-data" pnpm exec vitest run --maxWorkers=1`：45 个测试文件、329 项测试通过（已合并主分支首页调整）。覆盖原生接口鉴权、输入约束、MP4 文件头、Range/HEAD/416、重定向、过期和并发限制、空闲会话回收及解析期间并发变化、取消传输、共享解析器、线路匹配、保存与恢复、失败重解析和 iframe 记录保护；其他来源的 HLS 保留原续播行为。
 - `node .migration/build.mjs`：TypeScript、前端和 Node 生产构建通过，公开 Supabase 配置与后端密钥隔离检查通过。构建输出为 `.cache/cloud-release/`。
-- `python3 -m unittest discover -s scripts/tests -p 'test_*.py' -v`：20 项部署工具测试通过，包括原生解析鉴权与路由上线检查。
+- `python3 -m unittest discover -s scripts/tests -p 'test_*.py' -v`：26 项部署工具测试通过，包括原生解析鉴权、路由上线检查、仅启用通过的来源，以及 Nginx/服务配置失败回滚。
 - 本地运行构建后的 Node 服务：首页及引用 JS/CSS 返回 `200` 与预期 MIME；匿名原生解析返回 JSON `401`，无效媒体会话返回不缓存的 JSON `410`，错误方法和未知 API 返回 JSON `404`。
 - 已生成本地 MP4 并准备桌面/390px 浏览器验证，但 Chromium 在启动阶段失败：沙箱辅助程序所有者配置不正确，用户命名空间也不可用。没有取得真实浏览器播放或截图结果。
 - 当前托管网络未放行 AGE、动漫巴士及相关媒体/播放器主机，本地没有生产 SSH 身份。已确认 GitHub Actions 的独立 runner 配有生产发布身份，且此前发布成功；本次真实媒体与浏览器验收通过该 runner 执行。
 
 自动化用受控测试数据验证契约与事件流程，不构成第三方站点或生产播放成功的证明。
+
+## 生产验收结果（2026-10-05）
+
+[真实服务器验收](https://github.com/doritan/dorigumi/actions/runs/37285874401)已验证动漫巴士两集 MP4、200/206/416/HEAD、文件中点 Range、重新获取媒体地址和原生播放器的保存/恢复。第一集时长 1377.1205 秒，1280px 下从 688 秒恢复至 688.019797 秒；第二集时长 1376.6685 秒，390px 下恢复至 688.01321 秒，两者恢复后均连续播放 30 秒。进度存储为隔离浏览器 localStorage；未使用真实用户账户进行数据库同步验收。
+
+AGE 在真实生产服务器访问公开播放页时超时，未取得原生媒体验收结果，应继续关闭其原生开关并使用 iframe。
 
 发布包仅包含 `dist`、`dist-server`（含 `playwright-core` 和独立验收程序）和 `package.json`。GitHub Actions 构建、上传、核验 SHA-256、原子切换，并保留旧版本供失败回滚；启用前仍需合并上述 Nginx 配置并完成生产验收。

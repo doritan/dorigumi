@@ -11,6 +11,8 @@ opts=(-o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o For
   -o "UserKnownHostsFile=$DORIGUMI_SSH_KNOWN_HOSTS_FILE" -i "$DORIGUMI_SSH_KEY_FILE")
 if [[ -n "${DORIGUMI_SSH_CONFIG_FILE:-}" ]]; then opts+=(-F "$DORIGUMI_SSH_CONFIG_FILE"); fi
 target="$user@$DORIGUMI_SSH_HOST"
+scp "${opts[@]}" -P "$port" "$root/scripts/configure-native-playback.py" "$target:/home/ubuntu/dorigumi/incoming/configure-native-$release_id.py"
+scp "${opts[@]}" -P "$port" "$root/deploy/nginx-dorigumi.conf" "$target:/home/ubuntu/dorigumi/incoming/native-nginx-$release_id.conf"
 ssh "${opts[@]}" -p "$port" "$target" "bash -s -- '$release_id'" <<'REMOTE'
 set -euo pipefail
 release_id=$1
@@ -18,8 +20,12 @@ base=/home/ubuntu/dorigumi
 release="$base/releases/$release_id"
 [[ "$(readlink -f "$base/current")" = "$release" ]]
 node --env-file-if-exists="$base/.env" "$release/dist-server/native-playback-check.mjs" "$base/incoming/native-check-$release_id"
+sudo -n python3 "$base/incoming/configure-native-$release_id.py" "$release_id"
 systemctl show dorigumi -p FragmentPath -p DropInPaths
-sudo -n nginx -T 2>&1 | python3 -c 'import sys; print("".join(line for line in sys.stdin if line.startswith("# configuration file ") or any(x in line for x in ["server_name ", "location ", "proxy_buffering ", "access_log "])))'
+sudo -n nginx -T 2>&1 | python3 -c 'import sys; active=False
+for line in sys.stdin:
+    if line.startswith("# configuration file "): active="/sites-enabled/dorigumi:" in line
+    if active: print(line, end="")'
 REMOTE
 mkdir -p "$root/.cache/native-check-results"
 scp "${opts[@]}" -P "$port" "$target:/home/ubuntu/dorigumi/incoming/native-check-$release_id/results.json" "$root/.cache/native-check-results/results.json"

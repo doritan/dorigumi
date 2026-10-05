@@ -166,6 +166,7 @@ try {
   await closeDownloadBrowser().catch(() => {});
   server.closeAllConnections();
   await new Promise<void>(done => server.close(() => done()));
-  await writeFile(resolve(output, "results.json"), JSON.stringify({ isolated: true, progressStorage: "localStorage", results }, null, 2));
+  await writeFile(resolve(output, "results.json"), JSON.stringify({ isolated: true, progressStorage: "localStorage",
+    chromiumPath: process.env.DORIGUMI_CHROMIUM_PATH, results }, null, 2));
   console.log("Native playback verification report saved; failed sources must remain disabled.");
 }
