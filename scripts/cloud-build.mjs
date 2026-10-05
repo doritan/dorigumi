@@ -12,7 +12,7 @@ if (!url || !publicKey || publicKey.startsWith("sb_secret_") || jwtRole === "ser
   throw new Error("Missing public Supabase build variables or privileged key supplied as a frontend key");
 }
 // Keep network/proxy trust and package-manager selectors; omit backend secrets.
-const allowed = ["PATH", "HOME", "USER", "SHELL", "TMPDIR", "PNPM_HOME", "COREPACK_HOME", "XDG_CACHE_HOME", "XDG_DATA_HOME",
+const allowed = ["PATH", "HOME", "USER", "SHELL", "TMPDIR", "CI", "PNPM_HOME", "COREPACK_HOME", "XDG_CACHE_HOME", "XDG_DATA_HOME",
   "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY", "http_proxy", "https_proxy", "all_proxy", "no_proxy",
   "NODE_EXTRA_CA_CERTS", "SSL_CERT_FILE", "SSL_CERT_DIR", "npm_config_cafile", "NPM_CONFIG_CAFILE"];
 const env = Object.fromEntries(allowed.filter((name) => process.env[name]).map((name) => [name, process.env[name]]));
