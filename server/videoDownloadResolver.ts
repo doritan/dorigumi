@@ -105,7 +105,7 @@ export async function resolveEpisodeMedia(sourceId: string, episodeUrl: string, 
 export async function assertAgePlayerUrl(value: string, publicUrl = isPublicHttpsUrl): Promise<URL> {
   const player = new URL(value);
   if (value.length > 4096 || player.origin !== "https://jx.wuzhoupai.com:8443" || player.username || player.password ||
-      player.pathname !== "/" || player.hash || !player.searchParams.get("url") ||
+      player.pathname !== "/vip/" || player.hash || !player.searchParams.get("url") ||
       [...player.searchParams.keys()].some(key => key !== "url") || !await publicUrl(player.href)) {
     throw new Error("AGE 公开播放器不受支持");
   }

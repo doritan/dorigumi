@@ -56,7 +56,7 @@ describe("shared episode media discovery", () => {
   it("loads only the publicly published AGE player with its actual episode Referer", async () => {
     mock.videos = [{ url: "https://om.tc.qq.com/main.mp4", duration: 1377, width: 1920 }];
     const episode = "https://www.agedm.io/play/20060008/1/1";
-    const player = "https://jx.wuzhoupai.com:8443/?url=public-parameter";
+    const player = "https://jx.wuzhoupai.com:8443/vip/?url=public-parameter";
     const fetcher = vi.spyOn(globalThis, "fetch");
     const result = await resolveAgePlayerMedia(episode, undefined, player);
     expect(result.video).toEqual({ duration: 1377, width: 1920 });

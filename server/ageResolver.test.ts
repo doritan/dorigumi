@@ -9,7 +9,7 @@ vi.mock("./videoDownloadResolver", async importOriginal => ({
 }));
 const token = "a".repeat(64);
 const episodeUrl = "https://www.agedm.io/play/20060008/1/1";
-const iframeUrl = "https://jx.wuzhoupai.com:8443/?url=published-player-parameter";
+const iframeUrl = "https://jx.wuzhoupai.com:8443/vip/?url=published-player-parameter";
 const feature = { media: { url: "https://om.tc.qq.com/main.mp4?signature=private", referer: "https://jx.wuzhoupai.com:8443/", userAgent: "Chrome-test" },
   video: { duration: 1377, width: 1920 } };
 const payload = { version: 1, sourceId: "age", episodeUrl, ...feature };
