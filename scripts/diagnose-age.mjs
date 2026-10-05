@@ -6,7 +6,8 @@ import { lookup } from "node:dns/promises";
 import https from "node:https";
 
 const networkOnly = process.argv[2] === "--network-only";
-const release = networkOnly ? null : resolve(process.argv[2]);
+const publicInputOnly = process.argv[2] === "--public-input-only";
+const release = networkOnly || publicInputOnly ? null : resolve(process.argv[2]);
 const output = resolve(process.argv[3]);
 await mkdir(output, { recursive: true });
 const pageUrl = "https://www.agedm.io/play/20060008/1/1";
@@ -14,6 +15,65 @@ const started = Date.now();
 const elapsed = () => Date.now() - started;
 const origin = (url) => { try { return new URL(url).origin; } catch { return "invalid"; } };
 const report = { requests: [], probes: [], snapshots: [] };
+
+function classifyInput(input) {
+  function classify(value) {
+    try {
+      const media = new URL(value);
+      return { kind: "absolute_url", directTcqqMp4: media.protocol === "https:" &&
+        media.hostname.endsWith(".tc.qq.com") && !media.username && !media.password &&
+        (!media.port || media.port === "443") && /\.mp4$/i.test(media.pathname) };
+    } catch {
+      return { kind: /^\d+$/.test(value) ? "numeric_identifier" : "opaque_reference", directTcqqMp4: false };
+    }
+  }
+  const result = { ...classify(input), standardDecodings: [] };
+  if (!input || input.length > 4096) return result;
+  // Inspect standard public encodings only; no decryption or guessed parser API.
+  if (input.includes("%")) {
+    try {
+      const value = decodeURIComponent(input);
+      if (value !== input) result.standardDecodings.push({ encoding: "percent", ...classify(value) });
+    } catch { /* Malformed percent encoding is not a direct address. */ }
+  }
+  for (const encoding of ["base64", "base64url"]) {
+    const alphabet = encoding === "base64" ? /^[A-Za-z0-9+/]+={0,2}$/ : /^[A-Za-z0-9_-]+={0,2}$/;
+    if (!alphabet.test(input) || input.replace(/=+$/, "").length % 4 === 1) continue;
+    const bytes = Buffer.from(input, encoding);
+    if (bytes.toString(encoding).replace(/=+$/, "") !== input.replace(/=+$/, "")) continue;
+    try {
+      const value = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+      result.standardDecodings.push({ encoding, utf8: true, ...classify(value) });
+    } catch { result.standardDecodings.push({ encoding, utf8: false, directTcqqMp4: false }); }
+  }
+  return result;
+}
+
+if (publicInputOnly) {
+  report.samples = [];
+  for (const episode of [1, 2]) {
+    const row = { episode };
+    report.samples.push(row);
+    try {
+      const api = new URL("https://anime.dorigumi.com/api/video-sources/resolve");
+      api.searchParams.set("sourceId", "age");
+      api.searchParams.set("episodeUrl", `https://www.agedm.io/play/20060008/1/${episode}`);
+      const response = await fetch(api, { signal: AbortSignal.timeout(15_000) });
+      row.status = response.status;
+      if (!response.ok) continue;
+      const data = (await response.json()).data;
+      const player = new URL(data.iframeUrl);
+      if (player.origin !== "https://jx.wuzhoupai.com:8443" || player.pathname !== "/vip/") {
+        row.error = "unexpected_public_player"; continue;
+      }
+      row.playerOrigin = player.origin;
+      row.input = classifyInput(player.searchParams.get("url") ?? "");
+    } catch (error) { row.error = error.name; }
+  }
+  await writeFile(`${output}/public-input.json`, JSON.stringify(report, null, 2));
+  console.log(JSON.stringify(report, null, 2));
+  process.exit(0);
+}
 
 async function probe(url) {
   const start = Date.now();
@@ -116,16 +176,7 @@ try {
     report.embeddedPlayerOrigin = playerUrl.origin;
     // Classify the published input without emitting identifiers or signed URLs.
     const input = playerUrl.searchParams.get("url") ?? "";
-    try {
-      const media = new URL(input);
-      report.embeddedPlayerInput = {
-        kind: "absolute_url",
-        directTcqqMp4: media.protocol === "https:" && media.hostname.endsWith(".tc.qq.com") &&
-          !media.username && !media.password && (!media.port || media.port === "443") && /\.mp4$/i.test(media.pathname),
-      };
-    } catch {
-      report.embeddedPlayerInput = { kind: /^\d+$/.test(input) ? "numeric_identifier" : "opaque_reference", directTcqqMp4: false };
-    }
+    report.embeddedPlayerInput = classifyInput(input);
     if (playerUrl.protocol === "https:" && playerUrl.hostname === "jx.wuzhoupai.com" && !playerUrl.username && !playerUrl.password) {
       const player = await context.newPage();
       const start = elapsed();

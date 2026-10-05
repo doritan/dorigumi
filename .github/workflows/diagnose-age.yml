@@ -20,6 +20,8 @@ jobs:
     timeout-minutes: 8
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Classify standard encodings of the public player input
+        run: node scripts/diagnose-age.mjs --public-input-only .cache/age-diagnostics
       - name: Inspect AGE without changing the running release
         env:
           DEPLOY_KEY: ${{ secrets.DEPLOY_SSH_PRIVATE_KEY }}

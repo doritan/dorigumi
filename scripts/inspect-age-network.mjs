@@ -1,10 +1,10 @@
 // Scoped, read-only DNS/routing/firewall/TLS evidence. Never print resolved IPs or environment values.
 import { lookup, Resolver } from "node:dns/promises";
 import { readFile, access, mkdir, writeFile } from "node:fs/promises";
-import { execFile } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import { promisify } from "node:util";
 import https from "node:https";
-import { isIP } from "node:net";
+import { isIP, createConnection } from "node:net";
 import { resolve } from "node:path";
 import { X509Certificate, createHash } from "node:crypto";
 import { homedir } from "node:os";
@@ -20,7 +20,7 @@ async function command(program, args) {
   catch (error) { return { ok: false, code: typeof error.code === "number" ? error.code : error.code || error.name, stdout: error.stdout || "", stderr: error.stderr || "" }; }
 }
 function publicIp(address) {
-  if (isIP(address) !== 4) return false;
+  if (typeof address !== "string" || isIP(address) !== 4) return false;
   const [a, b, c] = address.split(".").map(Number);
   return a >= 1 && a <= 223 && a !== 10 && a !== 127 && !(a === 169 && b === 254) &&
     !(a === 172 && b >= 16 && b <= 31) && !(a === 192 && (b === 168 || (b === 0 && [0, 2].includes(c)))) &&
@@ -49,6 +49,47 @@ async function tlsProbe(host, port, address, dnsSource) {
     request.end();
   });
   row.totalMs = Date.now() - start;
+  return row;
+}
+
+async function tcpPath(host, port, address) {
+  const row = { host, port };
+  if (!publicIp(address)) return { ...row, error: "non_public_dns_answer" };
+  // Existing system tools only. No firewall, route, package or proxy changes.
+  const trace = await command("sudo", ["-n", "timeout", "7", "traceroute", "-n", "-T",
+    "-p", String(port), "-q", "1", "-N", "20", "-w", "0.2", "-m", "20", address]);
+  const hops = trace.stdout.split("\n").map(line => line.match(/^\s*(\d+)\s+(.*)$/)).filter(Boolean);
+  row.trace = { available: hops.length > 0, ...(trace.ok ? {} : { exit: trace.code }),
+    hops: hops.map(match => ({ hop: Number(match[1]), replied: !/^\*\s*$/.test(match[2]),
+      destination: match[2].trim().split(/\s+/)[0] === address,
+      unreachable: /![A-Z]/.test(match[2]) })) };
+  const capture = spawn("sudo", ["-n", "timeout", "--signal=INT", "9", "tcpdump", "-n", "-l",
+    "-i", "any", "-s", "80", `host ${address} and tcp port ${port}`], { stdio: ["ignore", "pipe", "pipe"] });
+  let stdout = "", stderr = "";
+  const completed = new Promise(done => {
+    capture.on("error", () => done({ started: false }));
+    capture.on("close", code => done({ started: /listening on/.test(stderr), code }));
+  });
+  capture.stdout.on("data", chunk => { if (stdout.length < 32768) stdout += chunk.toString(); });
+  capture.stderr.on("data", chunk => { if (stderr.length < 4096) stderr += chunk.toString(); });
+  await new Promise(done => setTimeout(done, 250));
+  const start = Date.now();
+  await new Promise(done => {
+    const socket = createConnection({ host: address, port, timeout: 6000 });
+    let finished = false;
+    const finish = () => { if (finished) return; finished = true; socket.destroy(); done(); };
+    socket.on("connect", () => { row.connected = true; row.tcpMs = Date.now() - start; finish(); });
+    socket.on("timeout", () => { row.error = "tcp_timeout"; finish(); });
+    socket.on("error", error => { row.error = error.code || error.name; finish(); });
+  });
+  const captured = await completed;
+  const lines = stdout.split("\n");
+  const sent = lines.filter(line => line.includes(`> ${address}.${port}:`));
+  const received = lines.filter(line => line.includes(`${address}.${port} >`));
+  row.capture = { started: captured.started,
+    outboundSyn: sent.filter(line => /Flags \[S\]/.test(line)).length,
+    inboundSynAck: received.filter(line => /Flags \[S\.\]/.test(line)).length,
+    inboundRst: received.filter(line => /Flags \[R\.?\]/.test(line)).length };
   return row;
 }
 
@@ -95,7 +136,13 @@ for (const host of hosts) {
   }
 }
 
+let pathChecks;
 if (systemChecks) {
+  pathChecks = Promise.all([
+    ["jx.wuzhoupai.com", 8443, addresses.get("jx.wuzhoupai.com")?.find(publicIp)],
+    ["xcdn.khfed.com", 443, addresses.get("xcdn.khfed.com")?.find(publicIp)],
+    ["dmbus.cc", 443, (await lookup("dmbus.cc", { all: true }).catch(() => [])).find(a => a.family === 4 && publicIp(a.address))?.address],
+  ].map(([host, port, address]) => tcpPath(host, port, address)));
   const checks = await Promise.all([
     readFile("/etc/hosts", "utf8").catch(() => ""),
     readFile("/etc/resolv.conf", "utf8").catch(() => ""),
@@ -177,6 +224,7 @@ report.curl = await Promise.all(hosts.map(async host => {
   const result = await command("curl", ["--head", "--silent", "--max-time", "6", "--output", "/dev/null", "--write-out", "%{http_code} %{time_connect} %{time_appconnect} %{ssl_verify_result}", url]);
   return { origin: url.slice(0, -1), ...(result.ok ? { metrics: result.stdout } : { error: result.code }) };
 }));
+if (pathChecks) report.paths = await pathChecks;
 await mkdir(output, { recursive: true });
 await writeFile(`${output}/network.json`, JSON.stringify(report, null, 2));
 console.log(JSON.stringify(report, null, 2));

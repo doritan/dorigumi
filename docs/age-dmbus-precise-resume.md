@@ -175,4 +175,6 @@ AGE 在真实生产服务器加载公开播放页所需资源时超时，未取�
 
 [公开播放器输入检查](https://github.com/doritan/dorigumi/actions/runs/37325456164)中，第一集实际发布的播放器参数被分类为 `opaque_reference`，不是可直接使用的 HTTPS `*.tc.qq.com` MP4 URL；未输出参数值或签名地址。这次检查没有取得可直接替代现有浏览器解析的媒体链接。正常浏览器导航和到依赖主机的 TCP 连接仍超时，动漫巴士本机实播继续通过。
 
-修复原服务器需进一步核对云平台安全组出站、网络 ACL / 云防火墙及上游连接，确认到 `jx.wuzhoupai.com:8443` 与 `xcdn.khfed.com:443/8443` 的实际路径；机内规则未显示相应拒绝，目前缺少云侧规则内容或管理连接。云平台出站与 ACL 的操作入口见[安全组应用案例](https://cloud.tencent.com/document/product/213/112626)和[管理网络 ACL](https://cloud.tencent.com/document/product/215/110014)。只有真实 MP4 / Range、保存后恢复与连续播放门禁通过后才启用 AGE；若接入长期独立解析节点，沿用此前已经通过的跨节点实现与相同门禁。
+用户随后提供的实例信息为新加坡 Lighthouse `lhins-my5d4nkx`（`doridori`），而非 CVM；入站 TCP 22/80/443 与 ICMP 均允许。腾讯云[轻量应用服务器防火墙文档](https://cloud.tencent.com/document/product/1207/44577)明确说明该防火墙仅控制入站，出站默认允许所有请求。因此不再要求 CVM 出站安全组 / VPC ACL 配置，也不新增无关的 8443 入站规则。上述云端实例标识来自用户提供的信息，SSH 已验证的机器标识仍是 `VM-0-4-ubuntu`。
+
+机内规则未显示相应拒绝，需继续检查从原服务器到 `jx.wuzhoupai.com:8443` 与 `xcdn.khfed.com:443/8443` 的网络路径。TCP 超时本身不能确定丢包位于腾讯云出口、中间网络还是目标端，不能据此断言 Lighthouse 禁止出站 8443。公开播放器输入此前仅检查了字面 URL，尚未验证标准 Base64 / 百分号编码是否包含媒体地址。只有真实 MP4 / Range、保存后恢复与连续播放门禁通过后才启用 AGE；若接入长期独立解析节点，沿用此前已经通过的跨节点实现与相同门禁。
