@@ -1,0 +1,22 @@
+[Unit]
+Description=Dorigumi AGE public player resolver
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=age-resolver
+Group=age-resolver
+WorkingDirectory=/opt/dorigumi-age-resolver/current
+EnvironmentFile=/etc/dorigumi-age-resolver.env
+ExecStart=/usr/bin/node /opt/dorigumi-age-resolver/current/age-resolver.mjs
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=45
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/dorigumi-age-resolver
+
+[Install]
+WantedBy=multi-user.target

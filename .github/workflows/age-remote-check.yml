@@ -1,0 +1,85 @@
+name: Verify AGE remote resolver on production media
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'server/ageResolver*.ts'
+      - 'server/videoDownloadResolver.ts'
+      - 'scripts/build-age-resolver.mjs'
+      - 'scripts/check-age-remote-*.mjs'
+      - '.github/workflows/age-remote-check.yml'
+permissions:
+  contents: read
+concurrency:
+  group: dorigumi-age-remote-check
+  cancel-in-progress: false
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    environment: production
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+        with:
+          version: 11.19.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '24'
+      - run: node .migration/bootstrap.mjs
+      - run: pnpm exec vitest run --maxWorkers=1
+      - run: pnpm typecheck
+      - name: Build the actual resolver service and existing resume checker
+        run: |
+          node scripts/build-age-resolver.mjs
+          node scripts/build-native-check.mjs .cache/age-remote-check/dist-server
+          cp -a .cache/age-resolver-release/node_modules .cache/age-remote-check/dist-server/
+          tar -czf .cache/age-remote-check.tgz -C .cache/age-remote-check dist-server
+      - name: Stage isolated verification files without changing the running release
+        env:
+          DEPLOY_KEY: ${{ secrets.DEPLOY_SSH_PRIVATE_KEY }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          mkdir -p "$RUNNER_TEMP/dorigumi-ssh"
+          printf '%s\n' "$DEPLOY_KEY" > "$RUNNER_TEMP/dorigumi-ssh/id"
+          cp .migration/deployment/known_hosts "$RUNNER_TEMP/dorigumi-ssh/known_hosts"
+          ssh-keygen -y -P '' -f "$RUNNER_TEMP/dorigumi-ssh/id" > /dev/null
+          opts=(-o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o ForwardAgent=no
+            -o ConnectTimeout=15 -o ServerAliveInterval=15 -o ServerAliveCountMax=3
+            -o "UserKnownHostsFile=$RUNNER_TEMP/dorigumi-ssh/known_hosts" -i "$RUNNER_TEMP/dorigumi-ssh/id")
+          diagnostic_id="age-remote-check-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          target=ubuntu@43.160.200.196
+          scp "${opts[@]}" .cache/age-remote-check.tgz "$target:/home/ubuntu/dorigumi/incoming/$diagnostic_id.tgz"
+          scp "${opts[@]}" scripts/check-age-remote-production.mjs "$target:/home/ubuntu/dorigumi/incoming/$diagnostic_id-driver.mjs"
+          ssh "${opts[@]}" "$target" "bash -s -- '$diagnostic_id'" <<'REMOTE'
+          set -euo pipefail
+          base=/home/ubuntu/dorigumi/incoming
+          mkdir "$base/$1"
+          tar -xzf "$base/$1.tgz" -C "$base/$1"
+          REMOTE
+      - name: Verify real remote resolution, Range, saved resume, and 30 seconds of playback
+        env:
+          DORIGUMI_SSH_KEY_FILE: ${{ runner.temp }}/dorigumi-ssh/id
+          DORIGUMI_SSH_KNOWN_HOSTS_FILE: ${{ runner.temp }}/dorigumi-ssh/known_hosts
+          DORIGUMI_AGE_REMOTE_CHECK_ROOT: /home/ubuntu/dorigumi/incoming/age-remote-check-${{ github.run_id }}-${{ github.run_attempt }}
+        run: node scripts/check-age-remote-runner.mjs
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: age-remote-check-${{ github.run_id }}-${{ github.run_attempt }}
+          path: .cache/age-remote-results/
+          include-hidden-files: true
+          if-no-files-found: warn
+          retention-days: 7
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: age-resolver-release-${{ github.run_id }}-${{ github.run_attempt }}
+          path: .cache/age-resolver-release/
+          include-hidden-files: true
+          retention-days: 7
+      - name: Remove the runner identity
+        if: always()
+        run: rm -f "$RUNNER_TEMP/dorigumi-ssh/id"

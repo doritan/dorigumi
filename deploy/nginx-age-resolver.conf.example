@@ -1,0 +1,19 @@
+# Replace the hostname and use the node's valid TLS certificate before enabling.
+server {
+  listen 443 ssl;
+  server_name age-resolver.example.com;
+  ssl_certificate /etc/letsencrypt/live/age-resolver.example.com/fullchain.pem;
+  ssl_certificate_key /etc/letsencrypt/live/age-resolver.example.com/privkey.pem;
+  client_max_body_size 8k;
+  access_log off;
+
+  location = /resolve {
+    proxy_pass http://127.0.0.1:3011;
+    proxy_read_timeout 50s;
+    proxy_set_header Host $host;
+  }
+  location = /healthz {
+    proxy_pass http://127.0.0.1:3011;
+  }
+  location / { return 404; }
+}

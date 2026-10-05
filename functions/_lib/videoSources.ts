@@ -495,7 +495,7 @@ export function parseAgeEpisodes(html: string): VideoEpisodeSource[] {
   return uniqueEpisodesByUrl(episodes);
 }
 
-function parseAgePlayback(html: string, pageUrl: string): VideoPlaybackResolution {
+export function parseAgePlayback(html: string, pageUrl: string): VideoPlaybackResolution {
   const iframe = html.match(/<iframe[^>]+id="iframeForVideo"[^>]+src="([^"]+)"/);
   if (!iframe) throw new Error("AGE playback iframe not found");
   return {

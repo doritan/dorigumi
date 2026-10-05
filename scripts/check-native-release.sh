@@ -19,7 +19,7 @@ release_id=$1
 base=/home/ubuntu/dorigumi
 release="$base/releases/$release_id"
 [[ "$(readlink -f "$base/current")" = "$release" ]]
-node --env-file-if-exists="$base/.env" "$release/dist-server/native-playback-check.mjs" "$base/incoming/native-check-$release_id"
+node --env-file-if-exists="$base/.env" --env-file-if-exists="$base/age-resolver.env" "$release/dist-server/native-playback-check.mjs" "$base/incoming/native-check-$release_id"
 sudo -n python3 "$base/incoming/configure-native-$release_id.py" "$release_id"
 systemctl show dorigumi -p FragmentPath -p DropInPaths
 sudo -n nginx -T 2>&1 | python3 -c 'import sys; active=False
