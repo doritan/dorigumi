@@ -34,15 +34,23 @@ export function createAgeResolverHandler(config: Config) {
     } catch (error) { return json({ error: error instanceof RangeError ? "payload_too_large" : "invalid_episode" }, error instanceof RangeError ? 413 : 400); }
     if (active >= maximum) return json({ error: "busy" }, 429);
     active++;
+    let stage = "browser_resolution";
     try {
       const signal = AbortSignal.any([request.signal, AbortSignal.timeout(40_000)]);
       signal.throwIfAborted();
       const feature = await resolver(episodeUrl, signal);
       signal.throwIfAborted();
+      stage = "media_validation";
       const validated = await validateAgeFeature(feature, config.publicUrl);
       signal.throwIfAborted();
       return json({ version: 1, sourceId: "age", episodeUrl, ...validated });
-    } catch { return json({ error: "media_unavailable" }, 502); }
+    } catch (error) {
+      const detail = error as { stage?: string; upstreamStatus?: number };
+      const allowed = ["episode_validation", "public_document_fetch", "public_document_parse", "public_player_validation", "browser_discovery"];
+      const failureStage = allowed.includes(detail?.stage ?? "") ? detail.stage : stage;
+      return json({ error: "media_unavailable", stage: failureStage,
+        ...(Number.isInteger(detail?.upstreamStatus) ? { upstreamStatus: detail.upstreamStatus } : {}) }, 502);
+    }
     finally { active--; }
   };
 }

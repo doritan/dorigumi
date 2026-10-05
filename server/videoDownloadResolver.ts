@@ -104,17 +104,28 @@ export async function resolveEpisodeMedia(sourceId: string, episodeUrl: string, 
 // AGE's publicly published iframe can be loaded directly on the independent
 // node, with its normal episode Referer. No guessed API or decoded secret.
 export async function resolveAgePlayerMedia(episodeUrl: string, signal?: AbortSignal, fetcher = fetch) {
+  let stage = "episode_validation";
+  let upstreamStatus: number | undefined;
+  try {
   signal?.throwIfAborted();
   const episode = assertDownloadEpisodeUrl("age", episodeUrl);
   if (!await isPublicHttpsUrl(episode)) throw new Error("播放页地址不可访问");
+  stage = "public_document_fetch";
   const response = await fetcher(episode, { redirect: "error", signal,
     headers: { accept: "text/html", "user-agent": "Mozilla/5.0" } });
+  upstreamStatus = response.status;
   if (!response.ok) { await response.body?.cancel(); throw new Error("AGE 公开页面不可用"); }
+  stage = "public_document_parse";
   const parsed = parseAgePlayback(await response.text(), episode);
   if (parsed.kind !== "iframe") throw new Error("AGE 公开播放器缺失");
+  stage = "public_player_validation";
   const player = new URL(parsed.iframeUrl);
   if (player.origin !== "https://jx.wuzhoupai.com:8443" || !await isPublicHttpsUrl(player.href)) throw new Error("AGE 公开播放器不受支持");
-  return discoverMedia(player.href, signal, false, episode);
+  stage = "browser_discovery";
+  return await discoverMedia(player.href, signal, false, episode);
+  } catch {
+    throw Object.assign(new Error("AGE 公开播放器解析失败"), { stage, upstreamStatus });
+  }
 }
 
 async function discoverMedia(url: string, signal?: AbortSignal, allowShortVideo = true, referer?: string) {

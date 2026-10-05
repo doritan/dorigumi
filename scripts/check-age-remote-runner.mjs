@@ -4,7 +4,7 @@ import { randomBytes, randomInt } from "node:crypto";
 import { spawn } from "node:child_process";
 import { createServer } from "node:net";
 import { once } from "node:events";
-import { mkdir, readFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 
 const token = randomBytes(32).toString("hex");
@@ -50,6 +50,15 @@ try {
     await new Promise(done => setTimeout(done, 250));
   }
   if (!ready) throw new Error("Temporary resolver unavailable");
+  const response = await fetch(`http://127.0.0.1:${port}/resolve`, { method: "POST", signal: AbortSignal.timeout(45_000),
+    headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+    body: JSON.stringify({ sourceId: "age", episodeUrl: "https://www.agedm.io/play/20060008/1/1" }) });
+  const preflight = await response.json();
+  const status = { status: response.status, stage: preflight.stage, upstreamStatus: preflight.upstreamStatus,
+    ...(response.ok ? { duration: preflight.video.duration, width: preflight.video.width } : {}) };
+  console.log(JSON.stringify({ resolverPreflight: status }));
+  await writeFile(`${output}/resolver-preflight.json`, JSON.stringify(status));
+  if (!response.ok) throw new Error("AGE resolver preflight failed");
   const remotePort = randomInt(40000, 60000);
   await execute("ssh", [...connection, "-o", "ExitOnForwardFailure=yes", "-R", `127.0.0.1:${remotePort}:127.0.0.1:${port}`,
     target, `node ${root}-driver.mjs`], JSON.stringify({ root, endpoint: `http://127.0.0.1:${remotePort}/resolve`, token }));

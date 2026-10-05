@@ -2,7 +2,7 @@ name: Verify AGE remote resolver on production media
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, codex/age-remote-resolver]
     paths:
       - 'server/ageResolver*.ts'
       - 'server/nativePlayback*.ts'
