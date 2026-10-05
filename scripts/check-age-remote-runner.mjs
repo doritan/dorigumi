@@ -50,11 +50,17 @@ try {
     await new Promise(done => setTimeout(done, 250));
   }
   if (!ready) throw new Error("Temporary resolver unavailable");
+  const episodeUrl = "https://www.agedm.io/play/20060008/1/1";
+  const discoveryUrl = new URL("https://anime.dorigumi.com/api/video-sources/resolve");
+  discoveryUrl.searchParams.set("sourceId", "age"); discoveryUrl.searchParams.set("episodeUrl", episodeUrl);
+  const discovery = await fetch(discoveryUrl, { signal: AbortSignal.timeout(15_000) });
+  if (!discovery.ok) throw new Error("Existing public episode resolution unavailable");
+  const iframeUrl = (await discovery.json()).data.iframeUrl;
   const response = await fetch(`http://127.0.0.1:${port}/resolve`, { method: "POST", signal: AbortSignal.timeout(45_000),
     headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
-    body: JSON.stringify({ sourceId: "age", episodeUrl: "https://www.agedm.io/play/20060008/1/1" }) });
+    body: JSON.stringify({ sourceId: "age", episodeUrl, iframeUrl }) });
   const preflight = await response.json();
-  const status = { status: response.status, stage: preflight.stage, upstreamStatus: preflight.upstreamStatus,
+  const status = { status: response.status, stage: preflight.stage,
     ...(response.ok ? { duration: preflight.video.duration, width: preflight.video.width } : {}) };
   console.log(JSON.stringify({ resolverPreflight: status }));
   await writeFile(`${output}/resolver-preflight.json`, JSON.stringify(status));

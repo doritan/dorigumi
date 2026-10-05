@@ -1,7 +1,6 @@
 import { lookup } from "node:dns/promises";
 import { isIP } from "node:net";
 import type { Browser } from "playwright-core";
-import { parseAgePlayback } from "../functions/_lib/videoSources";
 
 export type DownloadMedia = {
   url: string;
@@ -103,33 +102,31 @@ export async function resolveEpisodeMedia(sourceId: string, episodeUrl: string, 
 
 // AGE's publicly published iframe can be loaded directly on the independent
 // node, with its normal episode Referer. No guessed API or decoded secret.
-export async function resolveAgePlayerMedia(episodeUrl: string, signal?: AbortSignal, fetcher = fetch) {
+export async function assertAgePlayerUrl(value: string, publicUrl = isPublicHttpsUrl): Promise<URL> {
+  const player = new URL(value);
+  if (value.length > 4096 || player.origin !== "https://jx.wuzhoupai.com:8443" || player.username || player.password ||
+      player.pathname !== "/" || player.hash || !player.searchParams.get("url") ||
+      [...player.searchParams.keys()].some(key => key !== "url") || !await publicUrl(player.href)) {
+    throw new Error("AGE 公开播放器不受支持");
+  }
+  return player;
+}
+
+export async function resolveAgePlayerMedia(episodeUrl: string, signal: AbortSignal | undefined, iframeUrl: string) {
   let stage = "episode_validation";
-  let upstreamStatus: number | undefined;
   try {
-  signal?.throwIfAborted();
-  const episode = assertDownloadEpisodeUrl("age", episodeUrl);
-  if (!await isPublicHttpsUrl(episode)) throw new Error("播放页地址不可访问");
-  stage = "public_document_fetch";
-  const response = await fetcher(episode, { redirect: "error", signal,
-    headers: { accept: "text/html", "user-agent": "Mozilla/5.0" } });
-  upstreamStatus = response.status;
-  if (!response.ok) { await response.body?.cancel(); throw new Error("AGE 公开页面不可用"); }
-  stage = "public_document_parse";
-  const parsed = parseAgePlayback(await response.text(), episode);
-  if (parsed.kind !== "iframe") throw new Error("AGE 公开播放器缺失");
-  stage = "public_player_validation";
-  const player = new URL(parsed.iframeUrl);
-  if (player.origin !== "https://jx.wuzhoupai.com:8443" || !await isPublicHttpsUrl(player.href)) throw new Error("AGE 公开播放器不受支持");
-  stage = "browser_discovery";
-  return await discoverMedia(player.href, signal, false, episode);
+    signal?.throwIfAborted();
+    const episode = assertDownloadEpisodeUrl("age", episodeUrl);
+    stage = "public_player_validation";
+    const player = await assertAgePlayerUrl(iframeUrl);
+    stage = "browser_discovery";
+    return await discoverMedia(player.href, signal, false, episode);
   } catch {
-    throw Object.assign(new Error("AGE 公开播放器解析失败"), { stage, upstreamStatus });
+    throw Object.assign(new Error("AGE 公开播放器解析失败"), { stage });
   }
 }
 
 async function discoverMedia(url: string, signal?: AbortSignal, allowShortVideo = true, referer?: string) {
-
   const browser = await getBrowser();
   const context = await browser.newContext({
     acceptDownloads: false,

@@ -9,11 +9,12 @@ vi.mock("./videoDownloadResolver", async importOriginal => ({
 }));
 const token = "a".repeat(64);
 const episodeUrl = "https://www.agedm.io/play/20060008/1/1";
+const iframeUrl = "https://jx.wuzhoupai.com:8443/?url=published-player-parameter";
 const feature = { media: { url: "https://om.tc.qq.com/main.mp4?signature=private", referer: "https://jx.wuzhoupai.com:8443/", userAgent: "Chrome-test" },
   video: { duration: 1377, width: 1920 } };
 const payload = { version: 1, sourceId: "age", episodeUrl, ...feature };
 const publicUrl = vi.fn(async () => true);
-function request(input: unknown = { sourceId: "age", episodeUrl }, key = token) {
+function request(input: unknown = { sourceId: "age", episodeUrl, iframeUrl }, key = token) {
   return new Request("http://127.0.0.1/resolve", { method: "POST", headers: { authorization: `Bearer ${key}`,
     "content-type": "application/json" }, body: JSON.stringify(input) });
 }
@@ -33,7 +34,7 @@ describe("AGE standalone resolver", () => {
     expect(response.status).toBe(200);
     expect(response.headers.get("cache-control")).toBe("private, no-store");
     expect(await response.json()).toEqual(payload);
-    expect(resolveMedia).toHaveBeenCalledWith(episodeUrl, expect.any(AbortSignal));
+    expect(resolveMedia).toHaveBeenCalledWith(episodeUrl, expect.any(AbortSignal), iframeUrl);
   });
   it.each([
     { sourceId: "dmbus", episodeUrl: "https://dmbus.cc/p/859-1-1.html" },
@@ -49,6 +50,12 @@ describe("AGE standalone resolver", () => {
     const resolveMedia = vi.fn();
     const response = await createAgeResolverHandler({ token, resolveMedia, publicUrl })(request({ sourceId: "age", episodeUrl, padding: "x".repeat(10_000) }));
     expect(response.status).toBe(413);
+    expect(resolveMedia).not.toHaveBeenCalled();
+  });
+  it.each(["https://evil.test/player", "https://127.0.0.1/player", "https://jx.wuzhoupai.com:8443/private"])("rejects an unapproved published player: %s", async iframeUrl => {
+    const resolveMedia = vi.fn(async () => feature);
+    const response = await createAgeResolverHandler({ token, resolveMedia, publicUrl })(request({ sourceId: "age", episodeUrl, iframeUrl }));
+    expect(response.status).toBe(400);
     expect(resolveMedia).not.toHaveBeenCalled();
   });
   it("rejects short ads and does not expose parser exceptions", async () => {
@@ -85,12 +92,13 @@ describe("AGE standalone resolver", () => {
 });
 
 describe("AGE remote adapter", () => {
-  const config = (fetcher: typeof fetch) => ({ endpoint: "https://resolver.test/resolve", token, fetcher, publicUrl });
+  const config = (fetcher: typeof fetch) => ({ endpoint: "https://resolver.test/resolve", token, fetcher, publicUrl,
+    readPlayer: vi.fn(async () => iframeUrl) });
   it("binds returned media to the requested source and episode, without exposing its address to the user", async () => {
     const fetcher = vi.fn(async () => Response.json(payload));
     await expect(resolveRemoteAgeMedia(episodeUrl, undefined, config(fetcher))).resolves.toEqual(feature.media);
     expect(fetcher).toHaveBeenCalledWith("https://resolver.test/resolve", expect.objectContaining({ method: "POST", redirect: "error",
-      body: JSON.stringify({ sourceId: "age", episodeUrl }), headers: expect.objectContaining({ authorization: `Bearer ${token}` }) }));
+      body: JSON.stringify({ sourceId: "age", episodeUrl, iframeUrl }), headers: expect.objectContaining({ authorization: `Bearer ${token}` }) }));
   });
   it.each([
     { ...payload, episodeUrl: "https://www.agedm.io/play/20060008/1/2" },
@@ -106,7 +114,7 @@ describe("AGE remote adapter", () => {
     await expect(resolveRemoteAgeMedia(episodeUrl, undefined, config(vi.fn(async () => Response.json(value))))).rejects.toThrow();
   });
   it("rejects a media origin that resolves to private addresses", async () => {
-    const allowed = vi.fn(async (url: string) => url.startsWith("https://resolver.test/"));
+    const allowed = vi.fn(async (url: string) => !url.startsWith("https://om.tc.qq.com/"));
     await expect(resolveRemoteAgeMedia(episodeUrl, undefined, { ...config(vi.fn(async () => Response.json(payload))), publicUrl: allowed })).rejects.toThrow();
   });
   it.each(["http://resolver.test/resolve", "https://user:password@resolver.test/resolve", "https://resolver.test/resolve?token=secret"])("rejects insecure resolver configuration: %s", async endpoint => {

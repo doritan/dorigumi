@@ -57,15 +57,14 @@ describe("shared episode media discovery", () => {
     mock.videos = [{ url: "https://om.tc.qq.com/main.mp4", duration: 1377, width: 1920 }];
     const episode = "https://www.agedm.io/play/20060008/1/1";
     const player = "https://jx.wuzhoupai.com:8443/?url=public-parameter";
-    const fetcher = vi.fn(async () => new Response(`<iframe id="iframeForVideo" src="${player}"></iframe>`));
-    const result = await resolveAgePlayerMedia(episode, undefined, fetcher);
+    const fetcher = vi.spyOn(globalThis, "fetch");
+    const result = await resolveAgePlayerMedia(episode, undefined, player);
     expect(result.video).toEqual({ duration: 1377, width: 1920 });
-    expect(fetcher).toHaveBeenCalledWith(episode, expect.objectContaining({ redirect: "error" }));
+    expect(fetcher).not.toHaveBeenCalled();
     expect(mock.goto).toHaveBeenCalledWith(player, expect.objectContaining({ referer: episode }));
   });
   it("does not navigate a private or unexpected player supplied by the public page", async () => {
-    const fetcher = vi.fn(async () => new Response('<iframe id="iframeForVideo" src="https://127.0.0.1/private"></iframe>'));
-    await expect(resolveAgePlayerMedia("https://www.agedm.io/play/20060008/1/1", undefined, fetcher)).rejects.toThrow();
+    await expect(resolveAgePlayerMedia("https://www.agedm.io/play/20060008/1/1", undefined, "https://127.0.0.1/private")).rejects.toThrow();
     expect(mock.launch).not.toHaveBeenCalled();
   });
 });

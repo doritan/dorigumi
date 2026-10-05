@@ -1,11 +1,11 @@
 # AGE 独立解析节点部署
 
-此节点只解析公开 AGE 分集，不代理视频、不接收用户登录令牌、不访问 Supabase。主应用继续负责鉴权、MP4/Range 转发和播放进度。节点地址未配置时保留原路径，远程解析失败时回退 iframe。AGE 来源顺序不变。
+主应用沿用既有公开分集解析，取得该集页面实际发布的 iframe；通过专用服务身份传给独立节点。节点只打开经过校验的 `jx.wuzhoupai.com:8443/?url=…` 公开播放器并发现正片，不读取 AGE 分集页、不代理视频、不接收用户登录令牌、不访问 Supabase。主应用继续负责鉴权、MP4/Range 转发和播放进度。节点地址未配置时保留原路径，远程解析失败时回退 iframe。AGE 来源顺序不变。
 
 ## 节点条件
 
 - 长期运行的独立 Linux 节点，Node.js 24，已安装完整 Google Chrome，Chromium 沙箱正常可用。
-- 能正常加载 `www.agedm.io`、`jx.wuzhoupai.com:8443`、`xcdn.khfed.com:8443` 及公开播放器依赖；不修改 CA 或关闭 TLS 校验。
+- 能正常加载 `jx.wuzhoupai.com:8443`、`xcdn.khfed.com:8443` 及公开播放器依赖；不修改 CA 或关闭 TLS 校验。AGE 分集页由主应用现有解析负责。
 - 主应用可以通过有有效证书的 HTTPS `/resolve` 访问节点。HTTP 仅允许显式 `127.0.0.1` 地址，用于受控加密隧道；不支持公网明文传递服务凭据。
 - 专用服务令牌，32–256 个 base64url/hex 字符，与 Supabase、SSH 等身份分开。使用安全绑定或权限 `0600` 的服务器环境文件，不放入 `VITE_`、Git、日志或用户浏览器。
 
@@ -33,7 +33,7 @@ DORIGUMI_AGE_RESOLVER_URL=https://age-resolver.example.com/resolve
 DORIGUMI_AGE_RESOLVER_TOKEN=<通过安全绑定提供的同一个专用令牌>
 ```
 
-将其权限设为 `0600`，用独立 systemd drop-in 的 `EnvironmentFile` 装载。不修改已有数据库密钥或前端构建变量；接入配置时 AGE 原生开关仍须保持关闭。`scripts/check-native-release.sh` 会为隔离验收装载此文件，但不会输出其中的值。
+将其所有者设为运行应用/验收的 `ubuntu` 用户、权限设为 `0600`，用独立 systemd drop-in 的 `EnvironmentFile` 装载。不修改已有数据库密钥或前端构建变量；接入配置时 AGE 原生开关仍须保持关闭。`scripts/check-native-release.sh` 会为隔离验收装载此文件，但不会输出其中的值。
 
 使用已通过单元测试、类型检查和构建的主应用版本，再执行现有真实媒体验收：
 

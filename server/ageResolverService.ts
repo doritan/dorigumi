@@ -3,10 +3,10 @@ import { createServer, type IncomingMessage } from "node:http";
 import { Readable } from "node:stream";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { assertDownloadEpisodeUrl, closeDownloadBrowser, isPublicHttpsUrl, resolveAgePlayerMedia } from "./videoDownloadResolver";
+import { assertAgePlayerUrl, assertDownloadEpisodeUrl, closeDownloadBrowser, isPublicHttpsUrl, resolveAgePlayerMedia } from "./videoDownloadResolver";
 import { readLimitedText, validResolverToken, validateAgeFeature, type AgeFeature } from "./ageResolverProtocol";
 
-type Config = { token: string; resolveMedia?: (episodeUrl: string, signal: AbortSignal) => Promise<AgeFeature>;
+type Config = { token: string; resolveMedia?: (episodeUrl: string, signal: AbortSignal, iframeUrl: string) => Promise<AgeFeature>;
   publicUrl?: typeof isPublicHttpsUrl; maxConcurrent?: number };
 function json(value: unknown, status = 200) {
   return Response.json(value, { status, headers: { "cache-control": "private, no-store", "x-content-type-options": "nosniff" } });
@@ -27,10 +27,12 @@ export function createAgeResolverHandler(config: Config) {
     if (request.method !== "POST") return json({ error: "method_not_allowed" }, 405);
     if (!/^application\/json(?:;|$)/i.test(request.headers.get("content-type") ?? "")) return json({ error: "json_required" }, 415);
     let episodeUrl: string;
+    let iframeUrl: string;
     try {
       const input = JSON.parse(await readLimitedText(request, 8192));
-      if (input?.sourceId !== "age" || typeof input.episodeUrl !== "string") throw new Error();
+      if (input?.sourceId !== "age" || typeof input.episodeUrl !== "string" || typeof input.iframeUrl !== "string") throw new Error();
       episodeUrl = assertDownloadEpisodeUrl("age", input.episodeUrl);
+      iframeUrl = (await assertAgePlayerUrl(input.iframeUrl, config.publicUrl)).href;
     } catch (error) { return json({ error: error instanceof RangeError ? "payload_too_large" : "invalid_episode" }, error instanceof RangeError ? 413 : 400); }
     if (active >= maximum) return json({ error: "busy" }, 429);
     active++;
@@ -38,18 +40,17 @@ export function createAgeResolverHandler(config: Config) {
     try {
       const signal = AbortSignal.any([request.signal, AbortSignal.timeout(40_000)]);
       signal.throwIfAborted();
-      const feature = await resolver(episodeUrl, signal);
+      const feature = await resolver(episodeUrl, signal, iframeUrl);
       signal.throwIfAborted();
       stage = "media_validation";
       const validated = await validateAgeFeature(feature, config.publicUrl);
       signal.throwIfAborted();
       return json({ version: 1, sourceId: "age", episodeUrl, ...validated });
     } catch (error) {
-      const detail = error as { stage?: string; upstreamStatus?: number };
-      const allowed = ["episode_validation", "public_document_fetch", "public_document_parse", "public_player_validation", "browser_discovery"];
+      const detail = error as { stage?: string };
+      const allowed = ["episode_validation", "public_player_validation", "browser_discovery"];
       const failureStage = allowed.includes(detail?.stage ?? "") ? detail.stage : stage;
-      return json({ error: "media_unavailable", stage: failureStage,
-        ...(Number.isInteger(detail?.upstreamStatus) ? { upstreamStatus: detail.upstreamStatus } : {}) }, 502);
+      return json({ error: "media_unavailable", stage: failureStage }, 502);
     }
     finally { active--; }
   };
