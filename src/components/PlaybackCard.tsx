@@ -7,7 +7,7 @@ import { deleteSubjectPlayback, formatPosition, progressWatchUrl, type PlaybackP
 
 export function PlaybackCard({ item, onDeleted, onDeletePendingChange, deleteDisabled = false }: {
   item: PlaybackProgress;
-  onDeleted: (deletedRows: number) => void;
+  onDeleted?: (deletedRows: number) => void;
   onDeletePendingChange?: (pending: boolean) => void;
   deleteDisabled?: boolean;
 }) {
@@ -15,7 +15,7 @@ export function PlaybackCard({ item, onDeleted, onDeletePendingChange, deleteDis
   const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   async function deleteRecord() {
-    if (deleting || deleteDisabled || auth.status !== "authenticated" || auth.user?.id !== item.user_id) return;
+    if (!onDeleted || deleting || deleteDisabled || auth.status !== "authenticated" || auth.user?.id !== item.user_id) return;
     if (!window.confirm(`删除《${item.title}》的观看记录？这会清除该番剧各集的续播进度。`)) return;
     setDeleting(true);
     setError(null);
@@ -40,10 +40,10 @@ export function PlaybackCard({ item, onDeleted, onDeletePendingChange, deleteDis
         </div>
         <span className="recent-playback-play" aria-hidden="true">▶</span>
       </Link>
-      <button type="button" className="playback-record-delete" aria-label={`删除《${item.title}》的观看记录`}
+      {onDeleted ? <button type="button" className="playback-record-delete" aria-label={`删除《${item.title}》的观看记录`}
         disabled={deleting || deleteDisabled} onClick={() => void deleteRecord()}>
         <Trash2 size={16} aria-hidden="true" /><span>{deleting ? "删除中…" : "删除"}</span>
-      </button>
+      </button> : null}
     </div>
     {error ? <p role="alert" className="playback-record-error">{error}</p> : null}
   </div>;
