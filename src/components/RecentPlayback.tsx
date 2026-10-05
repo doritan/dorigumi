@@ -24,10 +24,7 @@ export function RecentPlayback() {
   return <section className="recent-playback" aria-label="最近观看">
     <div className="recent-playback-heading"><h2>继续观看</h2><Link to="/history">查看全部 <span aria-hidden="true">›</span></Link></div>
     <div className="recent-playback-list">
-      {state.items.map((item) => <PlaybackCard key={item.subject_id} item={item} onDeleted={() => {
-        setState((previous) => previous?.userId === item.user_id
-          ? { ...previous, items: previous.items.filter((row) => row.subject_id !== item.subject_id) } : previous);
-      }} />)}
+      {state.items.map((item) => <PlaybackCard key={item.subject_id} item={item} />)}
     </div>
   </section>;
 }
