@@ -35,6 +35,26 @@ do $$ declare affected integer; begin
   update public.playback_progress set position_seconds = 900 where user_id = current_setting('test.user_a')::uuid;
   get diagnostics affected = row_count;
   if affected <> 0 then raise exception 'Cross-user update was allowed'; end if;
+  delete from public.playback_progress where user_id = current_setting('test.user_a')::uuid;
+  get diagnostics affected = row_count;
+  if affected <> 0 then raise exception 'Cross-user delete was allowed'; end if;
+end $$;
+
+select set_config('request.jwt.claim.sub', current_setting('test.user_a'), true);
+insert into public.playback_progress (user_id, subject_id, episode_id, episode_sort, title, source_id, detail_url, source_label)
+values
+  (current_setting('test.user_a')::uuid, 1, 2, 2, 'Second episode fixture', 'age', 'https://example.test/detail/1', 'AGE'),
+  (current_setting('test.user_a')::uuid, 2, 3, 1, 'Other subject fixture', 'age', 'https://example.test/detail/2', 'AGE');
+do $$ declare affected integer; begin
+  delete from public.playback_progress where user_id = current_setting('test.user_a')::uuid and subject_id = 1;
+  get diagnostics affected = row_count;
+  if affected <> 2 then raise exception 'Owner subject delete did not remove both episodes'; end if;
+  if exists (select 1 from public.playback_progress where subject_id = 1) then
+    raise exception 'Deleted subject episodes remained';
+  end if;
+  if not exists (select 1 from public.playback_progress where user_id = current_setting('test.user_a')::uuid and subject_id = 2) then
+    raise exception 'Owner delete affected another subject';
+  end if;
 end $$;
 
 set local role anon;
@@ -44,7 +64,12 @@ do $$ begin
     raise exception 'Anonymous read was allowed';
   exception when insufficient_privilege then null;
   end;
+  begin
+    delete from public.playback_progress where subject_id = 2;
+    raise exception 'Anonymous delete was allowed';
+  exception when insufficient_privilege then null;
+  end;
 end $$;
 reset role;
-select 'PASS: owner insert/read/update, cross-user isolation, owner reassignment denied, anonymous denied' as result;
+select 'PASS: owner insert/read/update/delete, subject isolation, cross-user isolation, owner reassignment denied, anonymous denied' as result;
 rollback;

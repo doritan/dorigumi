@@ -1835,6 +1835,31 @@ a {
   scroll-snap-type: x proximity;
 }
 
+.playback-record { min-width: 0; scroll-snap-align: start; }
+.playback-record-row { display: flex; align-items: stretch; gap: 4px; }
+.playback-record-row .recent-playback-card { flex: 1; }
+.playback-record-delete {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  flex: 0 0 44px;
+  min-height: 44px;
+  padding: 6px 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--muted);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.playback-record-delete:hover { color: var(--text); border-color: var(--border-strong); }
+.playback-record-delete:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+.playback-record-delete:disabled { cursor: wait; opacity: 0.5; }
+.playback-record-error { margin: 8px 0 0; color: var(--danger); font-size: 13px; }
+
 .recent-playback-card {
   display: flex;
   align-items: center;
