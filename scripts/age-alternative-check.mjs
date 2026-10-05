@@ -1,6 +1,8 @@
 // Research only: standard public-page browsing, no production settings or user records.
 import { mkdir, writeFile, access } from "node:fs/promises";
 import { resolve } from "node:path";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
 import { chromium } from "playwright-core";
 import { isPublicHttpsUrl } from "../server/videoDownloadResolver.ts";
 
@@ -8,6 +10,25 @@ const output = resolve(process.argv[2] || ".cache/age-alternatives/results");
 await mkdir(output, { recursive: true });
 const report = { isolated: true, productionChanged: false, samples: [] };
 const origin = value => { try { return new URL(value).origin; } catch { return "invalid"; } };
+async function checkProductionRelay(sample) {
+  const { DORIGUMI_SSH_KEY_FILE: identity, DORIGUMI_SSH_KNOWN_HOSTS: knownHosts, DORIGUMI_AGE_RELAY_HELPER: helper } = process.env;
+  if (!identity || !knownHosts || !helper) return { skipped: "authorized_runner_identity_not_configured" };
+  if (!/^\/home\/ubuntu\/dorigumi\/incoming\/age-alternative-relay-\d+-\d+\.mjs$/.test(helper)) {
+    return { passed: false, failedStage: "diagnostic_path_validation" };
+  }
+  try {
+    const command = promisify(execFile)("ssh", ["-o", "BatchMode=yes", "-o", "IdentitiesOnly=yes",
+      "-o", "StrictHostKeyChecking=yes", "-o", "ForwardAgent=no", "-o", "ConnectTimeout=15",
+      "-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=3",
+      "-o", `UserKnownHostsFile=${knownHosts}`, "-i", identity, "ubuntu@43.160.200.196", `node ${helper}`],
+    { timeout: 60_000, maxBuffer: 65_536 });
+    command.child.stdin.on("error", () => {});
+    // Signed media addresses exist only in memory and encrypted SSH stdin.
+    command.child.stdin.end(JSON.stringify(sample));
+    const { stdout } = await command;
+    return JSON.parse(stdout);
+  } catch (error) { return { passed: false, failedStage: "authorized_production_probe", errorType: error.name }; }
+}
 let browser;
 try {
   let executablePath;
@@ -128,6 +149,11 @@ try {
       row.continuousSeconds = 3;
       row.messages = await page.evaluate(() => window.__ageMessages);
       row.passed = true;
+      stage = "cross-network production Range proxy";
+      row.productionRelay = await checkProductionRelay({ episodeUrl, media: {
+        url: found.video.source, referer: `${new URL(found.frame.url()).origin}/`,
+        userAgent: await page.evaluate(() => navigator.userAgent),
+      } });
     } catch (error) { row.failedStage = stage; row.reason = error.code || error.name; }
     finally { await context?.close(); }
   }
