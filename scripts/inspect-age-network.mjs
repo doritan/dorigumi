@@ -6,7 +6,7 @@ import { promisify } from "node:util";
 import https from "node:https";
 import { isIP } from "node:net";
 import { resolve } from "node:path";
-import { X509Certificate } from "node:crypto";
+import { X509Certificate, createHash } from "node:crypto";
 import { homedir } from "node:os";
 
 const execute = promisify(execFile);
@@ -54,11 +54,27 @@ async function tlsProbe(host, port, address, dnsSource) {
 
 const addresses = new Map();
 for (const host of hosts) {
-  const lookups = await Promise.all(["system", "cloudflare", "google"].map(async source => {
+  const lookups = await Promise.all(["system", "cloudflare", "google", "cloudflare_https", "google_https"].map(async source => {
     const start = Date.now();
     try {
       let values;
       if (source === "system") values = (await lookup(host, { all: true })).filter(a => a.family === 4).map(a => a.address);
+      else if (source.endsWith("_https")) {
+        const url = new URL(source === "cloudflare_https" ? "https://cloudflare-dns.com/dns-query" : "https://dns.google/resolve");
+        url.searchParams.set("name", host); url.searchParams.set("type", "A");
+        const payload = await new Promise((done, fail) => {
+          const request = https.get(url, { headers: { accept: "application/dns-json" }, signal: AbortSignal.timeout(6000) }, response => {
+            if (response.statusCode !== 200) { response.destroy(); fail(Object.assign(new Error(), { code: `dns_https_status_${response.statusCode}` })); return; }
+            const chunks = []; let size = 0;
+            response.on("data", chunk => { size += chunk.length; if (size > 65536) response.destroy(new Error("dns_response_too_large")); else chunks.push(chunk); });
+            response.on("error", fail);
+            response.on("end", () => { try { done(JSON.parse(Buffer.concat(chunks).toString())); } catch (error) { fail(error); } });
+          });
+          request.on("error", fail);
+        });
+        if (payload.Status !== 0) throw Object.assign(new Error(), { code: `dns_response_status_${payload.Status}` });
+        values = (payload.Answer || []).filter(answer => answer.type === 1 && isIP(answer.data) === 4).map(answer => answer.data);
+      }
       else { const resolver = new Resolver({ timeout: 3000, tries: 1 }); resolver.setServers([source === "cloudflare" ? "1.1.1.1" : "8.8.8.8"]); values = await resolver.resolve4(host); }
       return { source, values: [...new Set(values)].sort(), durationMs: Date.now() - start };
     } catch (error) { return { source, values: [], error: error.code || error.name, durationMs: Date.now() - start }; }
@@ -69,6 +85,7 @@ for (const host of hosts) {
   for (const view of lookups) {
     report.dns.push({ host, source: view.source, durationMs: view.durationMs, error: view.error,
       addressCount: view.values.length, allPublic: view.values.length > 0 && view.values.every(publicIp),
+      answerFingerprint: createHash("sha256").update(view.values.join(",")).digest("hex").slice(0, 16),
       matchesSystem: JSON.stringify(view.values) === JSON.stringify(system) });
     for (const address of view.values.slice(0, 2)) {
       if (unique.has(address)) continue; unique.add(address);
