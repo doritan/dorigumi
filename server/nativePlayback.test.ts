@@ -107,10 +107,17 @@ describe("native MP4 playback", () => {
     const { videoUrl } = await sessions.resolve("user-a", "dmbus", episodeUrl);
     fetcher.mockResolvedValueOnce(new Response(mp4, { headers: { "content-type": "video/mp4", "content-length": "32" } }));
     expect((await sessions.stream(new Request(`https://dorigumi.test${videoUrl}`))).status).toBe(200);
-    fetcher.mockResolvedValueOnce(new Response(null, { status: 416, headers: { "content-range": "bytes */1000" } }));
-    const result = await sessions.stream(new Request(`https://dorigumi.test${videoUrl}`, { headers: { range: "bytes=2000-" } }));
+    fetcher.mockResolvedValueOnce(new Response("range unavailable", { status: 416,
+      headers: { "content-range": "bytes */1000", "content-length": "17" } }));
+    const result = await sessions.stream(new Request(`https://dorigumi.test${videoUrl}`, { headers: { range: "bytes=200-" } }));
     expect(result.status).toBe(416);
     expect(result.headers.get("content-range")).toBe("bytes */1000");
+    expect(result.headers.get("content-length")).toBe("0");
+    const count = fetcher.mock.calls.length;
+    const pastEnd = await sessions.stream(new Request(`https://dorigumi.test${videoUrl}`, { headers: { range: "bytes=1000-" } }));
+    expect(pastEnd.status).toBe(416);
+    expect(pastEnd.headers.get("content-range")).toBe("bytes */1000");
+    expect(fetcher).toHaveBeenCalledTimes(count);
     for (const range of ["bytes=0-1,4-8", "items=0-5", "bytes=5-2", "bytes=-0"]) {
       expect((await sessions.stream(new Request(`https://dorigumi.test${videoUrl}`, { headers: { range } }))).status).toBe(400);
     }

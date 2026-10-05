@@ -59,6 +59,8 @@ const sources = [
 const results: Array<Record<string, unknown>> = [];
 function failureReason(error: unknown) {
   const message = error instanceof Error ? error.message : "";
+  if (/^(initial_range_status|middle_range_status|invalid_range_status|complete_status|head_status)_\d+$/.test(message)) return message;
+  if (["mp4_header", "middle_range_length", "head_length"].includes(message)) return message;
   if (/timeout|timed out/i.test(message)) return "timeout";
   if (/HLS/.test(message)) return "hls_only";
   if (/未找到/.test(message)) return "no_feature_mp4";
@@ -84,21 +86,23 @@ try {
       stage = "MP4 and middle Range";
       for (const item of media) {
         const probe = await fetch(origin + item.videoUrl, { headers: { range: "bytes=0-31" }, signal: AbortSignal.timeout(20_000) });
-        if (probe.status !== 206) throw new Error();
+        if (probe.status !== 206) throw new Error(`initial_range_status_${probe.status}`);
         const total = Number(probe.headers.get("content-range")?.split("/")[1]);
         const head = await probe.arrayBuffer();
-        if (Buffer.from(head).subarray(4, 8).toString() !== "ftyp" || total < 64) throw new Error();
+        if (Buffer.from(head).subarray(4, 8).toString() !== "ftyp" || total < 64) throw new Error("mp4_header");
         const start = Math.floor(total / 2);
         const middle = await fetch(origin + item.videoUrl, { headers: { range: `bytes=${start}-${start + 31}` }, signal: AbortSignal.timeout(20_000) });
-        if (middle.status !== 206 || (await middle.arrayBuffer()).byteLength !== 32) throw new Error();
+        if (middle.status !== 206) throw new Error(`middle_range_status_${middle.status}`);
+        if ((await middle.arrayBuffer()).byteLength !== 32) throw new Error("middle_range_length");
         const invalid = await fetch(origin + item.videoUrl, { headers: { range: `bytes=${total}-` }, signal: AbortSignal.timeout(20_000) });
-        if (invalid.status !== 416) throw new Error();
+        if (invalid.status !== 416) throw new Error(`invalid_range_status_${invalid.status}`);
         await invalid.body?.cancel();
         const complete = await fetch(origin + item.videoUrl, { signal: AbortSignal.timeout(20_000) });
-        if (complete.status !== 200) { await complete.body?.cancel(); throw new Error(); }
+        if (complete.status !== 200) { await complete.body?.cancel(); throw new Error(`complete_status_${complete.status}`); }
         await complete.body?.cancel();
         const headOnly = await fetch(origin + item.videoUrl, { method: "HEAD", signal: AbortSignal.timeout(20_000) });
-        if (headOnly.status !== 200 || !headOnly.headers.get("content-length")) throw new Error();
+        if (headOnly.status !== 200) throw new Error(`head_status_${headOnly.status}`);
+        if (!headOnly.headers.get("content-length")) throw new Error("head_length");
       }
       stage = "browser playback and resume";
       for (const [index, item] of media.entries()) {
@@ -150,7 +154,8 @@ try {
       }
       results.push({ source: source.id, passed: true, checks, rangeRequests: requests.slice(firstRequest) });
     } catch (error) {
-      results.push({ source: source.id, passed: false, failedStage: stage, reason: failureReason(error), checks });
+      results.push({ source: source.id, passed: false, failedStage: stage, reason: failureReason(error), checks,
+        rangeRequests: requests.slice(firstRequest) });
     }
     console.log(JSON.stringify(results.at(-1)));
   }

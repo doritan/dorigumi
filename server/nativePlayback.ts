@@ -8,7 +8,7 @@ import { assertDownloadEpisodeUrl, isPublicHttpsUrl, resolveEpisodeMedia, type D
 const STREAM_PATH = "/api/video-sources/native/stream/";
 const SESSION_TTL = 30 * 60_000;
 const privateHeaders = { "cache-control": "private, no-store", "referrer-policy": "no-referrer", "x-content-type-options": "nosniff" };
-type Session = { media: DownloadMedia; userId: string; sourceId: string; episodeUrl: string; expires: number; transfers: number };
+type Session = { media: DownloadMedia; size: number; userId: string; sourceId: string; episodeUrl: string; expires: number; transfers: number };
 type Dependencies = {
   resolveMedia?: typeof resolveEpisodeMedia;
   fetcher?: typeof fetch;
@@ -112,6 +112,7 @@ export class NativePlaybackSessions {
       const probeAbort = new AbortController();
       const probeSignal = AbortSignal.any([resolveSignal, probeAbort.signal, AbortSignal.timeout(15_000)]);
       const probe = await this.upstream(media, "bytes=0-31", "GET", probeSignal);
+      const size = Number(probe.headers.get("content-range")?.split("/")[1]);
       try {
         if (probe.status !== 206 || !probe.body) throw new Error("Media cannot seek");
         const reader = probe.body.getReader();
@@ -148,7 +149,7 @@ export class NativePlaybackSessions {
         this.sessions.delete(oldest[0]);
       }
       const id = randomBytes(32).toString("hex");
-      this.sessions.set(id, { media, userId, sourceId, episodeUrl: pageUrl, expires: Date.now() + SESSION_TTL, transfers: 0 });
+      this.sessions.set(id, { media, size, userId, sourceId, episodeUrl: pageUrl, expires: Date.now() + SESSION_TTL, transfers: 0 });
       return { kind: "video" as const, pageUrl, videoUrl: `${STREAM_PATH}${id}` };
     } finally {
       this.resolving.delete(userId);
@@ -162,6 +163,10 @@ export class NativePlaybackSessions {
     if (!session || session.expires <= Date.now() || !enabled(session.sourceId)) return failure("播放会话已失效，请刷新播放器", 410);
     const range = request.headers.get("range");
     if (range && !validRange(range)) return failure("仅支持单段字节请求", 400);
+    if (range && range.match(/^bytes=(\d+)-/) && Number(range.slice(6).split("-")[0]) >= session.size) {
+      return new Response(null, { status: 416, headers: { ...privateHeaders, "content-range": `bytes */${session.size}`,
+        "content-length": "0", "accept-ranges": "bytes" } });
+    }
     const all = [...this.sessions.values()];
     if (session.transfers >= 2 || all.filter((value) => value.userId === session.userId).reduce((sum, value) => sum + value.transfers, 0) >= 4 ||
       all.reduce((sum, value) => sum + value.transfers, 0) >= 16) return failure("播放传输繁忙，请稍后重试", 429);
@@ -193,6 +198,7 @@ export class NativePlaybackSessions {
       }
       if (request.method === "HEAD" || upstream.status === 416) {
         await upstream.body?.cancel();
+        if (upstream.status === 416) headers.set("content-length", "0");
         release();
         return new Response(null, { status: upstream.status, headers });
       }
