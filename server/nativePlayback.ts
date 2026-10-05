@@ -49,7 +49,7 @@ function partialRange(response: Response, requested: string | null): boolean {
 
 export class NativePlaybackSessions {
   private sessions = new Map<string, Session>();
-  private resolving = new Map<string, string>();
+  private resolving = new Set<string>();
   private resolveMedia: typeof resolveEpisodeMedia;
   private fetcher: typeof fetch;
   private publicUrl: typeof isPublicHttpsUrl;
@@ -102,12 +102,11 @@ export class NativePlaybackSessions {
   async resolve(userId: string, sourceId: string, episodeUrl: string, signal?: AbortSignal) {
     const pageUrl = assertDownloadEpisodeUrl(sourceId, episodeUrl);
     this.prune();
-    if (this.resolving.size >= 2 || this.resolving.has(userId) ||
-        (sourceId === "age" && [...this.resolving.values()].includes("age"))) throw new PlaybackBusy("播放解析繁忙，请稍后重试");
+    if (this.resolving.size >= 2 || this.resolving.has(userId)) throw new PlaybackBusy("播放解析繁忙，请稍后重试");
     const owned = [...this.sessions.values()].filter((session) => session.userId === userId);
     if ((owned.length >= 2 && owned.every((session) => session.transfers > 0)) ||
       this.sessions.size + this.resolving.size >= 100) throw new PlaybackBusy("播放会话已达上限，请稍后重试");
-    this.resolving.set(userId, sourceId);
+    this.resolving.add(userId);
     try {
       const resolveSignal = AbortSignal.any([AbortSignal.timeout(60_000), ...(signal ? [signal] : [])]);
       const media = await this.resolveMedia(sourceId, pageUrl, resolveSignal, { allowShortVideo: false });
@@ -171,8 +170,7 @@ export class NativePlaybackSessions {
     }
     const all = [...this.sessions.values()];
     if (session.transfers >= 2 || all.filter((value) => value.userId === session.userId).reduce((sum, value) => sum + value.transfers, 0) >= 4 ||
-      all.reduce((sum, value) => sum + value.transfers, 0) >= 16 ||
-      (session.sourceId === "age" && all.filter(value => value.sourceId === "age").reduce((sum, value) => sum + value.transfers, 0) >= 4)) {
+      all.reduce((sum, value) => sum + value.transfers, 0) >= 16) {
       return failure("播放传输繁忙，请稍后重试", 429);
     }
     session.transfers++;
@@ -253,7 +251,7 @@ export async function handleNativePlaybackRoute(request: Request, env: SupabaseA
     try {
       return json({ data: await manager.resolve(userId, input.sourceId, input.episodeUrl, request.signal) }, { headers: privateHeaders });
     } catch (error) {
-      if (error instanceof PlaybackBusy && input.sourceId !== "age") return failure(error.message, 429);
+      if (error instanceof PlaybackBusy) return failure(error.message, 429);
       if (request.signal.aborted) return failure("播放解析已取消", 408);
     }
   }

@@ -7,6 +7,10 @@ import { resolveVideoEpisodeForPlayback } from "../functions/_lib/videoSources";
 vi.mock("../functions/_lib/supabaseAdmin", () => ({ createSupabaseAdmin: vi.fn() }));
 vi.mock("../functions/_lib/videoSources", () => ({ resolveVideoEpisodeForPlayback: vi.fn() }));
 const episodeUrl = "https://dmbus.cc/p/859-1-1.html";
+const playbackSources = [
+  { sourceId: "dmbus", episodeUrl },
+  { sourceId: "age", episodeUrl: "https://www.agedm.io/play/20060008/1/1" }
+] as const;
 const media = { url: "https://om.tc.qq.com/main.mp4?signature=private", referer: "https://player.test/", userAgent: "test-agent" };
 const mp4 = Buffer.alloc(32);
 mp4.write("ftyp", 4);
@@ -252,42 +256,73 @@ describe("native MP4 playback", () => {
     expect(signal.aborted).toBe(true);
     expect(cancel).toHaveBeenCalled();
   });
-  it("reserves a resolution slot for DMBUS while AGE discovery is pending", async () => {
+  it.each(playbackSources)("allows two $sourceId resolutions and shares the global limit across sources", async source => {
     const { sessions, resolveMedia } = setup();
     let finish!: (value: typeof media) => void;
-    resolveMedia.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
-    const first = sessions.resolve("age-a", "age", "https://www.agedm.io/play/20060008/1/1");
-    await expect(sessions.resolve("age-b", "age", "https://www.agedm.io/play/20060008/1/2")).rejects.toThrow(/繁忙/);
-    await expect(sessions.resolve("dmbus-a", "dmbus", episodeUrl)).resolves.toHaveProperty("videoUrl");
-    finish(media); await first;
+    resolveMedia.mockReturnValue(new Promise(resolve => { finish = resolve; }));
+    const pending = [sessions.resolve("first-user", source.sourceId, source.episodeUrl),
+      sessions.resolve("second-user", source.sourceId, source.episodeUrl)];
+    for (const promise of pending) void promise.catch(() => {});
+    const other = playbackSources.find(value => value.sourceId !== source.sourceId)!;
+    try {
+      expect(resolveMedia).toHaveBeenCalledTimes(2);
+      await expect(sessions.resolve("first-user", source.sourceId, source.episodeUrl)).rejects.toThrow(/繁忙/);
+      await expect(sessions.resolve("third-user", source.sourceId, source.episodeUrl)).rejects.toThrow(/繁忙/);
+      await expect(sessions.resolve("other-user", other.sourceId, other.episodeUrl)).rejects.toThrow(/繁忙/);
+      expect(resolveMedia).toHaveBeenCalledTimes(2);
+    } finally {
+      finish(media); await Promise.allSettled(pending);
+    }
+    await expect(Promise.all(pending)).resolves.toHaveLength(2);
+    await expect(sessions.resolve("third-user", source.sourceId, source.episodeUrl)).resolves.toHaveProperty("videoUrl");
   });
-  it("falls back to the original AGE iframe when its independent resolution slot is busy", async () => {
+  it.each(playbackSources)("returns 429 for busy $sourceId resolution without starting fallback parsing", async source => {
     vi.stubEnv("DORIGUMI_AGE_NATIVE_PLAYBACK_ENABLED", "true");
     const { sessions, resolveMedia } = setup();
     let finish!: (value: typeof media) => void;
-    resolveMedia.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
-    const ageEpisode = "https://www.agedm.io/play/20060008/1/1";
-    const first = sessions.resolve("other-user", "age", ageEpisode);
-    const response = await handleNativePlaybackRoute(resolveRequest({ sourceId: "age", episodeUrl: ageEpisode }), {}, sessions);
-    expect(response.status).toBe(200);
-    expect(await response.json()).toMatchObject({ data: { kind: "iframe" } });
-    expect(resolveVideoEpisodeForPlayback).toHaveBeenCalledWith("age", ageEpisode);
-    finish(media); await first;
+    resolveMedia.mockReturnValue(new Promise(resolve => { finish = resolve; }));
+    const pending = [sessions.resolve("first-user", source.sourceId, source.episodeUrl),
+      sessions.resolve("second-user", source.sourceId, source.episodeUrl)];
+    for (const promise of pending) void promise.catch(() => {});
+    try {
+      expect(resolveMedia).toHaveBeenCalledTimes(2);
+      const response = await handleNativePlaybackRoute(resolveRequest(source), {}, sessions);
+      expect(response.status).toBe(429);
+      expect(response.headers.get("cache-control")).toBe("private, no-store");
+      expect(resolveVideoEpisodeForPlayback).not.toHaveBeenCalled();
+      expect(resolveMedia).toHaveBeenCalledTimes(2);
+    } finally {
+      finish(media); await Promise.allSettled(pending);
+    }
   });
-  it("limits AGE transfers independently without consuming all DMBUS capacity", async () => {
+  it.each(playbackSources)("allows sixteen $sourceId transfers, shares the global limit, and reclaims cancelled slots", async source => {
     vi.stubEnv("DORIGUMI_AGE_NATIVE_PLAYBACK_ENABLED", "true");
     const { sessions, fetcher } = setup();
-    const age = [];
-    for (let index = 0; index < 5; index++) age.push(await sessions.resolve(`age-${index}`, "age", "https://www.agedm.io/play/20060008/1/1"));
-    const dmbus = await sessions.resolve("dmbus-user", "dmbus", episodeUrl);
+    const videos = [];
+    for (let index = 0; index < 9; index++) videos.push(await sessions.resolve(`user-${index}`, source.sourceId, source.episodeUrl));
+    const otherSource = playbackSources.find(value => value.sourceId !== source.sourceId)!;
+    const other = await sessions.resolve("other-user", otherSource.sourceId, otherSource.episodeUrl);
     fetcher.mockImplementation(async () => new Response(new ReadableStream(), { headers: { "content-type": "video/mp4" } }));
-    const held = [];
-    for (const item of age.slice(0, 4)) held.push(await sessions.stream(new Request(`https://dorigumi.test${item.videoUrl}`)));
-    expect((await sessions.stream(new Request(`https://dorigumi.test${age[4].videoUrl}`))).status).toBe(429);
-    const other = await sessions.stream(new Request(`https://dorigumi.test${dmbus.videoUrl}`));
-    expect(other.status).toBe(200);
-    await Promise.all([...held, other].map(response => response.body!.cancel()));
-    const available = await sessions.stream(new Request(`https://dorigumi.test${age[4].videoUrl}`));
-    expect(available.status).toBe(200); await available.body!.cancel();
+    const request = (video: { videoUrl: string }) => new Request(`https://dorigumi.test${video.videoUrl}`);
+    const held: Response[] = [];
+    try {
+      for (const video of videos.slice(0, 8)) {
+        for (let count = 0; count < 2; count++) {
+          const response = await sessions.stream(request(video));
+          held.push(response);
+          expect(response.status).toBe(200);
+        }
+      }
+      const beforeBlocked = fetcher.mock.calls.length;
+      expect((await sessions.stream(request(videos[8]))).status).toBe(429);
+      expect((await sessions.stream(request(other))).status).toBe(429);
+      expect(fetcher).toHaveBeenCalledTimes(beforeBlocked);
+      await held.pop()!.body!.cancel();
+      const available = await sessions.stream(request(videos[8]));
+      held.push(available);
+      expect(available.status).toBe(200);
+    } finally {
+      await Promise.all(held.map(response => response.body!.cancel()));
+    }
   });
 });
