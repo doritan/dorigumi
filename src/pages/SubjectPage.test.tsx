@@ -362,6 +362,7 @@ describe("SubjectPage", () => {
       </MemoryRouter>
     );
 
+    await waitFor(() => expect(getSubjectUserStateMock).toHaveBeenCalledWith(authClient, "user-1", 42));
     fireEvent.click(await screen.findByRole("button", { name: "追番" }));
 
     expect(screen.getByText("设置追番状态")).toBeInTheDocument();
@@ -533,6 +534,7 @@ describe("SubjectPage", () => {
 
     expect(await screen.findByText("测试番剧")).toBeInTheDocument();
 
+    await waitFor(() => expect(getSubjectUserStateMock).toHaveBeenCalledWith(authClient, "user-1", 42));
     fireEvent.click(screen.getByRole("button", { name: "多选" }));
     const bulkBar = await screen.findByRole("region", { name: "批量设置集数状态" });
     fireEvent.click(screen.getByRole("button", { name: /2\./ }));
