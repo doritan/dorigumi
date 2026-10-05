@@ -397,11 +397,11 @@ describe("SubjectPage", () => {
     let rejectSave!: (reason: Error) => void;
     saveFollowedSubjectMock.mockReturnValue(new Promise<void>((_resolve, reject) => { rejectSave = reject; }));
 
-    render(
+    await act(async () => render(
       <MemoryRouter initialEntries={["/subject/42"]}>
         <Routes><Route path="/subject/:id" element={<SubjectPage />} /></Routes>
       </MemoryRouter>
-    );
+    ));
 
     fireEvent.click(await screen.findByRole("button", { name: "追番" }));
     fireEvent.click(screen.getByRole("button", { name: "想看" }));
