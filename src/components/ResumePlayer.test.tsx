@@ -16,7 +16,7 @@ const saved: PlaybackProgress = { ...record, position_seconds: 124, duration_sec
 const client = {} as AppSupabaseClient;
 
 describe("ResumePlayer", () => {
-  afterEach(() => vi.restoreAllMocks());
+  afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); });
   beforeEach(() => {
     vi.mocked(getPlaybackProgress).mockReset().mockResolvedValue(saved);
     vi.mocked(savePlaybackProgress).mockReset().mockResolvedValue();
@@ -82,12 +82,15 @@ describe("ResumePlayer", () => {
     await waitFor(() => expect(view.container.querySelector("video")!.style.visibility).not.toBe("hidden"));
     const video = view.container.querySelector("video")!;
     Object.defineProperty(video, "duration", { value: 1400 });
+    vi.useFakeTimers();
     fireEvent.loadedMetadata(video);
     expect(HTMLMediaElement.prototype.play).not.toHaveBeenCalled();
     video.currentTime = 0;
     fireEvent.timeUpdate(video);
     expect(savePlaybackProgress).not.toHaveBeenCalled();
     fireEvent.canPlay(video);
+    expect(HTMLMediaElement.prototype.play).not.toHaveBeenCalled();
+    await act(async () => { await vi.advanceTimersByTimeAsync(8000); });
     expect(video.currentTime).toBe(124);
     fireEvent.seeked(video);
     expect(HTMLMediaElement.prototype.play).toHaveBeenCalledOnce();
@@ -160,8 +163,11 @@ describe("ResumePlayer", () => {
     const video = view.container.querySelector("video")!;
     Object.defineProperty(video, "duration", { value: 1400 });
     Object.defineProperty(video, "currentTime", { get: () => 0, set: () => {}, configurable: true });
+    vi.useFakeTimers();
     fireEvent.loadedMetadata(video);
     for (let attempt = 0; attempt < 4; attempt++) fireEvent.canPlay(video);
+    expect(onPlaybackError).not.toHaveBeenCalled();
+    await act(async () => { await vi.advanceTimersByTimeAsync(24_000); });
     expect(onPlaybackError).toHaveBeenCalledOnce();
     fireEvent.timeUpdate(video);
     expect(savePlaybackProgress).not.toHaveBeenCalled();

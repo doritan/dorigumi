@@ -29,6 +29,4 @@ for line in sys.stdin:
 REMOTE
 mkdir -p "$root/.cache/native-check-results"
 scp "${opts[@]}" -P "$port" "$target:/home/ubuntu/dorigumi/incoming/native-check-$release_id/results.json" "$root/.cache/native-check-results/results.json"
-for name in dmbus-1280 dmbus-390 age-1280 age-390; do
-  scp "${opts[@]}" -P "$port" "$target:/home/ubuntu/dorigumi/incoming/native-check-$release_id/$name.png" "$root/.cache/native-check-results/$name.png" 2>/dev/null || true
-done
+scp "${opts[@]}" -P "$port" "$target:/home/ubuntu/dorigumi/incoming/native-check-$release_id/*.png" "$root/.cache/native-check-results/" 2>/dev/null || true

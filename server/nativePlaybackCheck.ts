@@ -108,8 +108,8 @@ try {
       for (const [index, item] of media.entries()) {
         const viewport = index === 0 ? { width: 1280, height: 900 } : { width: 390, height: 844 };
         const context = await browser.newContext({ viewport, serviceWorkers: "block" });
+        const page = await context.newPage();
         try {
-          const page = await context.newPage();
           const errors: string[] = [];
           page.on("pageerror", () => errors.push("page error"));
           const record = { user_id: `check-${source.id}`, subject_id: 42, episode_id: index + 1, episode_sort: index + 1,
@@ -120,6 +120,7 @@ try {
             localStorage.setItem("input", JSON.stringify({ record, videoUrl }));
             localStorage.setItem("progress", JSON.stringify(record));
           }, { record, videoUrl: item.videoUrl });
+          stage = `${viewport.width}px initial resume`;
           await page.goto(origin);
           await page.waitForFunction(() => {
             const video = document.querySelector("video");
@@ -128,6 +129,7 @@ try {
           const duration = await page.locator("video").evaluate(video => (video as HTMLVideoElement).duration);
           if (duration < 180) throw new Error();
           const target = Math.floor(duration / 2);
+          stage = `${viewport.width}px seek and save`;
           await page.locator("video").evaluate((element, time) => {
             const video = element as HTMLVideoElement; video.pause(); video.currentTime = time;
           }, target);
@@ -137,11 +139,13 @@ try {
           }, target, { timeout: 30_000 });
           await page.getByRole("button", { name: "离开播放页" }).click();
           await page.getByRole("button", { name: "继续观看" }).click();
+          stage = `${viewport.width}px saved resume`;
           await page.waitForFunction(time => {
             const video = document.querySelector("video");
             return video && Math.abs(video.currentTime - time) < 1 && !video.paused;
           }, target, { timeout: 30_000 });
           const restored = await page.locator("video").evaluate(video => (video as HTMLVideoElement).currentTime);
+          stage = `${viewport.width}px continuous playback`;
           // Wait for actual continuous playback, not a wall-clock sleep.
           await page.waitForFunction(time => {
             const video = document.querySelector("video");
@@ -150,6 +154,16 @@ try {
           if (errors.length || await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)) throw new Error();
           await page.screenshot({ path: resolve(output, `${source.id}-${viewport.width}.png`), fullPage: true });
           checks.push({ episode: index + 1, width: viewport.width, duration, target, restored, continuousSeconds: 30 });
+        } catch (error) {
+          const mediaState = await page.evaluate(() => {
+            const video = document.querySelector("video");
+            return video ? { currentTime: video.currentTime, duration: video.duration, paused: video.paused,
+              seeking: video.seeking, readyState: video.readyState, error: video.error?.code ?? null,
+              notice: document.querySelector('[role="status"]')?.textContent } : null;
+          }).catch(() => null);
+          checks.push({ episode: index + 1, width: viewport.width, failed: true, mediaState });
+          await page.screenshot({ path: resolve(output, `${source.id}-${viewport.width}-failed.png`), fullPage: true }).catch(() => {});
+          throw error;
         } finally { await context.close(); }
       }
       results.push({ source: source.id, passed: true, checks, rangeRequests: requests.slice(firstRequest) });

@@ -140,7 +140,9 @@ export function ResumePlayer(props: Props) {
     if (!Number.isFinite(video.duration) || video.duration <= 0) return;
     restoreTarget.current ??= resumePosition(initial.position, video.duration);
     if (restoreTarget.current === 0 && video.currentTime === 0 && confirmRestore(video)) return;
-    if (restoreTimer.current) clearTimeout(restoreTimer.current);
+    // Metadata/canplay events may arrive together while the same network seek
+    // is pending. Let that attempt finish instead of consuming all retries.
+    if (restoreTimer.current) return;
     if (restoreAttempts.current >= 3) {
       failed.current = true;
       setMessage("未能跳转到保存的时间，请刷新播放器或切换线路。");
@@ -148,8 +150,13 @@ export function ResumePlayer(props: Props) {
       return;
     }
     restoreAttempts.current++;
-    try { video.currentTime = restoreTarget.current; } catch { /* Retry when the media becomes seekable. */ }
-    restoreTimer.current = setTimeout(() => startPlayback(video), 2000);
+    if (!video.seeking) {
+      try { video.currentTime = restoreTarget.current; } catch { /* Retry when the media becomes seekable. */ }
+    }
+    restoreTimer.current = setTimeout(() => {
+      restoreTimer.current = null;
+      startPlayback(video);
+    }, 8000);
   }
 
   function playbackError() {
