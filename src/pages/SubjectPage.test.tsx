@@ -333,13 +333,13 @@ describe("SubjectPage", () => {
         : [{ sourceId, sourceLabel: sourceId, status: "empty", results: [] }]
     );
 
-    const { container } = render(
+    const { container } = await act(async () => render(
       <MemoryRouter initialEntries={["/subject/42"]}>
         <Routes>
           <Route path="/subject/:id" element={<SubjectPage />} />
         </Routes>
       </MemoryRouter>
-    );
+    ));
 
     await waitFor(() => expect(container.querySelector("button.play-action")).not.toBeNull());
 
@@ -375,13 +375,13 @@ describe("SubjectPage", () => {
   it("saves wish status from the follow status sheet", async () => {
     getSubjectMock.mockResolvedValue(subjectFixture());
 
-    render(
+    await act(async () => render(
       <MemoryRouter initialEntries={["/subject/42"]}>
         <Routes>
           <Route path="/subject/:id" element={<SubjectPage />} />
         </Routes>
       </MemoryRouter>
-    );
+    ));
 
     fireEvent.click(await screen.findByRole("button", { name: "追番" }));
     fireEvent.click(screen.getByRole("button", { name: "想看" }));

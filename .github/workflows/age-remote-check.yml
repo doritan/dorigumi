@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - 'server/ageResolver*.ts'
+      - 'server/nativePlayback*.ts'
       - 'server/videoDownloadResolver.ts'
       - 'scripts/build-age-resolver.mjs'
       - 'scripts/check-age-remote-*.mjs'

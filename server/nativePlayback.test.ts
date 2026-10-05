@@ -270,7 +270,7 @@ describe("native MP4 playback", () => {
     const first = sessions.resolve("other-user", "age", ageEpisode);
     const response = await handleNativePlaybackRoute(resolveRequest({ sourceId: "age", episodeUrl: ageEpisode }), {}, sessions);
     expect(response.status).toBe(200);
-    expect((await response.json()).data.kind).toBe("iframe");
+    expect(await response.json()).toMatchObject({ data: { kind: "iframe" } });
     expect(resolveVideoEpisodeForPlayback).toHaveBeenCalledWith("age", ageEpisode);
     finish(media); await first;
   });
