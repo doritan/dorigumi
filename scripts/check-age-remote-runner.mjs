@@ -56,6 +56,10 @@ try {
   const discovery = await fetch(discoveryUrl, { signal: AbortSignal.timeout(15_000) });
   if (!discovery.ok) throw new Error("Existing public episode resolution unavailable");
   const iframeUrl = (await discovery.json()).data.iframeUrl;
+  const published = new URL(iframeUrl);
+  console.log(JSON.stringify({ publishedPlayer: { origin: published.origin,
+    path: /^\/[a-z_/.\-]{0,40}$/.test(published.pathname) ? published.pathname : "other_public_path",
+    parameterKeys: [...published.searchParams.keys()].filter(key => /^[a-z_]{1,32}$/i.test(key)) } }));
   const response = await fetch(`http://127.0.0.1:${port}/resolve`, { method: "POST", signal: AbortSignal.timeout(45_000),
     headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
     body: JSON.stringify({ sourceId: "age", episodeUrl, iframeUrl }) });
