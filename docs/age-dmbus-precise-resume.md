@@ -178,3 +178,36 @@ AGE 在真实生产服务器加载公开播放页所需资源时超时，未取�
 用户随后提供的实例信息为新加坡 Lighthouse `lhins-my5d4nkx`（`doridori`），而非 CVM；入站 TCP 22/80/443 与 ICMP 均允许。腾讯云[轻量应用服务器防火墙文档](https://cloud.tencent.com/document/product/1207/44577)明确说明该防火墙仅控制入站，出站默认允许所有请求。因此不再要求 CVM 出站安全组 / VPC ACL 配置，也不新增无关的 8443 入站规则。上述云端实例标识来自用户提供的信息，SSH 已验证的机器标识仍是 `VM-0-4-ubuntu`。
 
 机内规则未显示相应拒绝，需继续检查从原服务器到 `jx.wuzhoupai.com:8443` 与 `xcdn.khfed.com:443/8443` 的网络路径。TCP 超时本身不能确定丢包位于腾讯云出口、中间网络还是目标端，不能据此断言 Lighthouse 禁止出站 8443。公开播放器输入此前仅检查了字面 URL，尚未验证标准 Base64 / 百分号编码是否包含媒体地址。只有真实 MP4 / Range、保存后恢复与连续播放门禁通过后才启用 AGE；若接入长期独立解析节点，沿用此前已经通过的跨节点实现与相同门禁。
+
+### Lighthouse 补充实测与网络排查工单
+
+[补充诊断](https://github.com/doritan/dorigumi/actions/runs/37328188244)于 2026-10-05 14:52–14:57 UTC 完成；工作流成功表示诊断完成，不表示 AGE 播放通过。生产 SSH 主机仍是 `VM-0-4-ubuntu`，本次没有修改防火墙、路由、系统软件或线上播放开关。
+
+两集现有公开解析 API 均返回 `200`，实际 iframe 输入仍为 `opaque_reference`。参数不是字面 MP4，也不符合本次检查的标准百分号、Base64 或 Base64url 编码地址；没有得到可以替代播放器解析的媒体链接。未尝试解密参数、猜测解析 API 或输出原始参数值。
+
+| 生产机目标 | TCP 结果 | 定向抓包结果 |
+| --- | --- | --- |
+| `jx.wuzhoupai.com:8443` | 超时，尚未进入 TLS | 观察到 12 个发出的 SYN，未观察到返回 SYN-ACK / RST |
+| `xcdn.khfed.com:443` | 超时，尚未进入 TLS | 观察到 5 个发出的 SYN，未观察到返回 SYN-ACK / RST |
+| `xcdn.khfed.com:8443` | HTTPS 探测超时，尚未进入 TLS | 本次未单独抓包 |
+| `dmbus.cc:443` | 独立 TCP 探测 3 ms 建连成功，HTTPS 正常 | 控制探测抓包未捕获握手，因此不据此计算收包数量 |
+
+抓包仅限定对应公网目标与端口，不保留载荷、地址值或原始抓包。SYN 已被机内接口观察到，未收到目标回应；这仍不能确认丢包发生在哪一段。生产未安装 `traceroute`，本次 TCP 路由追踪不可用，没有逐跳证据。生产与独立 runner 的系统、Cloudflare、Google DNS 答案一致；runner 能建立这些目标的 TCP 连接，生产无法建立。机内 UFW 未启用，OUTPUT 为 ACCEPT，检查到的 OUTPUT 可达拒绝规则及 nft 拒绝规则均为零。
+
+当前发布包的原生实播结果仍为 AGE 失败于 `media discovery / timeout`，动漫巴士通过。后者在 1280px / 390px 下分别恢复到 `688.009051` / `688.007472` 秒，并各连续播放 30 秒；MP4 / Range 门禁通过。进度验收使用隔离 localStorage，没有写真实用户数据。[最新代码检查](https://github.com/doritan/dorigumi/actions/runs/37328188170)通过 369 项测试、26 项 Python 检查、类型检查与构建。
+
+以下工单内容已准备，尚未向腾讯云发送：
+
+> 标题：新加坡 Lighthouse 到特定公网目标 TCP 超时，请核查出站及回程路径
+>
+> 实例信息由控制台用户提供：`lhins-my5d4nkx`，名称 `doridori`，新加坡，公网 `43.160.200.196`。SSH 验证的系统主机名为 `VM-0-4-ubuntu`。
+>
+> 2026-10-05 14:52–14:57 UTC，实例到 `jx.wuzhoupai.com:8443`、`xcdn.khfed.com:443/8443` 可重复发生 TCP 建连超时，TLS 尚未开始；到 `dmbus.cc:443` 同期正常。不同网络的 runner 使用相同 DNS 答案能建立前述目标的 TCP 连接。
+>
+> 实例定向抓包可观察到发出的 SYN，但对播放器及静态资源目标没有收到 SYN-ACK 或 RST。机内 UFW 未启用，检查的 OUTPUT / nft 规则没有发现对应拒绝。Lighthouse 控制台仅配置入站 22/80/443 和 ICMP 允许，官方文档说明出站默认允许。
+>
+> 请协助核查该实例到上述目标的出站和回程路径，是否存在平台级限制、跨境路由丢包或目标网络拒绝；如果平台出口正常，请提供能协助目标方定位的证据。当前证据不能确定责任方，不请求开放全端口或关闭 TLS 校验。
+>
+> 诊断日志及脱敏 JSON：上方“补充诊断”工作流，artifact `age-diagnostics-37328188244-1`。
+
+继续使用原服务器的完成条件是：恢复这些公开依赖的正常连接，再运行现有 Deploy Dorigumi 门禁；`scripts/check-native-release.sh` 只在真实 AGE 两集 MP4 / Range、保存后恢复与连续播放检查通过后配置 AGE 原生播放。该诊断工作流本身不会开启 AGE。若改用已经实现的远程解析路径，还需要实际可达、长期运行的解析节点地址与专用服务身份；临时 runner 不能充当线上节点。
