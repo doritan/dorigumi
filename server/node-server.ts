@@ -19,6 +19,7 @@ import { onRequestGet as videoResolveRoute } from "../functions/api/video-source
 import { apiError } from "../functions/_lib/http";
 import { downloadManager } from "./downloadManager";
 import { handleDownloadRoute } from "./downloadRoutes";
+import { handleNativePlaybackRoute } from "./nativePlayback";
 
 type NodeEnv = {
   BANGUMI_TOKEN?: string;
@@ -102,6 +103,9 @@ async function dispatchApi(request: Request, env: NodeEnv): Promise<Response> {
   }
   if (method === "GET" && path === "/api/video-sources/resolve") {
     return asRouteHandler(videoResolveRoute)(routeContext(request, env));
+  }
+  if (path.startsWith("/api/video-sources/native/")) {
+    return handleNativePlaybackRoute(request, env);
   }
   if (method === "GET" && path === "/api/video-sources/proxy") {
     return asRouteHandler(videoProxyRoute)(routeContext(request, env));
@@ -197,7 +201,7 @@ function nodeHeaders(request: IncomingMessage): Headers {
   return headers;
 }
 
-async function toWebRequest(request: IncomingMessage): Promise<Request> {
+async function toWebRequest(request: IncomingMessage, signal: AbortSignal): Promise<Request> {
   const host = request.headers.host ?? "127.0.0.1";
   const forwardedProto = request.headers["x-forwarded-proto"];
   const protocol = Array.isArray(forwardedProto) ? forwardedProto[0] : forwardedProto?.split(",")[0]?.trim() || "http";
@@ -205,6 +209,7 @@ async function toWebRequest(request: IncomingMessage): Promise<Request> {
   const body = await readNodeBody(request);
 
   return new Request(url, {
+    signal,
     body: body?.toString("utf8"),
     headers: nodeHeaders(request),
     method: request.method ?? "GET"
@@ -212,6 +217,7 @@ async function toWebRequest(request: IncomingMessage): Promise<Request> {
 }
 
 async function writeNodeResponse(response: Response, output: ServerResponse): Promise<void> {
+  if (output.destroyed) { await response.body?.cancel(); return; }
   output.statusCode = response.status;
   response.headers.forEach((value, key) => output.setHeader(key, value));
 
@@ -265,11 +271,16 @@ export function startServer() {
   }
 
   const server = createServer(async (request, response) => {
+    const abort = new AbortController();
+    const disconnect = () => abort.abort();
+    response.once("close", disconnect);
     try {
-      await writeNodeResponse(await handleRequest(await toWebRequest(request)), response);
+      await writeNodeResponse(await handleRequest(await toWebRequest(request, abort.signal)), response);
     } catch (error) {
       console.error(error);
       await writeNodeResponse(apiError("Internal server error.", 500), response);
+    } finally {
+      response.off("close", disconnect);
     }
   });
 

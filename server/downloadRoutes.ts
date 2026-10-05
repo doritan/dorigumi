@@ -1,21 +1,11 @@
 import { randomUUID } from "node:crypto";
 
 import { apiError, json, noStoreHeaders } from "../functions/_lib/http";
-import { createSupabaseAdmin, type SupabaseAdminEnv } from "../functions/_lib/supabaseAdmin";
+import type { SupabaseAdminEnv } from "../functions/_lib/supabaseAdmin";
+import { authenticatedUser } from "./authenticatedUser";
 import { downloadManager } from "./downloadManager";
 
 const tickets = new Map<string, { jobId: string; userId: string; expires: number }>();
-
-async function authenticatedUser(request: Request, env: SupabaseAdminEnv): Promise<string | null> {
-  const token = /^Bearer\s+(.+)$/i.exec(request.headers.get("authorization") ?? "")?.[1];
-  if (!token) return null;
-  try {
-    const { data, error } = await createSupabaseAdmin(env).auth.getUser(token);
-    return error ? null : data.user?.id ?? null;
-  } catch {
-    return null;
-  }
-}
 
 function taskError(error: unknown): Response {
   const message = error instanceof Error ? error.message : "下载任务处理失败";

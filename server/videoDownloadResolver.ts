@@ -57,7 +57,7 @@ export function assertDownloadEpisodeUrl(sourceId: string, value: string): strin
   } catch {
     throw new Error("分集地址无效");
   }
-  if (url.origin !== rule.origin || !rule.path.test(url.pathname) || url.search || url.hash) {
+  if (url.origin !== rule.origin || url.username || url.password || !rule.path.test(url.pathname) || url.search || url.hash) {
     throw new Error("分集地址不属于所选视频源");
   }
   return url.href;
@@ -89,7 +89,11 @@ export async function closeDownloadBrowser(): Promise<void> {
   if (current) await (await current).close();
 }
 
-export async function resolveDownloadMedia(sourceId: string, episodeUrl: string, signal?: AbortSignal): Promise<DownloadMedia> {
+// Playback and downloads share discovery; playback excludes the short-video
+// compatibility fallback because it cannot reliably distinguish ads.
+export async function resolveEpisodeMedia(sourceId: string, episodeUrl: string, signal?: AbortSignal,
+  options: { allowShortVideo?: boolean } = {}): Promise<DownloadMedia> {
+  signal?.throwIfAborted();
   const url = assertDownloadEpisodeUrl(sourceId, episodeUrl);
   if (!(await isPublicHttpsUrl(url))) throw new Error("播放页地址不可访问");
 
@@ -106,6 +110,7 @@ export async function resolveDownloadMedia(sourceId: string, episodeUrl: string,
   signal?.addEventListener("abort", closeOnAbort, { once: true });
 
   try {
+    signal?.throwIfAborted();
     await context.route("**/*", async (route) => {
       const requestUrl = route.request().url();
       if (requestUrl.startsWith("data:") || requestUrl.startsWith("blob:")) {
@@ -157,7 +162,7 @@ export async function resolveDownloadMedia(sourceId: string, episodeUrl: string,
       await page.waitForTimeout(500);
     }
     if (signal?.aborted) throw new Error("下载已取消");
-    if (shortVideo && await isPublicHttpsUrl(shortVideo.url)) {
+    if (options.allowShortVideo !== false && shortVideo && await isPublicHttpsUrl(shortVideo.url)) {
       return { url: shortVideo.url, referer: shortVideo.referer, userAgent };
     }
     throw new Error(hlsSeen ? "当前线路提供 HLS，暂不能生成 MP4" : "未找到可下载的正片 MP4");
@@ -165,4 +170,8 @@ export async function resolveDownloadMedia(sourceId: string, episodeUrl: string,
     signal?.removeEventListener("abort", closeOnAbort);
     await context.close();
   }
+}
+
+export function resolveDownloadMedia(sourceId: string, episodeUrl: string, signal?: AbortSignal): Promise<DownloadMedia> {
+  return resolveEpisodeMedia(sourceId, episodeUrl, signal);
 }

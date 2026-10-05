@@ -1,6 +1,6 @@
 import "@testing-library/jest-dom/vitest";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getPlaybackProgress, savePlaybackProgress, type PlaybackProgress } from "../lib/playback/progressService";
 import type { AppSupabaseClient } from "../lib/supabase/client";
 import { ResumePlayer } from "./ResumePlayer";
@@ -16,6 +16,7 @@ const saved: PlaybackProgress = { ...record, position_seconds: 124, duration_sec
 const client = {} as AppSupabaseClient;
 
 describe("ResumePlayer", () => {
+  afterEach(() => vi.restoreAllMocks());
   beforeEach(() => {
     vi.mocked(getPlaybackProgress).mockReset().mockResolvedValue(saved);
     vi.mocked(savePlaybackProgress).mockReset().mockResolvedValue();
@@ -33,6 +34,8 @@ describe("ResumePlayer", () => {
     expect(HTMLMediaElement.prototype.play).not.toHaveBeenCalled();
     await act(async () => finish(saved));
     expect(video.currentTime).toBe(124);
+    expect(HTMLMediaElement.prototype.play).not.toHaveBeenCalled();
+    fireEvent.seeked(video);
     expect(HTMLMediaElement.prototype.play).toHaveBeenCalledTimes(1);
   });
   it("restores cloud progress, throttles writes and flushes the latest position on unmount", async () => {
@@ -42,6 +45,7 @@ describe("ResumePlayer", () => {
     await waitFor(() => expect(video.style.visibility).not.toBe("hidden"));
     Object.defineProperty(video, "duration", { value: 1400, configurable: true });
     fireEvent.loadedMetadata(video);
+    fireEvent.seeked(video);
     expect(video.currentTime).toBe(124);
     expect(savePlaybackProgress).not.toHaveBeenCalled();
     video.currentTime = 130;
@@ -71,8 +75,96 @@ describe("ResumePlayer", () => {
   it("records iframe visits without fabricating a new playback position", async () => {
     render(<ResumePlayer client={client} record={record} isHls={false} iframeUrl="https://example.test/frame" title="播放器" onPosition={vi.fn()} />);
     fireEvent.load(await screen.findByTitle("播放器"));
-    expect(savePlaybackProgress).toHaveBeenCalledWith(client, expect.objectContaining({ position_seconds: 124 }));
-    expect(screen.queryByText(/暂不支持精确断点续播/)).not.toBeInTheDocument();
+    expect(savePlaybackProgress).not.toHaveBeenCalled();
+  });
+  it("waits for seek completion before autoplay and ignores transient time updates", async () => {
+    const view = render(<ResumePlayer client={client} record={record} isHls={false} videoUrl="https://example.test/video.mp4" title="播放器" onPosition={vi.fn()} />);
+    await waitFor(() => expect(view.container.querySelector("video")!.style.visibility).not.toBe("hidden"));
+    const video = view.container.querySelector("video")!;
+    Object.defineProperty(video, "duration", { value: 1400 });
+    fireEvent.loadedMetadata(video);
+    expect(HTMLMediaElement.prototype.play).not.toHaveBeenCalled();
+    video.currentTime = 0;
+    fireEvent.timeUpdate(video);
+    expect(savePlaybackProgress).not.toHaveBeenCalled();
+    fireEvent.canPlay(video);
+    expect(video.currentTime).toBe(124);
+    fireEvent.seeked(video);
+    expect(HTMLMediaElement.prototype.play).toHaveBeenCalledOnce();
+  });
+  it("retains the existing HLS resume behavior for other sources", async () => {
+    const view = render(<ResumePlayer client={client} record={{ ...record, source_id: "yhdm" }} isHls={true}
+      videoUrl="https://example.test/index.m3u8" title="播放器" onPosition={vi.fn()} />);
+    await waitFor(() => expect(view.container.querySelector("video")!.style.visibility).not.toBe("hidden"));
+    const video = view.container.querySelector("video")!;
+    Object.defineProperty(video, "duration", { value: 1400 });
+    fireEvent.loadedMetadata(video);
+    expect(video.currentTime).toBe(124);
+    expect(HTMLMediaElement.prototype.play).toHaveBeenCalledOnce();
+  });
+  it.each([
+    { source_id: "dmbus" }, { detail_url: "https://example.test/other-resource" }, { source_episode_url: "https://example.test/line-2" }
+  ])("starts from zero when the saved line differs: %j", async (changes) => {
+    vi.mocked(getPlaybackProgress).mockResolvedValue({ ...saved, source_episode_url: "https://example.test/line-1", ...changes });
+    const view = render(<ResumePlayer client={client} record={{ ...record, source_episode_url: "https://example.test/line-1" }} isHls={false}
+      videoUrl="https://example.test/video.mp4" title="播放器" onPosition={vi.fn()} />);
+    await waitFor(() => expect(view.container.querySelector("video")!.style.visibility).not.toBe("hidden"));
+    const video = view.container.querySelector("video")!;
+    Object.defineProperty(video, "duration", { value: 1400 });
+    fireEvent.loadedMetadata(video);
+    expect(video.currentTime).toBe(0);
+  });
+  it("writes only an episode visit for an iframe without precise progress", async () => {
+    vi.mocked(getPlaybackProgress).mockResolvedValue(null);
+    render(<ResumePlayer client={client} record={record} resumeAt={300} isHls={false} iframeUrl="https://example.test/frame" title="播放器" onPosition={vi.fn()} />);
+    fireEvent.load(await screen.findByTitle("播放器"));
+    expect(savePlaybackProgress).toHaveBeenCalledWith(client, expect.objectContaining({ position_seconds: null, duration_seconds: null }));
+  });
+  it("preserves another line's exact record when falling back to an iframe", async () => {
+    render(<ResumePlayer client={client} record={{ ...record, source_id: "dmbus" }} isHls={false} iframeUrl="https://example.test/frame" title="播放器" onPosition={vi.fn()} />);
+    fireEvent.load(await screen.findByTitle("播放器"));
+    expect(savePlaybackProgress).not.toHaveBeenCalled();
+  });
+  it("does not overwrite unread cloud progress with an iframe visit", async () => {
+    vi.mocked(getPlaybackProgress).mockRejectedValue(new Error("offline"));
+    render(<ResumePlayer client={client} record={record} isHls={false} iframeUrl="https://example.test/frame" title="播放器" onPosition={vi.fn()} />);
+    fireEvent.load(await screen.findByTitle("播放器"));
+    expect(savePlaybackProgress).not.toHaveBeenCalled();
+  });
+  it("only restores legacy records on the default line", async () => {
+    const view = render(<ResumePlayer client={client} record={{ ...record, source_episode_url: "https://example.test/manual" }} allowLegacyResume={false}
+      isHls={false} videoUrl="https://example.test/a.mp4" title="播放器" onPosition={vi.fn()} />);
+    await waitFor(() => expect(view.container.querySelector("video")!.style.visibility).not.toBe("hidden"));
+    const video = view.container.querySelector("video")!;
+    Object.defineProperty(video, "duration", { value: 1400 });
+    fireEvent.loadedMetadata(video);
+    expect(video.currentTime).toBe(0);
+  });
+  it("starts finished episodes from zero and saves pause, seek and page-hide positions", async () => {
+    vi.mocked(getPlaybackProgress).mockResolvedValue({ ...saved, position_seconds: 1397 });
+    const view = render(<ResumePlayer client={client} record={record} isHls={false} videoUrl="https://example.test/a.mp4" title="播放器" onPosition={vi.fn()} />);
+    await waitFor(() => expect(view.container.querySelector("video")!.style.visibility).not.toBe("hidden"));
+    const video = view.container.querySelector("video")!;
+    Object.defineProperty(video, "duration", { value: 1400 });
+    fireEvent.loadedMetadata(video);
+    expect(video.currentTime).toBe(0);
+    for (const [position, trigger] of [[100, () => fireEvent.pause(video)], [200, () => fireEvent.seeked(video)], [300, () => fireEvent(window, new Event("pagehide"))]] as const) {
+      video.currentTime = position; trigger();
+      expect(savePlaybackProgress).toHaveBeenLastCalledWith(client, expect.objectContaining({ position_seconds: position }));
+    }
+  });
+  it("stops retrying an unsuccessful seek and reports failure without saving zero", async () => {
+    const onPlaybackError = vi.fn();
+    const view = render(<ResumePlayer client={client} record={record} isHls={false} videoUrl="https://example.test/a.mp4" title="播放器" onPosition={vi.fn()} onPlaybackError={onPlaybackError} />);
+    await waitFor(() => expect(view.container.querySelector("video")!.style.visibility).not.toBe("hidden"));
+    const video = view.container.querySelector("video")!;
+    Object.defineProperty(video, "duration", { value: 1400 });
+    Object.defineProperty(video, "currentTime", { get: () => 0, set: () => {}, configurable: true });
+    fireEvent.loadedMetadata(video);
+    for (let attempt = 0; attempt < 4; attempt++) fireEvent.canPlay(video);
+    expect(onPlaybackError).toHaveBeenCalledOnce();
+    fireEvent.timeUpdate(video);
+    expect(savePlaybackProgress).not.toHaveBeenCalled();
   });
   it("ignores a late progress response after navigating away", async () => {
     let finish!: (value: PlaybackProgress) => void;

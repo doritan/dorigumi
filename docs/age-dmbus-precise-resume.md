@@ -1,0 +1,58 @@
+# AGE 与动漫巴士精确续播
+
+2026-10-05：已完成代码与自动化验证，尚未发布或通过两站的生产播放验收。实施依据为用户提供的《AGE 与动漫巴士精确续播实施方案》。
+
+## 播放与记录
+
+- AGE、动漫巴士优先请求 Node 原生解析接口。开关未启用、解析不支持或媒体校验失败时使用原 iframe，并显示“此线路仅记录集数，暂不支持按时间续播”。Cloudflare Pages 没有 Node 接口时沿用原解析路径。
+- 成功时由本站 `<video>` 播放 MP4，复用 `playback_progress` 保存秒数；每次保存实际 `source_episode_url`。每集保留最近一次精确进度，无数据库迁移。
+- 只有来源、资源详情和分集 URL 一致才恢复保存的秒数。旧记录缺少分集 URL 时仅对默认线路尝试兼容续播，并显示说明；手选线路不使用这类旧时间。
+- 主动切源允许使用当前播放头近似接续，界面提示线路可能存在时间差。切集清空该时间；距片尾不足 5 秒从头播放。
+- 非零断点须在 `seeked` 后核对实际 `currentTime`，确认后再尝试自动播放。元数据或可播放事件与定时重试合计最多尝试 3 次，失败不保存暂时的零秒。
+- 大约每 10 秒同步；暂停、拖动完成、结束、隐藏页面、离页和卸载时补充保存。突然终止浏览器仍可能丢失未成功同步的秒数。
+- iframe 不覆盖已有精确记录，即使它属于另一线路；没有精确记录时只保存时间为 `null` 的最近打开记录。读取进度失败时也不使用 iframe 访问覆盖未知记录。
+- 原生媒体失败自动重新解析一次，携带最近观察到的播放头；再次失败使用 iframe。用户手动刷新可重新尝试。鉴权失败显示重新登录提示。
+
+## Node 接口与限制
+
+| 接口 | 行为 |
+| --- | --- |
+| `POST /api/video-sources/native/resolve` | Bearer 令牌通过 Supabase `auth.getUser` 验证；仅接收 `sourceId` 和合法公开分集页 `episodeUrl`。返回原生会话路径或 iframe。 |
+| `GET /api/video-sources/native/stream/<session>` | 使用随机 32 字节会话标识，可反复请求单段 Range；不接受客户端指定的媒体地址或请求头。 |
+| `HEAD /api/video-sources/native/stream/<session>` | 查询媒体响应头，不转发响应体。 |
+
+共享 [`resolveEpisodeMedia`](../server/videoDownloadResolver.ts) 从隔离、开启沙箱的 Playwright Chromium 中发现媒体，不复制下载解析器。原生播放只选择时长至少 180 秒且已读到视频尺寸的 MP4，排除下载原有的短视频兼容回退。下载入口和开关继续独立工作。
+
+只接受 HTTPS 的 `*.tc.qq.com` MP4；禁止 URL 凭据、非标准端口和非公网地址。每次请求及每个重定向重新校验。创建会话前请求 `bytes=0-31`，校验 `206`、字节范围及 MP4 `ftyp` 文件头。签名媒体地址和采集的请求头只留在服务端内存，不写入播放记录，不返回浏览器。
+
+会话有效期 30 分钟，全站最多 100 个、每用户最多 2 个；同一集刷新可替换空闲旧会话，连续选集可回收最早的空闲会话。原生解析全站最多 2 个并发，每用户最多 1 个。传输每会话最多 2 个、每用户最多 4 个、全站最多 16 个；达到限制返回 `429`。解析限制 60 秒，媒体响应头等待限制 15 秒。服务器重启会清空会话。
+
+媒体响应流式透传 `200`、`206`、`416` 与相关内容头，验证返回的字节范围。拒绝多段或无效 Range；过期或关闭来源的会话返回 `410`。浏览器取消读取或 HTTP 连接关闭会取消上游请求，并释放传输名额。响应均为 `Cache-Control: private, no-store`。不整集读入内存，也不保存视频文件。
+
+## 启用与回滚
+
+两个运行时开关默认关闭，和下载开关、前端构建配置独立：
+
+| 变量 | 当前默认值 |
+| --- | --- |
+| `DORIGUMI_AGE_NATIVE_PLAYBACK_ENABLED` | `false` |
+| `DORIGUMI_DMBUS_NATIVE_PLAYBACK_ENABLED` | `false` |
+
+配置示例见 [`deploy/cloud.env.example`](../deploy/cloud.env.example)。开启前先在生产网络验证相应来源的公开页面、播放器、静态资源、两集 MP4、中途 Range、连续播放和媒体地址重新获取。先验收动漫巴士；AGE 需单独复测此前的生产连接超时。还需配置服务端 Supabase 鉴权与 `DORIGUMI_CHROMIUM_PATH`，保持 Chromium 沙箱和 TLS 验证。
+
+启用前，将 [`deploy/nginx-dorigumi.conf`](../deploy/nginx-dorigumi.conf) 中原生媒体路径的独立 location 合并到实际 Nginx 配置：关闭该路径访问日志与响应缓冲，避免记录会话凭据、避免把视频缓存在代理。普通应用发布包不会自动替换生产 Nginx 配置。部署门禁和回滚仍遵循项目现有流程。
+
+关闭对应开关并重启服务可恢复 iframe 路径，已有播放进度无需删除；新解析不再启动该来源的原生会话。
+
+## 验证记录
+
+- `XDG_DATA_HOME="$PWD/.cache/xdg-data" pnpm exec vitest run --maxWorkers=1`：45 个测试文件、331 项测试通过。覆盖原生接口鉴权、输入约束、MP4 文件头、Range/HEAD/416、重定向、过期和并发限制、空闲会话回收及解析期间并发变化、取消传输、共享解析器、线路匹配、保存与恢复、失败重解析和 iframe 记录保护；其他来源的 HLS 保留原续播行为。
+- `node .migration/build.mjs`：TypeScript、前端和 Node 生产构建通过，公开 Supabase 配置与后端密钥隔离检查通过。构建输出为 `.cache/cloud-release/`。
+- `python3 -m unittest discover -s scripts/tests -p 'test_*.py' -v`：18 项部署工具测试通过。
+- 本地运行构建后的 Node 服务：首页及引用 JS/CSS 返回 `200` 与预期 MIME；匿名原生解析返回 JSON `401`，无效媒体会话返回不缓存的 JSON `410`，错误方法和未知 API 返回 JSON `404`。
+- 已生成本地 MP4 并准备桌面/390px 浏览器验证，但 Chromium 在启动阶段失败：沙箱辅助程序所有者配置不正确，用户命名空间也不可用。没有取得真实浏览器播放或截图结果。
+- 当前托管网络未放行 AGE、动漫巴士及相关媒体/播放器主机；没有生产 SSH 身份和可用的发布通道。未进行两站实时解析、生产 Range、带宽或长时间播放验收，未发布或开启来源开关。
+
+自动化用受控测试数据验证契约与事件流程，不构成第三方站点或生产播放成功的证明。
+
+发布包已准备为 `.cache/releases/dorigumi-native-resume-20261005.tgz`，仅包含 `dist`、`dist-server`（含 `playwright-core`）和 `package.json`。SHA-256：`1a8e7f9cf1c2d1f0121f25bba0f356fe1a797e1b62548bc7550c01cb55adf89a`。该包尚未上传或激活；启用前仍需单独合并上述 Nginx 配置并完成生产验收。
