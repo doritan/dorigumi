@@ -57,6 +57,8 @@ class HealthChecks(unittest.TestCase):
             "/assets/app.css": Response(b"body{color:white}", "text/css"),
             "/api/deployment-health-missing": Response(b'{}', "application/json", 404),
             "/api/downloads": Response(b'{}', "application/json", 401),
+            "/api/video-sources/native/resolve": Response(b'{}', "application/json", 401),
+            "/api/video-sources/native/stream/deployment-health-invalid": Response(b'{}', "application/json", 410),
         }
 
     def check(self):
@@ -84,6 +86,16 @@ class HealthChecks(unittest.TestCase):
     def test_unprotected_downloads_rejected(self):
         self.responses["/api/downloads"] = Response(b'{}', "application/json", 200)
         with self.assertRaisesRegex(RuntimeError, "expected 401"):
+            self.check()
+
+    def test_unprotected_native_resolve_rejected(self):
+        self.responses["/api/video-sources/native/resolve"] = Response(b'{}', "application/json", 200)
+        with self.assertRaisesRegex(RuntimeError, "expected 401"):
+            self.check()
+
+    def test_native_route_missing_rejected(self):
+        self.responses["/api/video-sources/native/stream/deployment-health-invalid"] = Response(b'{}', "application/json", 404)
+        with self.assertRaisesRegex(RuntimeError, "expected 410"):
             self.check()
 
 

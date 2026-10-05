@@ -42,17 +42,19 @@
 
 启用前，将 [`deploy/nginx-dorigumi.conf`](../deploy/nginx-dorigumi.conf) 中原生媒体路径的独立 location 合并到实际 Nginx 配置：关闭该路径访问日志与响应缓冲，避免记录会话凭据、避免把视频缓存在代理。普通应用发布包不会自动替换生产 Nginx 配置。部署门禁和回滚仍遵循项目现有流程。
 
+发布工作流通过 `scripts/check-native-release.sh` 在服务器运行隔离验收进程，使用共享媒体解析器、Range 会话及实际 `ResumePlayer` 组件。每站解析两集并重新获取第一集，验证文件头、中途 Range、416、1280px/390px 播放、跳到中点、保存后重新挂载恢复，以及恢复后连续播放 30 秒。进度仅保存在验收浏览器 localStorage，不写用户数据库；它验证真实浏览器与媒体行为，不能替代登录用户的数据库同步验收。报告和截图保存为 Actions artifact。验收进程的开关不影响生产服务；未通过的来源须保持关闭。
+
 关闭对应开关并重启服务可恢复 iframe 路径，已有播放进度无需删除；新解析不再启动该来源的原生会话。
 
 ## 验证记录
 
-- `XDG_DATA_HOME="$PWD/.cache/xdg-data" pnpm exec vitest run --maxWorkers=1`：45 个测试文件、331 项测试通过。覆盖原生接口鉴权、输入约束、MP4 文件头、Range/HEAD/416、重定向、过期和并发限制、空闲会话回收及解析期间并发变化、取消传输、共享解析器、线路匹配、保存与恢复、失败重解析和 iframe 记录保护；其他来源的 HLS 保留原续播行为。
+- `XDG_DATA_HOME="$PWD/.cache/xdg-data" pnpm exec vitest run --maxWorkers=1`：45 个测试文件、329 项测试通过（已合并主分支首页调整）。覆盖原生接口鉴权、输入约束、MP4 文件头、Range/HEAD/416、重定向、过期和并发限制、空闲会话回收及解析期间并发变化、取消传输、共享解析器、线路匹配、保存与恢复、失败重解析和 iframe 记录保护；其他来源的 HLS 保留原续播行为。
 - `node .migration/build.mjs`：TypeScript、前端和 Node 生产构建通过，公开 Supabase 配置与后端密钥隔离检查通过。构建输出为 `.cache/cloud-release/`。
-- `python3 -m unittest discover -s scripts/tests -p 'test_*.py' -v`：18 项部署工具测试通过。
+- `python3 -m unittest discover -s scripts/tests -p 'test_*.py' -v`：20 项部署工具测试通过，包括原生解析鉴权与路由上线检查。
 - 本地运行构建后的 Node 服务：首页及引用 JS/CSS 返回 `200` 与预期 MIME；匿名原生解析返回 JSON `401`，无效媒体会话返回不缓存的 JSON `410`，错误方法和未知 API 返回 JSON `404`。
 - 已生成本地 MP4 并准备桌面/390px 浏览器验证，但 Chromium 在启动阶段失败：沙箱辅助程序所有者配置不正确，用户命名空间也不可用。没有取得真实浏览器播放或截图结果。
-- 当前托管网络未放行 AGE、动漫巴士及相关媒体/播放器主机；没有生产 SSH 身份和可用的发布通道。未进行两站实时解析、生产 Range、带宽或长时间播放验收，未发布或开启来源开关。
+- 当前托管网络未放行 AGE、动漫巴士及相关媒体/播放器主机，本地没有生产 SSH 身份。已确认 GitHub Actions 的独立 runner 配有生产发布身份，且此前发布成功；本次真实媒体与浏览器验收通过该 runner 执行。
 
 自动化用受控测试数据验证契约与事件流程，不构成第三方站点或生产播放成功的证明。
 
-发布包已准备为 `.cache/releases/dorigumi-native-resume-20261005.tgz`，仅包含 `dist`、`dist-server`（含 `playwright-core`）和 `package.json`。SHA-256：`1a8e7f9cf1c2d1f0121f25bba0f356fe1a797e1b62548bc7550c01cb55adf89a`。该包尚未上传或激活；启用前仍需单独合并上述 Nginx 配置并完成生产验收。
+发布包仅包含 `dist`、`dist-server`（含 `playwright-core` 和独立验收程序）和 `package.json`。GitHub Actions 构建、上传、核验 SHA-256、原子切换，并保留旧版本供失败回滚；启用前仍需合并上述 Nginx 配置并完成生产验收。

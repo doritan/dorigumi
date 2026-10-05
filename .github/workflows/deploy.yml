@@ -15,6 +15,8 @@ on:
       - 'scripts/cloud-build.mjs'
       - 'scripts/*release.sh'
       - 'scripts/check-deployment.py'
+      - 'scripts/check-native-release.sh'
+      - 'scripts/build-native-check.mjs'
       - '.migration/build.mjs'
       - '.migration/deployment/known_hosts'
       - '.github/workflows/deploy.yml'
@@ -95,6 +97,22 @@ jobs:
           DORIGUMI_PUBLIC_URL: https://anime.dorigumi.com
         shell: bash
         run: bash scripts/deploy-release.sh ".cache/dorigumi-$RELEASE_ID.tgz" "$RELEASE_ID"
+      - name: Verify native media and resume on the production network
+        env:
+          DORIGUMI_SSH_HOST: 43.160.200.196
+          DORIGUMI_SSH_USER: ubuntu
+          DORIGUMI_SSH_PORT: '22'
+          DORIGUMI_SSH_KEY_FILE: ${{ runner.temp }}/dorigumi-ssh/id
+          DORIGUMI_SSH_KNOWN_HOSTS_FILE: ${{ runner.temp }}/dorigumi-ssh/known_hosts
+        run: bash scripts/check-native-release.sh "$RELEASE_ID"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: dorigumi-native-check-${{ github.run_id }}-${{ github.run_attempt }}
+          path: .cache/native-check-results/
+          include-hidden-files: true
+          if-no-files-found: warn
+          retention-days: 7
       - name: Remove the runner identity
         if: always()
         shell: bash

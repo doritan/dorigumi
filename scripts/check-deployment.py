@@ -9,9 +9,10 @@ from urllib.parse import urlsplit
 from urllib.request import Request, urlopen
 
 
-def request(url, expected=200):
+def request(url, expected=200, method=None, data=None):
     try:
-        response = urlopen(Request(url, headers={"User-Agent": "Dorigumi-Deploy/1.0"}), timeout=15)
+        response = urlopen(Request(url, method=method, data=data,
+            headers={"User-Agent": "Dorigumi-Deploy/1.0", "Content-Type": "application/json"}), timeout=15)
     except HTTPError as error:
         response = error
     with response:
@@ -41,6 +42,8 @@ def check_origin(release, origin):
     if mime != "application/json":
         raise RuntimeError("Unknown API route must return JSON.")
     request(origin + "/api/downloads", expected=401)
+    request(origin + "/api/video-sources/native/resolve", expected=401, method="POST", data=b'{}')
+    request(origin + "/api/video-sources/native/stream/deployment-health-invalid", expected=410)
     print(f"Verified release assets and anonymous API guards: {origin}")
 
 
