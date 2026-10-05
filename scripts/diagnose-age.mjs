@@ -114,6 +114,18 @@ try {
   if (src) {
     const playerUrl = new URL(src, pageUrl);
     report.embeddedPlayerOrigin = playerUrl.origin;
+    // Classify the published input without emitting identifiers or signed URLs.
+    const input = playerUrl.searchParams.get("url") ?? "";
+    try {
+      const media = new URL(input);
+      report.embeddedPlayerInput = {
+        kind: "absolute_url",
+        directTcqqMp4: media.protocol === "https:" && media.hostname.endsWith(".tc.qq.com") &&
+          !media.username && !media.password && (!media.port || media.port === "443") && /\.mp4$/i.test(media.pathname),
+      };
+    } catch {
+      report.embeddedPlayerInput = { kind: /^\d+$/.test(input) ? "numeric_identifier" : "opaque_reference", directTcqqMp4: false };
+    }
     if (playerUrl.protocol === "https:" && playerUrl.hostname === "jx.wuzhoupai.com" && !playerUrl.username && !playerUrl.password) {
       const player = await context.newPage();
       const start = elapsed();
