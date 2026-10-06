@@ -10,6 +10,7 @@ import { onRequestGet as recommendationsRoute } from "../functions/api/recommend
 import { onRequestGet as bangumiImageRoute } from "../functions/api/bangumi-image";
 import { onRequestGet as scheduleRoute } from "../functions/api/schedule";
 import { onRequestGet as searchRoute } from "../functions/api/search";
+import { onRequestPost as imageSearchRoute } from "../functions/api/image-search";
 import { onRequestGet as subjectRoute } from "../functions/api/subjects/[id]";
 import { onRequestGet as commentsRoute } from "../functions/api/subjects/[id]/comments";
 import { onRequestGet as videoSourcesRoute } from "../functions/api/video-sources";
@@ -17,6 +18,7 @@ import { onRequestGet as videoEpisodesRoute } from "../functions/api/video-sourc
 import { onRequestGet as videoProxyRoute } from "../functions/api/video-sources/proxy";
 import { onRequestGet as videoResolveRoute } from "../functions/api/video-sources/resolve";
 import { apiError } from "../functions/_lib/http";
+import { MAX_IMAGE_SEARCH_REQUEST_BYTES } from "../src/types/imageSearch";
 import { downloadManager } from "./downloadManager";
 import { handleDownloadRoute } from "./downloadRoutes";
 import { handleNativePlaybackRoute } from "./nativePlayback";
@@ -85,6 +87,9 @@ async function dispatchApi(request: Request, env: NodeEnv): Promise<Response> {
   }
   if (method === "GET" && path === "/api/search") {
     return asRouteHandler(searchRoute)(routeContext(request, env));
+  }
+  if (method === "POST" && path === "/api/image-search") {
+    return asRouteHandler(imageSearchRoute)(routeContext(request, env));
   }
   if (method === "POST" && path === "/api/auth/reset-password") {
     return asRouteHandler(resetPasswordRoute)(routeContext(request, env));
@@ -183,9 +188,18 @@ async function readNodeBody(request: IncomingMessage): Promise<Buffer | undefine
   if (request.method === "GET" || request.method === "HEAD") return undefined;
 
   const chunks: Buffer[] = [];
-  for await (const chunk of request) {
-    chunks.push(typeof chunk === "string" ? Buffer.from(chunk) : chunk);
+  const isImageSearch = request.url?.split("?")[0].replace(/\/+$/, "") === "/api/image-search";
+  if (isImageSearch && Number(request.headers["content-length"]) > MAX_IMAGE_SEARCH_REQUEST_BYTES) {
+    request.resume();
+    throw new ImageSearchBodyTooLarge();
   }
+  let size = 0;
+  for await (const chunk of request) {
+    const bytes = typeof chunk === "string" ? Buffer.from(chunk) : chunk;
+    size += bytes.length;
+    if (!isImageSearch || size <= MAX_IMAGE_SEARCH_REQUEST_BYTES) chunks.push(bytes);
+  }
+  if (isImageSearch && size > MAX_IMAGE_SEARCH_REQUEST_BYTES) throw new ImageSearchBodyTooLarge();
   return Buffer.concat(chunks);
 }
 
@@ -201,7 +215,9 @@ function nodeHeaders(request: IncomingMessage): Headers {
   return headers;
 }
 
-async function toWebRequest(request: IncomingMessage, signal: AbortSignal): Promise<Request> {
+class ImageSearchBodyTooLarge extends Error {}
+
+export async function toWebRequest(request: IncomingMessage, signal: AbortSignal): Promise<Request> {
   const host = request.headers.host ?? "127.0.0.1";
   const forwardedProto = request.headers["x-forwarded-proto"];
   const protocol = Array.isArray(forwardedProto) ? forwardedProto[0] : forwardedProto?.split(",")[0]?.trim() || "http";
@@ -210,7 +226,7 @@ async function toWebRequest(request: IncomingMessage, signal: AbortSignal): Prom
 
   return new Request(url, {
     signal,
-    body: body?.toString("utf8"),
+    body: body ? new Uint8Array(body) : undefined,
     headers: nodeHeaders(request),
     method: request.method ?? "GET"
   });
@@ -277,6 +293,10 @@ export function startServer() {
     try {
       await writeNodeResponse(await handleRequest(await toWebRequest(request, abort.signal)), response);
     } catch (error) {
+      if (error instanceof ImageSearchBodyTooLarge) {
+        await writeNodeResponse(apiError("图片过大，请选择不超过 5 MB 的截图。", 413), response);
+        return;
+      }
       console.error(error);
       await writeNodeResponse(apiError("Internal server error.", 500), response);
     } finally {

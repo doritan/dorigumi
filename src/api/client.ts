@@ -1,5 +1,6 @@
 import type { AnimeCard, AnimeDetail, ScheduleDay, SortMode } from "../types/anime";
 import type { VideoEpisodeSource, VideoPlaybackResolution, VideoSourceGroup, VideoSourceId } from "../types/video";
+import type { ImageSearchResult } from "../types/imageSearch";
 
 type ApiEnvelope<T> = { data: T };
 
@@ -28,6 +29,27 @@ export function getSchedule(weekday: number | null, sort: SortMode): Promise<Sch
 
 export function getSubject(id: string): Promise<AnimeDetail> {
   return getJson<AnimeDetail>(`/api/subjects/${id}`);
+}
+
+export async function searchAnimeImage(file: File, signal?: AbortSignal): Promise<ImageSearchResult> {
+  const form = new FormData();
+  form.set("file", file);
+  let response: Response;
+  try {
+    response = await fetch("/api/image-search", { method: "POST", body: form, signal, cache: "no-store" });
+  } catch (cause) {
+    if (signal?.aborted) throw cause;
+    throw new Error("无法连接识别服务，截图已保留，请稍后重试。");
+  }
+  let payload: ApiEnvelope<ImageSearchResult> & { error?: { message?: string } };
+  try {
+    payload = await response.json();
+  } catch {
+    throw new Error("识别服务暂不可用，截图已保留，请稍后重试。");
+  }
+  if (!response.ok) throw new Error(payload.error?.message || "识别失败，请稍后重试。");
+  if (!Array.isArray(payload.data?.works)) throw new Error("识别结果暂不可用，请稍后重试。");
+  return payload.data;
 }
 
 export function searchVideoResources(

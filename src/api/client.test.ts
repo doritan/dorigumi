@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { getRecommendations, getSchedule } from "./client";
+import { getRecommendations, getSchedule, searchAnimeImage } from "./client";
 
 describe("API client", () => {
   afterEach(() => {
@@ -40,5 +40,21 @@ describe("API client", () => {
       "/api/recommendations?offset=0&limit=24",
       expect.objectContaining({ cache: "no-store" })
     );
+  });
+
+  it("uploads images as multipart data and lets fetch supply the boundary", async () => {
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue({ ok: true, json: async () => ({ data: { works: [], truncated: false } }) } as Response);
+    const file = new File(["image"], "test.png", { type: "image/png" });
+    await searchAnimeImage(file);
+    const [url, options] = fetchMock.mock.calls[0];
+    expect(url).toBe("/api/image-search");
+    expect(options?.method).toBe("POST");
+    expect((options?.body as FormData).get("file")).toBeInstanceOf(File);
+    expect(options?.headers).toBeUndefined();
+  });
+
+  it("turns HTML proxy errors into a Chinese retry message", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue({ ok: false, json: async () => { throw new SyntaxError("Unexpected <"); } } as unknown as Response);
+    await expect(searchAnimeImage(new File(["image"], "test.png"))).rejects.toThrow("识别服务暂不可用");
   });
 });

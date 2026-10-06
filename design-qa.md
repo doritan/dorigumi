@@ -95,3 +95,52 @@ A local preview rendered the real app shell, pages and stylesheet with fixture d
 All 369 tests in 46 files passed with one worker. Typecheck and the production build passed; the built stylesheet (content hash `mcz3gQV7`) rendered identically in a preview build. Deploy Dorigumi run `37348870186` succeeded, and the public site then served `index-mcz3gQV7-cloud-1791221473630.css` with the same content hash. Public HTML, JS and CSS returned 200 with correct MIME types; recommendations returned 200, unauthenticated downloads 401 and an unknown API 404. Edge at 390px and 1280px rendered home, schedule, subject, search, user and the anonymous watch state with a populated root, the new tokens applied, no JavaScript errors and no horizontal overflow.
 
 Residual gap: authenticated production pages (playback, following, history, downloads) were not captured with a real account. They were checked with the local fixture preview, the existing tests and the deploy workflow's native media and resume check.
+
+## Screenshot recognition — 2026-10-06
+
+final result: passed
+
+Scope: an image mode in the existing search page, a multipart upload API using AnimeTrace, and Bangumi subject/character enrichment. The existing site shell, logo, navigation, colors and detail overlay are reused. This section is the latest QA result for this feature; earlier sections retain their original scopes.
+
+### Comparison target and evidence
+
+Dark theme, anonymous session, `/search?mode=image`. Upload state has no selected image; result state uses the actual public `flipped-good.jpg` screenshot and live external API responses. Browser captures use Chromium with deviceScaleFactor 1. Local app URL: `http://127.0.0.1:3330/search?mode=image`.
+
+| State | Source visual truth | Source pixels | Implementation screenshot | CSS viewport / pixels |
+| --- | --- | --- | --- | --- |
+| Mobile upload | `/workspace/generated_images/exec-fb7f4487-265a-4cf1-8e94-e69125a5f8dc.png` | 853 × 1844 | `/workspace/dorigumi/.cache/image-search-verification/local-revised-mobile-upload.png` | 390 × 844 |
+| Mobile result | `/workspace/generated_images/exec-44e74d1a-75fc-47da-a233-58b1fa09cb79.png` | 853 × 1843 | `/workspace/dorigumi/.cache/image-search-verification/local-revised-mobile-result.png` | 390 × 844 |
+| Desktop result | `/workspace/generated_images/exec-99c52b46-b848-4641-b684-d2e4863dc657.png` | 1487 × 1058 | `/workspace/dorigumi/.cache/image-search-verification/local-revised-desktop-result.png` | 1440 × 1024 |
+
+Source images were downsampled to the matching CSS viewport. Aspect ratio differences are below 0.1%. Each combined input places the source on the left and the rendered implementation on the right. Full-view comparisons were opened and inspected: `.cache/image-search-verification/compare-mobile-upload.png`, `compare-mobile-result.png` and `compare-desktop-result.png`. The result typography, icons, links and source attribution were also inspected in `compare-desktop-focus.png`. All evidence paths in this section refer to the current managed checkout; generated images, captures and response artifacts are local evidence, not shipped application assets.
+
+Intentional differences: image mode replaces the text form rather than duplicating it; the mobile result keeps the selected mode visible and collapses the introductory heading. The original logo, screenshot bytes and Lucide icons are used instead of generated approximations. Typography and compact pill controls follow the site's existing font stack and tokens; the generated concept's oversized desktop lettering and glossy button treatment are not new global styles. Format/size and upload disclosure remain visible before submission, then yield space to the mobile result. The filename and explicit Bangumi attribution are additions for clarity.
+
+### Findings and comparison history
+
+- **P2 — Mobile result action overlapped the persistent Dock.** The first live browser capture, `.cache/image-search-verification/local-mobile-result.png`, placed the primary action partly behind navigation at 390 × 844. The compact source result shows both actions above navigation. Repeated upload instructions consumed space after recognition. The mobile result now hides those instructions, removes the file-row bottom margin and uses a 20px body gap. The revised capture and combined comparison show the primary action from y=666.375 to y=714.375, above the Dock at y=764. The secondary Bangumi link is also visible. The 48px primary action receives pointer hits in the inspected responsive layouts.
+
+No actionable P0, P1 or P2 issue remains in the inspected states.
+
+### Required fidelity surfaces
+
+- **Fonts and typography:** Existing system/CJK fallback stack is retained. The result title is 26px on mobile and up to 36px on desktop; muted original names and metadata are 15px, with a 12px attribution. Title, original name, metadata and roles form a readable hierarchy. Long titles wrap, filenames truncate, and role names wrap without hiding links. The concept's raster lettering is not treated as a downloadable font.
+- **Spacing and layout rhythm:** Mobile stacks preview and result with 16px page gutters and full-width primary actions. Desktop uses a bounded two-column image/result layout and a subtle divider. Combined comparisons show the intended content order and grouping. Screenshots at 320, 390, 768 and 1440 CSS pixels show no visible horizontal overflow; document width equals viewport width in measured checks at 320, 390 and 768px. Actions remain reachable above the persistent Dock after scrolling where needed.
+- **Colors and tokens:** Existing graphite canvas, teal selected/primary state, muted text and subtle borders are reused. Loading, success and errors retain semantic colors, and focus indicators use the brand token. No new decorative artwork or theme is introduced.
+- **Image quality and asset fidelity:** The supplied real JPEG is previewed without cropping using `object-fit: contain`. The existing raster logo is reused. Candidate covers come from Bangumi through the existing image proxy. Standard UI icons use the installed Lucide library. No placeholder or generated image is submitted to recognition or shown as evidence of recognition.
+- **Copy and content:** Chinese UI labels are concise. Actual results display `可塑性记忆`, original work `プラスティック・メモリーズ`, 2015 / TV / 13 episodes, and linked character `艾拉`. Chinese work names come from `name_cn`; Chinese role names come from character infobox fields. Missing names are explicitly labeled; candidate seasons require user selection. Loading text describes the combined recognition/matching request without simulated percentages or phases.
+
+### Interaction and runtime verification
+
+The browser switched from text search to image mode, selected the public sample, confirmed no upload occurred before pressing Start, then completed one real multipart request. The revised local run returned HTTP 200 in 4.995 seconds, subject 114685 and character 29362. It followed the site's subject link, waited for the real detail heading, returned to the retained screenshot/result, and switched between search modes without another recognition request. The 320px and 768px result actions passed pointer hit tests. Browser console errors, page errors and transport failures were empty. Evidence: `.cache/image-search-verification/local-revised-api-result.json` and `local-revised-browser-checks.json`.
+
+Chromium cannot write its NSS database under this sandbox's read-only home. HTTPS requests used Node's environment-proxied transport with CA verification and live response bytes. No TLS bypass, response fixtures, fabricated recognition, private account session or production data write was used in this browser verification.
+
+Validation: 394 Vitest tests in 49 files, 26 deployment-tool tests, typecheck and production build passed. The final mobile CSS correction was rebuilt and verified in the browser. Targeted API/UI tests cover binary upload preservation, invalid/oversized files, explicit submission, duplicate suppression, provider quota errors, 403 classification, missing Chinese names, aliases, ambiguous roles, candidate seasons and Bangumi failure.
+
+### Implementation checklist and follow-up
+
+- Search mode entry, manual upload, preview, Chinese results, candidate selection, existing detail navigation, retry and empty/error states are implemented.
+- Local real browser flow, responsive screenshots, console checks and source/implementation comparisons passed.
+- Production rollout and a live-origin browser upload are the remaining delivery checks, separate from this local design QA result.
+- Coverage evidence is one public anime screenshot. Broader recognition accuracy and rare character aliases remain service/data dependent; the UI does not claim a measured accuracy rate or unlimited quota.

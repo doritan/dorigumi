@@ -7,6 +7,7 @@ import { SearchPage } from "./SearchPage";
 
 vi.mock("../api/client", () => ({
   searchAnime: vi.fn(),
+  searchAnimeImage: vi.fn(),
 }));
 
 const searchAnimeMock = vi.mocked(searchAnime);
