@@ -142,5 +142,13 @@ Validation: 394 Vitest tests in 49 files, 26 deployment-tool tests, typecheck an
 
 - Search mode entry, manual upload, preview, Chinese results, candidate selection, existing detail navigation, retry and empty/error states are implemented.
 - Local real browser flow, responsive screenshots, console checks and source/implementation comparisons passed.
-- Production rollout and a live-origin browser upload are the remaining delivery checks, separate from this local design QA result.
+- Production rollout and upload verification passed as recorded below, completing the delivery checks.
 - Coverage evidence is one public anime screenshot. Broader recognition accuracy and rare character aliases remain service/data dependent; the UI does not claim a measured accuracy rate or unlimited quota.
+
+### Production verification
+
+Commit `c974fa3ec4ec5be33e00e4387f5f1c717ea6708c` deployed successfully in [Deploy Dorigumi run 37478168335](https://github.com/doritan/dorigumi/actions/runs/37478168335). The public image-search page, new versioned JavaScript and stylesheet returned HTTP 200 with their expected MIME types; invalid upload input returned the expected Chinese HTTP 400 response. A direct production upload of all 44,446 sample JPEG bytes returned HTTP 200 in 3.628 seconds, with subject `可塑性记忆` / 114685 and character `艾拉` / 29362.
+
+The first browser attempt using Playwright/CDP HTTPS interception omitted the file content from its multipart body; production correctly rejected the empty file. For the final browser verification, a local HTTP transport forwarded the browser's complete multipart bytes to `https://anime.dorigumi.com` using Node's CA-verified HTTPS fetch. It served the actual production HTML, assets and API responses, with no local application, response fixtures or substituted recognition data. The forwarded multipart request was 44,636 bytes including its boundary/header overhead and returned HTTP 200 in 3.690 seconds.
+
+That browser run entered from the site's top search button, selected image mode, previewed without uploading, and completed exactly one recognition request. Chinese work/role names and both Bangumi links matched the actual response. Detail navigation, return to the retained result, search-mode switching, responsive pointer checks and console checks all passed. Final evidence is `.cache/image-search-verification/production-final-api-result.json`, `production-final-browser-checks.json`, `production-final-mobile-result.png` and `production-final-desktop-result.png`. The final production mobile and desktop result screenshots were visually inspected; their SHA-256 hashes equal the accepted local QA captures. No JavaScript errors, transport failures or measured horizontal overflow appeared in the final run. The feature is available at [anime.dorigumi.com/search?mode=image](https://anime.dorigumi.com/search?mode=image).
