@@ -39,6 +39,29 @@ describe("Node server adapter", () => {
     expect(body.data.map((group) => group.sourceId)).toEqual(["age", "dmbus", "yhdm", "sotvla"]);
   });
 
+  it("resolves published SOTVLA HLS media through the public API without upstream re-parsing", async () => {
+    const episodeUrl = "https://www.sotvla.cc/play.php?api_id=9&vod_id=13595&src=0&ep=0";
+    const iframeUrl = "https://ppl.sotvla6.cc/?url=published-media";
+    const videoUrl = "https://cdn.example.test:65/episode/index.m3u8";
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      if (String(input) === episodeUrl) return htmlResponse(`<iframe id="play-player-iframe" src="${iframeUrl}"></iframe>`);
+      if (String(input) === iframeUrl) return htmlResponse(`<script>const playerConfig = { videoUrl: "${videoUrl}" };</script>`);
+      throw new Error("The published media must not be sent to the failing resolve API");
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const params = new URLSearchParams({ sourceId: "sotvla", episodeUrl });
+    const response = await handleRequest(new Request(`http://dorigumi.test/api/video-sources/resolve?${params}`));
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ data: {
+      kind: "video", pageUrl: episodeUrl, videoUrl,
+      proxyUrl: expect.stringContaining("/api/video-sources/proxy?"),
+      headers: { referer: "https://ppl.sotvla6.cc/" }
+    } });
+    expect(fetchMock.mock.calls.map(([input]) => String(input))).toEqual([episodeUrl, iframeUrl]);
+  });
+
   it("routes invite-backed registration requests", async () => {
     const response = await handleRequest(
       new Request("http://dorigumi.test/api/auth/register", {

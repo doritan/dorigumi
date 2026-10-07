@@ -429,6 +429,61 @@ describe("videoSources", () => {
     ]);
   });
 
+  it.each([
+    "https://cdn.example.test:65/episode/index.m3u8?quality=hd&part=1",
+    "https://cdn.example.test/episode/video.mp4"
+  ])("plays a published SOTVLA media URL without requiring its resolve API: %s", async (videoUrl) => {
+    const episodeUrl = "https://www.sotvla.cc/play.php?api_id=9&vod_id=13595&src=0&ep=0";
+    const iframeUrl = "https://ppl.sotvla6.cc/?url=published-media";
+    const escapedUrl = videoUrl.replace(/\//g, "\\/").replace(/&/g, "&amp;");
+    const fetcher = vi.fn(async (input: RequestInfo | URL) => {
+      if (String(input) === episodeUrl) {
+        return new Response(`<iframe id="play-player-iframe" src="${iframeUrl}"></iframe>`);
+      }
+      if (String(input) === iframeUrl) {
+        return new Response(`<script>const playerConfig = { videoUrl: "${escapedUrl}" };</script>`);
+      }
+      throw new Error("The published media must not be sent to the failing resolve API");
+    });
+
+    const resolution = await resolveVideoEpisodeForPlayback("sotvla", episodeUrl, fetcher as typeof fetch);
+
+    expect(resolution).toMatchObject({ kind: "video", pageUrl: episodeUrl, videoUrl,
+      headers: { referer: "https://ppl.sotvla6.cc/" } });
+    if (videoUrl.includes(".m3u8")) {
+      expect(resolution).toHaveProperty("proxyUrl", expect.stringContaining("/api/video-sources/proxy?"));
+    }
+    expect(fetcher.mock.calls.map(([input]) => String(input))).toEqual([episodeUrl, iframeUrl]);
+  });
+
+  it.each([
+    "http://127.0.0.1/private.m3u8",
+    "https://[::1]/private.mp4",
+    "https://user:password@cdn.example.test/private.m3u8",
+    "javascript:alert('video.mp4')",
+    "https://cdn.example.test/player.html?url=index.m3u8"
+  ])("keeps unsafe or non-media SOTVLA inputs on the existing resolve path: %s", async (videoUrl) => {
+    const episodeUrl = "https://www.sotvla.cc/play.php?api_id=9&vod_id=13595&src=0&ep=0";
+    const iframeUrl = "https://ppl.sotvla6.cc/?url=player-input";
+    const apiUrl = "https://ppl.sotvla6.cc/api/resolve.php?token=public-player-token";
+    const resolvedUrl = "https://cdn.example.test/resolved/index.m3u8";
+    const fetcher = vi.fn(async (input: RequestInfo | URL) => {
+      if (String(input) === episodeUrl) {
+        return new Response(`<iframe id="play-player-iframe" src="${iframeUrl}"></iframe>`);
+      }
+      if (String(input) === iframeUrl) {
+        return new Response(`<script>const playerConfig = { videoUrl: "${videoUrl}", apiToken: "public-player-token" };</script>`);
+      }
+      if (String(input) === apiUrl) return Response.json({ code: 200, url: resolvedUrl });
+      throw new Error("Unexpected request");
+    });
+
+    await expect(resolveSotvlaPlayback(episodeUrl, fetcher as typeof fetch)).resolves.toMatchObject({
+      kind: "video", videoUrl: resolvedUrl
+    });
+    expect(fetcher.mock.calls.map(([input]) => String(input))).toEqual([episodeUrl, iframeUrl, apiUrl]);
+  });
+
   it("keeps the replacement sources and YHDM in source order", async () => {
     const requestedUrls: string[] = [];
     const fetcher = async (url: RequestInfo | URL) => {

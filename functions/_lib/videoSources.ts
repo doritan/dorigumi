@@ -795,6 +795,22 @@ function sotvlaPlayerApiToken(html: string): string {
   return htmlDecode(token);
 }
 
+function sotvlaPlayerDirectVideoUrl(html: string): string | undefined {
+  const value = html.match(/\bvideoUrl\s*:\s*(["'])(.*?)\1/)?.[2];
+  if (!value) return undefined;
+
+  let url: URL;
+  try {
+    url = new URL(htmlDecode(value));
+  } catch {
+    return undefined;
+  }
+  if (!isSafeProxyResourceUrl(url) || url.username || url.password || !/\.(?:m3u8|mp4)$/i.test(url.pathname)) {
+    return undefined;
+  }
+  return url.toString();
+}
+
 export function parseSotvlaResolvedPlayback(payload: unknown, pageUrl: string): VideoPlaybackResolution {
   const record = asRecord(payload);
   const code = readNumberField(record, "code");
@@ -827,6 +843,10 @@ export async function resolveSotvlaPlayback(episodeUrl: string, fetcher: FetchLi
     },
     redirect: "follow"
   });
+  const directVideoUrl = sotvlaPlayerDirectVideoUrl(playerHtml);
+  if (directVideoUrl) {
+    return parseSotvlaResolvedPlayback({ code: 200, url: directVideoUrl }, episodeUrl);
+  }
   const token = sotvlaPlayerApiToken(playerHtml);
   const payload = await fetchJsonValue(fetcher, `${SOTVLA_PLAYER_ORIGIN}/api/resolve.php?token=${encodeURIComponent(token)}`, {
     headers: {
