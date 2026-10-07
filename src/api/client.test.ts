@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { getRecommendations, getSchedule, searchAnimeImage } from "./client";
+import { getCatalogPage, getRecommendations, getSchedule, searchAnimeImage } from "./client";
 
 describe("API client", () => {
   afterEach(() => {
@@ -26,6 +26,17 @@ describe("API client", () => {
     await getRecommendations(24, 24);
 
     expect(fetchMock).toHaveBeenCalledWith("/api/recommendations?offset=24&limit=24", { cache: "no-store" });
+  });
+
+  it("stops catalog polling immediately when navigation aborts the request", async () => {
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(Response.json({ progress: { loaded: 100, total: 200 } }, { status: 202 }));
+    const controller = new AbortController();
+    const reason = new Error("navigation");
+    await expect(getCatalogPage({ sort: "heat", order: "desc", tag: "科幻 & 冒险" }, controller.signal,
+      () => controller.abort(reason))).rejects.toBe(reason);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const url = new URL(String(fetchMock.mock.calls[0][0]), "https://test.local");
+    expect(url.searchParams.get("tag")).toBe("科幻 & 冒险");
   });
 
   it("bypasses browser cache for API requests", async () => {

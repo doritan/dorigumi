@@ -75,11 +75,12 @@ export function resetScheduleCacheForTests() {
 export const onRequestGet: PagesFunction<{ BANGUMI_TOKEN?: string }> = async ({ request, env }) => {
   const weekday = Number(readSearchParam(request, "weekday"));
   const sort = normalizeSort(readSearchParam(request, "sort"));
+  const order = readSearchParam(request, "order") === "asc" ? "asc" : "desc";
 
   try {
     const normalized = (await loadSchedule(env)).map((day) => ({
       ...day,
-      items: sortAnimeCards(day.items, sort)
+      items: sortAnimeCards(day.items, sort, order)
     }));
 
     const filtered = weekday ? normalized.filter((day) => day.weekday.id === weekday) : normalized;

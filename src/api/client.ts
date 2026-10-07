@@ -1,4 +1,4 @@
-import type { AnimeCard, AnimeDetail, ScheduleDay, SortMode } from "../types/anime";
+import type { AnimeCard, AnimeDetail, CatalogPage, ScheduleDay, SortMode, SortOrder } from "../types/anime";
 import type { VideoEpisodeSource, VideoPlaybackResolution, VideoSourceGroup, VideoSourceId } from "../types/video";
 import type { ImageSearchResult } from "../types/imageSearch";
 
@@ -16,15 +16,51 @@ export function getRecommendations(offset = 0, limit = 24): Promise<AnimeCard[]>
   return getJson<AnimeCard[]>(`/api/recommendations?${params}`);
 }
 
-export function searchAnime(q: string, sort: SortMode): Promise<AnimeCard[]> {
-  const params = new URLSearchParams({ q, sort });
+export function searchAnime(q: string, sort: SortMode, order: SortOrder = "desc"): Promise<AnimeCard[]> {
+  const params = new URLSearchParams({ q, sort, order });
   return getJson<AnimeCard[]>(`/api/search?${params}`);
 }
 
-export function getSchedule(weekday: number | null, sort: SortMode): Promise<ScheduleDay[]> {
+export function getSchedule(weekday: number | null, sort: SortMode, order: SortOrder = "desc"): Promise<ScheduleDay[]> {
   const params = new URLSearchParams({ sort });
+  if (order === "asc") params.set("order", order);
   if (weekday !== null) params.set("weekday", String(weekday));
   return getJson<ScheduleDay[]>(`/api/schedule?${params}`);
+}
+
+export type CatalogQuery = {
+  sort: "heat" | "score";
+  order: SortOrder;
+  tag?: string;
+  q?: string;
+  offset?: number;
+  snapshot?: number;
+};
+
+function waitForCatalog(signal: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    signal.throwIfAborted();
+    const abort = () => { clearTimeout(timer); reject(signal.reason); };
+    const timer = setTimeout(() => { signal.removeEventListener("abort", abort); resolve(); }, 1000);
+    signal.addEventListener("abort", abort, { once: true });
+  });
+}
+
+export async function getCatalogPage(query: CatalogQuery, signal: AbortSignal,
+  onProgress?: (progress: { loaded: number; total: number }) => void): Promise<CatalogPage> {
+  const params = new URLSearchParams({ sort: query.sort, order: query.order, offset: String(query.offset ?? 0), limit: "24", retry: "1" });
+  if (query.tag) params.set("tag", query.tag);
+  if (query.q) params.set("q", query.q);
+  if (query.snapshot) params.set("snapshot", String(query.snapshot));
+  for (;;) {
+    const response = await fetch(`/api/catalog?${params}`, { cache: "no-store", signal });
+    if (!response.ok) throw new Error("番剧列表加载失败");
+    if (response.status !== 202) return response.json() as Promise<CatalogPage>;
+    const pending = await response.json() as { progress: { loaded: number; total: number } };
+    onProgress?.(pending.progress);
+    params.delete("retry");
+    await waitForCatalog(signal);
+  }
 }
 
 export function getSubject(id: string): Promise<AnimeDetail> {

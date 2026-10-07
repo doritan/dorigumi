@@ -1,6 +1,6 @@
-import { Check, SlidersHorizontal, X } from "lucide-react";
+import { ArrowDown, ArrowUp, SlidersHorizontal, X } from "lucide-react";
 import { useEffect, useId, useState } from "react";
-import type { SortMode } from "../types/anime";
+import type { SortMode, SortOrder } from "../types/anime";
 
 const labels: Record<SortMode, string> = {
   match: "匹配程度",
@@ -10,7 +10,12 @@ const labels: Record<SortMode, string> = {
 
 const options: SortMode[] = ["match", "heat", "score"];
 
-export function SortButton({ value, onChange }: { value: SortMode; onChange: (value: SortMode) => void }) {
+export function SortButton({ value, order = "desc", onChange, modes = options }: {
+  value: SortMode;
+  order?: SortOrder;
+  onChange: (value: SortMode, order: SortOrder) => void;
+  modes?: readonly SortMode[];
+}) {
   const [open, setOpen] = useState(false);
   const panelId = useId();
 
@@ -26,16 +31,20 @@ export function SortButton({ value, onChange }: { value: SortMode; onChange: (va
   }, [open]);
 
   function choose(nextValue: SortMode) {
-    if (nextValue !== value) onChange(nextValue);
+    const nextOrder = nextValue === value && order === "desc" ? "asc" : "desc";
+    onChange(nextValue, nextOrder);
     setOpen(false);
   }
+
+  const orderLabel = order === "desc" ? "从高到低" : "从低到高";
+  const DirectionIcon = order === "desc" ? ArrowDown : ArrowUp;
 
   return (
     <div className={`sort-control${open ? " is-open" : ""}`}>
       <button
         type="button"
         className="sort-trigger"
-        aria-label={`排序 ${labels[value]}`}
+        aria-label={`排序 ${labels[value]} ${orderLabel}`}
         aria-haspopup="dialog"
         aria-expanded={open}
         aria-controls={panelId}
@@ -43,7 +52,7 @@ export function SortButton({ value, onChange }: { value: SortMode; onChange: (va
       >
         <SlidersHorizontal size={16} aria-hidden="true" />
         <span>排序</span>
-        <strong>{labels[value]}</strong>
+        <strong>{labels[value]} <span className="sort-direction" aria-hidden="true">{order === "desc" ? "↓" : "↑"}</span></strong>
       </button>
       {open ? (
         <>
@@ -60,8 +69,9 @@ export function SortButton({ value, onChange }: { value: SortMode; onChange: (va
                 <X size={18} aria-hidden="true" />
               </button>
             </div>
+            <p className="sort-sheet__hint">再次点击已选项，切换升降序</p>
             <div className="sort-options" role="listbox" aria-label="排序方式">
-              {options.map((option) => {
+              {modes.map((option) => {
                 const selected = option === value;
                 return (
                   <button
@@ -69,11 +79,12 @@ export function SortButton({ value, onChange }: { value: SortMode; onChange: (va
                     type="button"
                     role="option"
                     aria-selected={selected}
+                    aria-label={selected ? `${labels[option]} ${orderLabel}` : labels[option]}
                     className="sort-option"
                     onClick={() => choose(option)}
                   >
                     <span>{labels[option]}</span>
-                    {selected ? <Check size={18} aria-hidden="true" /> : null}
+                    {selected ? <DirectionIcon size={18} aria-hidden="true" /> : null}
                   </button>
                 );
               })}

@@ -17,6 +17,15 @@ describe("Bangumi sorting", () => {
     expect(sortAnimeCards(cards, "score").map((card) => card.id)).toEqual([1, 3, 2]);
   });
 
+  it("sorts ascending without moving unrated or missing values to the front", () => {
+    const expanded = [...cards, { id: 4, title: "Unknown", originalTitle: "", cover: "", tags: [] },
+      { id: 5, title: "Unrated", originalTitle: "", cover: "", tags: [], score: 0 }];
+    expect(sortAnimeCards(expanded, "score", "asc").map((card) => card.id)).toEqual([2, 3, 1, 4, 5]);
+    expect(sortAnimeCards(expanded, "score", "desc").map((card) => card.id)).toEqual([1, 3, 2, 4, 5]);
+    expect(sortAnimeCards(cards, "heat", "asc").map((card) => card.id)).toEqual([1, 3, 2]);
+    expect(sortAnimeCards(cards, "match", "asc").map((card) => card.id)).toEqual([3, 2, 1]);
+  });
+
   it("keeps match order unchanged", () => {
     expect(sortAnimeCards(cards, "match").map((card) => card.id)).toEqual([1, 2, 3]);
   });

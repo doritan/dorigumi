@@ -1,15 +1,16 @@
 import "@testing-library/jest-dom/vitest";
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { getRecommendations } from "../api/client";
+import { getCatalogPage, getRecommendations } from "../api/client";
 import type { AnimeCard as AnimeCardType } from "../types/anime";
 import { HomePage } from "./HomePage";
 
 vi.mock("../contexts/AuthContext", () => ({ useAuth: () => ({ status: "anonymous", user: null }) }));
 
 vi.mock("../api/client", () => ({
-  getRecommendations: vi.fn()
+  getRecommendations: vi.fn(),
+  getCatalogPage: vi.fn()
 }));
 
 const getRecommendationsMock = vi.mocked(getRecommendations);
@@ -44,6 +45,26 @@ describe("HomePage", () => {
     }
 
     vi.stubGlobal("IntersectionObserver", MockIntersectionObserver);
+  });
+
+  it("switches from recommendations to the complete catalog and reverses score in the menu", async () => {
+    getRecommendationsMock.mockResolvedValue([anime(1)]);
+    vi.mocked(getCatalogPage).mockResolvedValue({ data: [anime(2)], total: 1, offset: 0, updatedAt: 1 });
+    render(<MemoryRouter><HomePage /></MemoryRouter>);
+    await screen.findByText("Recommendation 1");
+    fireEvent.click(screen.getByRole("button", { name: "全部" }));
+    expect(await screen.findByText("Recommendation 2")).toBeInTheDocument();
+    expect(screen.queryByText("Recommendation 1")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "排序 热度 从高到低" }));
+    fireEvent.click(screen.getByRole("option", { name: "评分" }));
+    await waitFor(() => expect(getCatalogPage).toHaveBeenLastCalledWith(
+      { sort: "score", order: "desc", tag: "", q: "" }, expect.any(AbortSignal), expect.any(Function)));
+    fireEvent.click(screen.getByRole("button", { name: "排序 评分 从高到低" }));
+    fireEvent.click(screen.getByRole("option", { name: "评分 从高到低" }));
+    await waitFor(() => expect(getCatalogPage).toHaveBeenLastCalledWith(
+      { sort: "score", order: "asc", tag: "", q: "" }, expect.any(AbortSignal), expect.any(Function)));
+    fireEvent.click(screen.getByRole("button", { name: "推荐" }));
+    expect(await screen.findByText("Recommendation 1")).toBeInTheDocument();
   });
 
   afterEach(() => {

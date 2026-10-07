@@ -276,6 +276,17 @@ describe("Bangumi API routes", () => {
     expect(response.headers.get("cache-control")).toBe("public, max-age=300");
   });
 
+  it("sorts returned keyword matches ascending while keeping unrated matches last", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(Response.json({ total: 50, limit: 20, data: [
+      { id: 50, rating: { score: 9 } }, { id: 3, rating: { score: 0 } },
+      { id: 2, rating: { score: 4 } }, { id: 1, rating: { score: 3 } }
+    ] }));
+    vi.stubGlobal("fetch", fetchMock);
+    const response = await searchRoute({ request: new Request("https://test.local/api/search?q=test&sort=score&order=asc"), env: {} } as Parameters<typeof searchRoute>[0]);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(await response.json()).toMatchObject({ data: [{ id: 1 }, { id: 2 }, { id: 50 }, { id: 3 }] });
+  });
+
   it("normalizes schedule days and filters by weekday", async () => {
     mockBangumiFetch([
       {

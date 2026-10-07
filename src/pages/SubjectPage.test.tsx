@@ -1,6 +1,6 @@
 import "@testing-library/jest-dom/vitest";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { getSubject, searchVideoResources } from "../api/client";
 import { useAuth } from "../contexts/AuthContext";
@@ -72,6 +72,29 @@ function subjectFixture() {
 }
 
 describe("SubjectPage", () => {
+  it("confirms tag search, preserves cancellation, and navigates to exact tag results", async () => {
+    const tag = "科幻 & 冒险";
+    getSubjectMock.mockResolvedValue({ ...subjectFixture(), tags: [tag] });
+    function SearchDestination() {
+      const location = useLocation();
+      const params = new URLSearchParams(location.search);
+      return <p>{`${params.get("tag")}|${params.get("sort")}|${params.get("order")}`}</p>;
+    }
+    render(<MemoryRouter initialEntries={["/subject/42"]}><Routes>
+      <Route path="/subject/:id" element={<SubjectPage />} />
+      <Route path="/search" element={<SearchDestination />} />
+    </Routes></MemoryRouter>);
+    const tagButton = await screen.findByRole("button", { name: `搜索标签 ${tag}` });
+    tagButton.focus();
+    fireEvent.click(tagButton);
+    expect(screen.getByRole("dialog", { name: "搜索此标签？" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "取消" }));
+    expect(screen.queryByRole("dialog", { name: "搜索此标签？" })).not.toBeInTheDocument();
+    expect(tagButton).toHaveFocus();
+    fireEvent.click(tagButton);
+    fireEvent.click(screen.getByRole("button", { name: "搜索标签" }));
+    expect(await screen.findByText(`${tag}|heat|desc`)).toBeInTheDocument();
+  });
   it("keeps details visible during an episode outage and retries successfully", async () => {
     getSubjectMock.mockResolvedValueOnce({ ...subjectFixture(), episodes: [], episodesUnavailable: true })
       .mockResolvedValueOnce(subjectFixture());
@@ -513,7 +536,7 @@ describe("SubjectPage", () => {
 
     expect(await screen.findByText("测试番剧")).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: "多选" }));
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "多选" })); });
     fireEvent.click(screen.getByRole("button", { name: /1\./ }));
 
     expect(screen.queryByText("第 1 集")).not.toBeInTheDocument();

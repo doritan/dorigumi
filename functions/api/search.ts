@@ -11,6 +11,7 @@ function normalizeSort(value: string): SortMode {
 export const onRequestGet: PagesFunction<{ BANGUMI_TOKEN?: string }> = async ({ request, env }) => {
   const q = readSearchParam(request, "q");
   const sort = normalizeSort(readSearchParam(request, "sort"));
+  const order = readSearchParam(request, "order") === "asc" ? "asc" : "desc";
 
   if (!q) {
     return json({ data: [] }, { headers: cacheHeaders(300) });
@@ -30,7 +31,7 @@ export const onRequestGet: PagesFunction<{ BANGUMI_TOKEN?: string }> = async ({ 
       },
       env
     );
-    const items = sortAnimeCards(asPagedData(raw).map(normalizeSubject), sort);
+    const items = sortAnimeCards(asPagedData(raw).map(normalizeSubject), sort, order);
     return json({ data: items }, { headers: cacheHeaders(300) });
   } catch {
     return apiError("搜索失败，请稍后重试。", 502);

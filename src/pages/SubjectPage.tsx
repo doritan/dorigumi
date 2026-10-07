@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState, type MouseEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type MouseEvent } from "react";
 import { ArrowLeft, Play } from "lucide-react";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 import { getSubject, searchVideoResources } from "../api/client";
 import { StateBlock } from "../components/StateBlock";
 import { SubjectSummary } from "../components/SubjectSummary";
 import { FollowStatusSheet } from "../components/FollowStatusSheet";
+import { TagSearchDialog } from "../components/TagSearchDialog";
 import { SourceResourceButton } from "../components/SourceResourceButton";
 import { getLastSubjectPlayback, type PlaybackProgress } from "../lib/playback/progressService";
 import { useAuth } from "../contexts/AuthContext";
@@ -108,6 +109,9 @@ export function SubjectPage() {
   const auth = useAuth();
   const [userState, setUserState] = useState<LocalSubjectUserState>(() => emptySubjectUserState());
   const [sheet, setSheet] = useState<SheetState>(null);
+  const [searchTag, setSearchTag] = useState<string | null>(null);
+  const closeTagSearch = useCallback(() => setSearchTag(null), []);
+  useEffect(closeTagSearch, [id, closeTagSearch]);
   const [playbackIntent, setPlaybackIntent] = useState<PlaybackIntent | null>(null);
   const [sourceGroups, setSourceGroups] = useState<VideoSourceGroup[]>([]);
   const [sourceStatus, setSourceStatus] = useState<SourcePickerStatus>("idle");
@@ -643,7 +647,7 @@ export function SubjectPage() {
           <h2>标签</h2>
           <div className="tag-list">
             {tags.map((tag) => (
-              <span key={tag}>{tag}</span>
+              <button type="button" key={tag} aria-label={`搜索标签 ${tag}`} onClick={() => setSearchTag(tag)}>{tag}</button>
             ))}
           </div>
         </section>
@@ -731,6 +735,11 @@ export function SubjectPage() {
           </div>
         </div>
       ) : null}
+
+      {searchTag ? <TagSearchDialog tag={searchTag} onClose={closeTagSearch} onConfirm={() => {
+        const params = new URLSearchParams({ tag: searchTag, sort: "heat", order: "desc" });
+        navigate(`/search?${params}`);
+      }} /> : null}
 
       {playbackIntent ? (
         <div className="sheet-backdrop" onClick={handleSourcePickerBackdropClick}>

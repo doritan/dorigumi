@@ -1,13 +1,58 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { getRecommendations } from "../api/client";
 import { AnimeCard } from "../components/AnimeCard";
 import { StateBlock } from "../components/StateBlock";
 import { RecentPlayback } from "../components/RecentPlayback";
-import type { AnimeCard as AnimeCardType } from "../types/anime";
+import { CatalogResults } from "../components/CatalogResults";
+import { SortButton } from "../components/SortButton";
+import type { AnimeCard as AnimeCardType, SortMode, SortOrder } from "../types/anime";
 
 const PAGE_SIZE = 24;
 
 export function HomePage() {
+  const [params, setParams] = useSearchParams();
+  const all = params.get("view") === "all";
+  const sort = params.get("sort") === "score" ? "score" : "heat";
+  const order = params.get("order") === "asc" ? "asc" : "desc";
+
+  function changeSort(mode: SortMode, direction: SortOrder) {
+    setParams((previous) => {
+      const next = new URLSearchParams(previous);
+      next.set("sort", mode);
+      next.set("order", direction);
+      return next;
+    });
+  }
+
+  return (
+    <main className="page-stack">
+      <RecentPlayback />
+      <header className="page-heading">
+        <div className="browse-heading">
+          <h1>{all ? "全部番剧" : "推荐"}</h1>
+          <div className="browse-mode-switch" role="group" aria-label="番剧浏览方式">
+            {[["recommend", "推荐"], ["all", "全部"]].map(([mode, label]) => (
+              <button type="button" key={mode} aria-pressed={(mode === "all") === all} onClick={() => setParams((previous) => {
+                const next = new URLSearchParams(previous);
+                if (mode === "all") next.set("view", "all");
+                else next.delete("view");
+                return next;
+              })}>{label}</button>
+            ))}
+          </div>
+        </div>
+        <p>{all ? "按热度和评分，发现更多番剧" : "当前热门番剧"}</p>
+      </header>
+      {all ? <>
+        <CatalogResults sort={sort} order={order} />
+        <SortButton value={sort} order={order} modes={["heat", "score"]} onChange={changeSort} />
+      </> : <RecommendationResults />}
+    </main>
+  );
+}
+
+function RecommendationResults() {
   const [items, setItems] = useState<AnimeCardType[]>([]);
   const [status, setStatus] = useState<"loading" | "success" | "error">("loading");
   const [isLoadingMore, setIsLoadingMore] = useState(false);
@@ -77,12 +122,7 @@ export function HomePage() {
   }, [hasMore, loadMore, status]);
 
   return (
-    <main className="page-stack">
-      <RecentPlayback />
-      <header className="page-heading">
-        <h1>推荐</h1>
-        <p>当前热门番剧</p>
-      </header>
+    <>
       {status === "loading" ? <StateBlock title="加载中" detail="正在获取推荐番剧" /> : null}
       {status === "error" ? <StateBlock title="加载失败，请重试" detail="Bangumi 数据暂时不可用" /> : null}
       <section className="anime-grid">
@@ -97,6 +137,6 @@ export function HomePage() {
           加载失败，点击重试
         </button>
       ) : null}
-    </main>
+    </>
   );
 }

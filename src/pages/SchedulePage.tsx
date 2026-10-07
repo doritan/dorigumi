@@ -4,7 +4,7 @@ import { AnimeCard } from "../components/AnimeCard";
 import { SortButton } from "../components/SortButton";
 import { StateBlock } from "../components/StateBlock";
 import { useAsyncResource } from "../hooks/useAsyncResource";
-import type { SortMode } from "../types/anime";
+import type { SortMode, SortOrder } from "../types/anime";
 
 const weekdays = [
   { id: 1, label: "周一" },
@@ -20,7 +20,8 @@ export function SchedulePage() {
   const today = new Date().getDay() || 7;
   const [weekday, setWeekday] = useState(today);
   const [sort, setSort] = useState<SortMode>("heat");
-  const state = useAsyncResource(() => getSchedule(weekday, sort), [weekday, sort]);
+  const [order, setOrder] = useState<SortOrder>("desc");
+  const state = useAsyncResource(() => getSchedule(weekday, sort, order), [weekday, sort, order]);
   const items = state.status === "success" ? state.data[0]?.items ?? [] : [];
 
   return (
@@ -52,7 +53,7 @@ export function SchedulePage() {
           ))}
         </section>
       ) : null}
-      <SortButton value={sort} onChange={setSort} />
+      <SortButton value={sort} order={order} onChange={(mode, direction) => { setSort(mode); setOrder(direction); }} />
     </main>
   );
 }

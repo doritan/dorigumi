@@ -22,6 +22,7 @@ import { MAX_IMAGE_SEARCH_REQUEST_BYTES } from "../src/types/imageSearch";
 import { downloadManager } from "./downloadManager";
 import { handleDownloadRoute } from "./downloadRoutes";
 import { handleNativePlaybackRoute } from "./nativePlayback";
+import { catalogRoute } from "./catalogCache";
 
 type NodeEnv = {
   BANGUMI_TOKEN?: string;
@@ -75,6 +76,10 @@ async function dispatchApi(request: Request, env: NodeEnv): Promise<Response> {
   const url = new URL(request.url);
   const { method } = request;
   const path = url.pathname.replace(/\/+$/, "") || "/";
+
+  if (method === "GET" && path === "/api/catalog") {
+    return catalogRoute(routeContext(request, env));
+  }
 
   if (method === "GET" && path === "/api/recommendations") {
     return asRouteHandler(recommendationsRoute)(routeContext(request, env));

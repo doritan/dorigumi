@@ -1,4 +1,12 @@
 export type SortMode = "match" | "heat" | "score";
+export type SortOrder = "desc" | "asc";
+
+export type CatalogPage = {
+  data: AnimeCard[];
+  total: number;
+  offset: number;
+  updatedAt: number;
+};
 
 export type AiringStatus = "upcoming" | "airing" | "completed" | "unknown";
 
