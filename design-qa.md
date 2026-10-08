@@ -166,3 +166,18 @@ Local QA used the fixture preview in `.cache/ui-qa/harness` (real app shell and 
 A behaviour script (`flows.mjs`) passed 34/34 checks at each of 320, 390 and 1280px. It covered: home → search entry → type → submit → result → detail overlay → back with the query and first result retained; Enter submit; genre, tag and platform filters with their URL params; single-chip removal; reset; expand and collapse; sort choose, reverse, Escape, backdrop and keyboard Enter; text/image mode switching; error retry; continue-card navigation to its saved watch URL (hit test on the play key lands on the card link); AGE first in the source picker; and subject tag dialog → tag search. Reduced-motion and forced-colors rendering were also checked.
 
 Validation: 447 Vitest tests in 53 files passed with one worker, and typecheck and the production build passed. The deployment-tool Python tests could not run on this Windows host (symlink privilege, `fcntl`, GBK decoding); they are covered by CI on Ubuntu.
+
+### Follow-up: flat buttons site-wide
+
+At the user's request, every button now follows Apple's flat filled, grey and tinted button styles. The gradients, chrome rims, inner highlights and glows are gone. Shared tokens (`--btn-fill`, `--btn-tint`, `--btn-thumb`, `--btn-material`) define the fills:
+
+- **Primary actions** (play, search, confirm, image search): solid Miku teal with dark text; hover lightens the fill.
+- **Secondary actions**, chips, tags, episode buttons, sheet buttons, download actions and icon buttons: translucent grey fills.
+- **Pressed filter chips and the active playback source:** solid teal with dark text.
+- **Selected sort, follow status and selected-condition chips:** teal-tinted.
+- **Segmented controls** (search mode, browse, account and status tabs): a grey track with a solid thumb.
+- **Floating controls** (sort key, back button, multi-select bar, poster follow pill): flat blurred material with a soft shadow.
+
+The selection lamps were removed in favour of these solid fills, so pressed state is carried by fill and contrast, not hue alone. Buttons keep a transparent 1px border so Windows high-contrast mode still draws their edges, and forced colours use a system Highlight rim or outline for pressed, selected and current items. With `prefers-contrast: more`, the grey fills are stronger.
+
+Captures at 320, 390 and 1280px (16 scenarios, `.cache/ui-qa/shots/r3-flat`) kept the baseline's interactive-element list, DOM order and focus order, with no overflow or page errors. The behaviour script again passed 34/34 checks at each width.
