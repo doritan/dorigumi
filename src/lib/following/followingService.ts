@@ -202,6 +202,20 @@ export async function getSubjectUserState(
   };
 }
 
+export async function getWatchedEpisodeIds(
+  client: AppSupabaseClient,
+  userId: string,
+  subjectId: number
+): Promise<Set<number>> {
+  const { data, error } = await client.from("watched_episodes")
+    .select("episode_id")
+    .eq("user_id", userId)
+    .eq("subject_id", subjectId)
+    .order("watched_at", { ascending: false });
+  if (error) throw new Error(WATCHED_LOAD_ERROR);
+  return new Set(((data ?? []) as WatchedEpisodeRow[]).map(row => row.episode_id));
+}
+
 export async function markEpisodeWatched(
   client: AppSupabaseClient,
   userId: string,

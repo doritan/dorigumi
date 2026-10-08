@@ -6,6 +6,7 @@ import {
   getFollowedSubjects,
   getFollowedStatusMap,
   getSubjectUserState,
+  getWatchedEpisodeIds,
   markEpisodeWatched,
   markEpisodesWatched,
   saveFollowedCard,
@@ -340,6 +341,22 @@ describe("followingService", () => {
     expect(watchedUserEq).toHaveBeenCalledWith("user_id", "user-1");
     expect(watchedSubjectEq).toHaveBeenCalledWith("subject_id", 101);
     expect(watchedOrder).toHaveBeenCalledWith("watched_at", { ascending: false });
+  });
+
+  it("loads only watched ids for an already supplied follow and preserves account filters and read errors", async () => {
+    const order = vi.fn().mockResolvedValue({ data: [{ episode_id: 1001 }, { episode_id: 1002 }], error: null });
+    const eq = vi.fn().mockReturnThis();
+    const builder = { eq, order };
+    eq.mockReturnValue(builder);
+    const select = vi.fn().mockReturnValue(builder);
+    const from = vi.fn().mockReturnValue({ select });
+    expect(await getWatchedEpisodeIds(createClient(from), "user-1", 101)).toEqual(new Set([1001, 1002]));
+    expect(from.mock.calls).toEqual([["watched_episodes"]]);
+    expect(select).toHaveBeenCalledWith("episode_id");
+    expect(eq.mock.calls).toEqual([["user_id", "user-1"], ["subject_id", 101]]);
+    expect(order).toHaveBeenCalledWith("watched_at", { ascending: false });
+    order.mockResolvedValueOnce({ data: [], error: new Error("offline") });
+    await expect(getWatchedEpisodeIds(createClient(from), "user-1", 101)).rejects.toThrow("加载观看记录失败");
   });
 
   it("throws user-facing Chinese errors for follow and watched persistence failures", async () => {

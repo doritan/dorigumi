@@ -3,7 +3,7 @@ import type { AnimeDetail, Episode } from "../../types/anime";
 import { VIDEO_SOURCE_CATALOG } from "../../types/video";
 import type { AppSupabaseClient } from "../supabase/client";
 import { getLastSubjectPlayback, progressWatchUrl, type PlaybackProgress } from "../playback/progressService";
-import { getSubjectUserState, type FollowedSubject } from "./followingService";
+import { getWatchedEpisodeIds, type FollowedSubject } from "./followingService";
 
 export type FollowingUpdate = {
   subject: FollowedSubject;
@@ -64,12 +64,12 @@ export async function loadFollowingUpdates(client: AppSupabaseClient, userId: st
     while (isActive() && cursor < watching.length) {
       const subject = watching[cursor++];
       try {
-        const [anime, state, playback] = await Promise.all([
-          getSubject(String(subject.subject_id)), getSubjectUserState(client, userId, subject.subject_id),
+        const [anime, watched, playback] = await Promise.all([
+          getSubject(String(subject.subject_id)), getWatchedEpisodeIds(client, userId, subject.subject_id),
           getLastSubjectPlayback(client, userId, subject.subject_id)
         ]);
         if (anime.episodesUnavailable) throw new Error("Episode dates unavailable");
-        items.push(makeFollowingUpdate(subject, anime, state.watchedEpisodeIds, playback, today));
+        items.push(makeFollowingUpdate(subject, anime, watched, playback, today));
       } catch { failed += 1; }
     }
   }));
