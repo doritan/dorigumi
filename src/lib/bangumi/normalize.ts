@@ -202,6 +202,7 @@ export function normalizeSubject(raw: unknown): AnimeCard {
     originalTitle,
     cover: firstImage(images),
     date: asString(subject.date) ?? asString(subject.air_date),
+    platform: asString(subject.platform),
     score: asNumber(rating.score) ?? asNumber(subject.score),
     rank: asNumber(rating.rank) ?? asNumber(subject.rank),
     heat: collectionHeat(collection) ?? asNumber(subject.collection_total),

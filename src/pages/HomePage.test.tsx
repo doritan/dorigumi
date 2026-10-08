@@ -58,11 +58,11 @@ describe("HomePage", () => {
     fireEvent.click(screen.getByRole("button", { name: "排序 热度 从高到低" }));
     fireEvent.click(screen.getByRole("option", { name: "评分" }));
     await waitFor(() => expect(getCatalogPage).toHaveBeenLastCalledWith(
-      { sort: "score", order: "desc", tag: "", q: "" }, expect.any(AbortSignal), expect.any(Function)));
+      { sort: "score", order: "desc", tag: "", platform: "", q: "" }, expect.any(AbortSignal), expect.any(Function)));
     fireEvent.click(screen.getByRole("button", { name: "排序 评分 从高到低" }));
     fireEvent.click(screen.getByRole("option", { name: "评分 从高到低" }));
     await waitFor(() => expect(getCatalogPage).toHaveBeenLastCalledWith(
-      { sort: "score", order: "asc", tag: "", q: "" }, expect.any(AbortSignal), expect.any(Function)));
+      { sort: "score", order: "asc", tag: "", platform: "", q: "" }, expect.any(AbortSignal), expect.any(Function)));
     fireEvent.click(screen.getByRole("button", { name: "推荐" }));
     expect(await screen.findByText("Recommendation 1")).toBeInTheDocument();
   });

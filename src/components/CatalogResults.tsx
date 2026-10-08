@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { getCatalogPage } from "../api/client";
-import type { AnimeCard as AnimeCardType, SortOrder } from "../types/anime";
+import type { AnimeCard as AnimeCardType, AnimePlatform, SortOrder } from "../types/anime";
 import { AnimeCard } from "./AnimeCard";
 import { StateBlock } from "./StateBlock";
 
-export function CatalogResults({ sort, order, tag = "", query = "", reloadKey = 0 }: {
+export function CatalogResults({ sort, order, tag = "", platform = "", query = "", reloadKey = 0 }: {
   sort: "heat" | "score";
   order: SortOrder;
   tag?: string;
+  platform?: AnimePlatform | "";
   query?: string;
   reloadKey?: number;
 }) {
@@ -25,7 +26,7 @@ export function CatalogResults({ sort, order, tag = "", query = "", reloadKey = 
   const morePending = useRef(false);
   const activeQuery = useRef("");
   const sentinel = useRef<HTMLDivElement>(null);
-  const queryKey = JSON.stringify([sort, order, tag, query, retry, reloadKey]);
+  const queryKey = JSON.stringify([sort, order, tag, platform, query, retry, reloadKey]);
 
   useEffect(() => {
     document.scrollingElement?.scrollTo({ top: 0, behavior: "instant" });
@@ -40,7 +41,7 @@ export function CatalogResults({ sort, order, tag = "", query = "", reloadKey = 
     setLoadingMore(false);
     setMoreFailed(false);
     setHasMore(false);
-    void getCatalogPage({ sort, order, tag, q: query }, controller.signal, setProgress)
+    void getCatalogPage({ sort, order, tag, platform, q: query }, controller.signal, setProgress)
       .then((page) => {
         if (controller.signal.aborted) return;
         setItems(page.data);
@@ -52,7 +53,7 @@ export function CatalogResults({ sort, order, tag = "", query = "", reloadKey = 
       })
       .catch(() => { if (!controller.signal.aborted) setStatus("error"); });
     return () => controller.abort();
-  }, [sort, order, tag, query, retry, reloadKey, queryKey]);
+  }, [sort, order, tag, platform, query, retry, reloadKey, queryKey]);
 
   const loadMore = useCallback(async () => {
     const controller = controllerRef.current;
@@ -61,7 +62,7 @@ export function CatalogResults({ sort, order, tag = "", query = "", reloadKey = 
     setLoadingMore(true);
     setMoreFailed(false);
     try {
-      const page = await getCatalogPage({ sort, order, tag, q: query, offset: nextOffset.current, snapshot: snapshotRef.current }, controller.signal);
+      const page = await getCatalogPage({ sort, order, tag, platform, q: query, offset: nextOffset.current, snapshot: snapshotRef.current }, controller.signal);
       if (controller.signal.aborted) return;
       setItems((previous) => [...previous, ...page.data]);
       nextOffset.current += page.data.length;
@@ -71,7 +72,7 @@ export function CatalogResults({ sort, order, tag = "", query = "", reloadKey = 
     } finally {
       if (!controller.signal.aborted) { morePending.current = false; setLoadingMore(false); }
     }
-  }, [hasMore, status, sort, order, tag, query, queryKey]);
+  }, [hasMore, status, sort, order, tag, platform, query, queryKey]);
 
   useEffect(() => {
     if (!hasMore || status !== "success" || moreFailed || !sentinel.current || typeof IntersectionObserver === "undefined") return;
@@ -90,7 +91,7 @@ export function CatalogResults({ sort, order, tag = "", query = "", reloadKey = 
         <button type="button" className="load-more-retry" onClick={() => setRetry((value) => value + 1)}>重新加载</button></div> : null}
       {status === "success" ? <>
         <p className="catalog-count" role="status">共 {total.toLocaleString()} 部番剧</p>
-        {items.length === 0 ? <StateBlock title="暂无结果" detail="试试其他标签或关键词" /> : null}
+        {items.length === 0 ? <StateBlock title="暂无结果" detail="试试其他类型、标签或关键词" /> : null}
         <section className="anime-grid" aria-label="番剧列表">{items.map((anime) => <AnimeCard anime={anime} key={anime.id} />)}</section>
       </> : null}
       <div ref={sentinel} className="load-more-sentinel" aria-hidden="true" />

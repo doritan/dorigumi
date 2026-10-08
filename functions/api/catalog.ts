@@ -1,9 +1,12 @@
 import { ensureAnimeCatalog, getCatalogProgress, getCatalogSnapshot } from "../_lib/animeCatalog";
 import { apiError, json, noStoreHeaders, readSearchParam } from "../_lib/http";
 import { sortAnimeCards } from "../../src/lib/bangumi/sort";
+import { ANIME_PLATFORMS } from "../../src/types/anime";
 
 export const onRequestGet: PagesFunction<{ BANGUMI_TOKEN?: string }> = async (context) => {
   const { request, env } = context;
+  const platform = readSearchParam(request, "platform");
+  if (platform && !ANIME_PLATFORMS.some((value) => value === platform)) return apiError("无效的播放类型。", 400);
   const pending = ensureAnimeCatalog(env, readSearchParam(request, "retry") === "1");
   if (pending) context.waitUntil?.(pending);
   const requestedSnapshot = Number(readSearchParam(request, "snapshot"));
@@ -26,6 +29,7 @@ export const onRequestGet: PagesFunction<{ BANGUMI_TOKEN?: string }> = async (co
   const offset = Number.isSafeInteger(rawOffset) && rawOffset > 0 ? rawOffset : 0;
   const limit = Number.isInteger(rawLimit) && rawLimit > 0 ? Math.min(100, rawLimit) : 24;
   const filtered = snapshot.items.filter((item) => (!tag || item.tags.includes(tag)) &&
+    (!platform || item.platform === platform) &&
     (!query || item.title.toLocaleLowerCase().includes(query) || item.originalTitle.toLocaleLowerCase().includes(query)));
   const sorted = sortAnimeCards(filtered, sort, order);
   return json({ data: sorted.slice(offset, offset + limit), total: filtered.length, offset, updatedAt: snapshot.updatedAt },

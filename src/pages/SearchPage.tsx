@@ -8,21 +8,31 @@ import { SortButton } from "../components/SortButton";
 import { StateBlock } from "../components/StateBlock";
 import { ImageSearchPanel } from "../components/ImageSearchPanel";
 import type { AnimeCard as AnimeCardType, SortMode, SortOrder } from "../types/anime";
+import { ANIME_PLATFORMS } from "../types/anime";
+
+const ANIME_GENRES = [
+  "科幻", "恋爱", "日常", "悬疑", "搞笑", "奇幻", "战斗", "校园", "热血", "推理",
+  "冒险", "治愈", "运动", "音乐", "机战", "异世界", "百合", "青春", "历史", "美食"
+];
 
 export function SearchPage() {
   const [params, setParams] = useSearchParams();
   const imageMode = params.get("mode") === "image";
   const requestedQuery = params.get("q")?.trim() ?? "";
   const tag = params.get("tag")?.trim() ?? "";
+  const isGenre = ANIME_GENRES.includes(tag);
+  const platform = ANIME_PLATFORMS.find((value) => value === params.get("platform")) ?? "";
+  const hasFilters = Boolean(tag || platform);
   const requestedSort = params.get("sort");
-  const sort: SortMode = requestedSort === "score" || requestedSort === "heat" ? requestedSort : tag ? "heat" : "match";
+  const sort: SortMode = requestedSort === "score" || requestedSort === "heat" ? requestedSort : hasFilters ? "heat" : "match";
   const order: SortOrder = params.get("order") === "asc" ? "asc" : "desc";
   const [query, setQuery] = useState(requestedQuery);
+  const [showAllGenres, setShowAllGenres] = useState(false);
   const [searchAttempt, setSearchAttempt] = useState(0);
   const queryInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => { setQuery(requestedQuery); }, [requestedQuery]);
-  useEffect(() => { if (!imageMode && !tag) queryInputRef.current?.focus(); }, [imageMode, tag]);
+  useEffect(() => { if (!imageMode && !hasFilters) queryInputRef.current?.focus(); }, [imageMode, hasFilters]);
 
   function changeMode(image: boolean) {
     setParams((previous) => {
@@ -59,12 +69,24 @@ export function SearchPage() {
     });
   }
 
-  function clearTag() {
+  function changeFilter(key: "tag" | "platform", value: string) {
+    setParams((previous) => {
+      const next = new URLSearchParams(previous);
+      if (value) {
+        next.set(key, value);
+        if (sort === "match") next.delete("sort");
+        if (query.trim()) next.set("q", query.trim());
+        else next.delete("q");
+      } else next.delete(key);
+      return next;
+    });
+  }
+
+  function clearFilters() {
     setParams((previous) => {
       const next = new URLSearchParams(previous);
       next.delete("tag");
-      next.delete("sort");
-      next.delete("order");
+      next.delete("platform");
       return next;
     });
   }
@@ -76,23 +98,47 @@ export function SearchPage() {
         <button type="button" id="image-search-tab" aria-pressed={imageMode} aria-controls="image-search-panel" onClick={() => changeMode(true)}><ImagePlus size={17} aria-hidden="true" />截图识番</button>
       </div>
       <div id="text-search-panel" role="region" aria-labelledby="text-search-tab" hidden={imageMode}>
-        {tag ? <header className="page-heading tag-results-heading">
-          <h1>标签找番</h1>
-          <p>浏览带有该标签的番剧</p>
-          <div className="active-tag-filter"><Tag size={15} aria-hidden="true" /><span>{tag}</span>
-            <button type="button" aria-label={`清除标签 ${tag}`} onClick={clearTag}><X size={16} aria-hidden="true" /></button>
-          </div>
-        </header> : null}
         <form className="search-panel" onSubmit={submit}>
           <label htmlFor="anime-search">搜索番剧</label>
-          <input id="anime-search" type="search" ref={queryInputRef} autoFocus={!imageMode && !tag} value={query}
+          <input id="anime-search" type="search" ref={queryInputRef} autoFocus={!imageMode && !hasFilters} value={query}
             onChange={(event) => setQuery(event.target.value)} onKeyDown={submitOnEnter}
-            placeholder={tag ? "在此标签中搜索番名" : "输入番名或关键词"} />
+            placeholder={hasFilters ? "在筛选结果中搜索番名" : "输入番名或关键词"} />
           <button type="submit" className="search-submit" aria-label="搜索"><Search size={20} aria-hidden="true" /><span>搜索</span></button>
         </form>
-        {tag ? <CatalogResults tag={tag} query={requestedQuery} sort={sort === "score" ? "score" : "heat"} order={order} reloadKey={searchAttempt} /> :
+        <section className="search-filters" aria-label="番剧筛选">
+          <p id="search-filter-hint">选择类型直接找番，两组条件可组合使用，也可以搭配番名搜索</p>
+          <div className="search-filter-group">
+            <h2 id="genre-filter-heading">题材类型</h2>
+            <div id="genre-filter-options" className="search-genre-options" role="group" aria-labelledby="genre-filter-heading" aria-describedby="search-filter-hint">
+              <button type="button" aria-pressed={!tag} onClick={() => changeFilter("tag", "")}>全部</button>
+              {ANIME_GENRES.filter((genre, index) => showAllGenres || index < 8 || genre === tag).map((genre) => <button type="button" key={genre} aria-pressed={tag === genre}
+                onClick={() => changeFilter("tag", genre)}>{genre}</button>)}
+              <button type="button" aria-expanded={showAllGenres} aria-controls="genre-filter-options"
+                onClick={() => setShowAllGenres((value) => !value)}>{showAllGenres ? "收起题材" : "更多题材"}</button>
+            </div>
+          </div>
+          <div className="search-filter-group">
+            <h2 id="platform-filter-heading">播放类型</h2>
+            <div className="search-genre-options" role="group" aria-labelledby="platform-filter-heading">
+              <button type="button" aria-pressed={!platform} onClick={() => changeFilter("platform", "")}>全部</button>
+              {ANIME_PLATFORMS.map((value) => <button type="button" key={value} aria-pressed={platform === value}
+                onClick={() => changeFilter("platform", value)}>{value}</button>)}
+            </div>
+          </div>
+          {hasFilters ? <div className="search-active-filters">
+            {tag ? <div className="active-tag-filter"><Tag size={15} aria-hidden="true" />
+              <span>已选{isGenre ? "题材" : "标签"}：{tag}</span>
+              <button type="button" aria-label={`清除${isGenre ? "题材" : "标签"} ${tag}`} onClick={() => changeFilter("tag", "")}><X size={16} aria-hidden="true" /></button>
+            </div> : null}
+            {platform ? <div className="active-tag-filter"><span>播放类型：{platform}</span>
+              <button type="button" aria-label={`清除播放类型 ${platform}`} onClick={() => changeFilter("platform", "")}><X size={16} aria-hidden="true" /></button>
+            </div> : null}
+            <button type="button" className="search-filter-reset" onClick={clearFilters}>重置筛选</button>
+          </div> : null}
+        </section>
+        {hasFilters ? <CatalogResults tag={tag} platform={platform} query={requestedQuery} sort={sort === "score" ? "score" : "heat"} order={order} reloadKey={searchAttempt} /> :
           <TextSearchResults query={requestedQuery} sort={sort} order={order} searchAttempt={searchAttempt} />}
-        <SortButton value={sort} order={order} modes={tag ? ["heat", "score"] : ["match", "heat", "score"]} onChange={changeSort} />
+        <SortButton value={sort} order={order} modes={hasFilters ? ["heat", "score"] : ["match", "heat", "score"]} onChange={changeSort} />
       </div>
       <div id="image-search-panel" role="region" aria-labelledby="image-search-tab" hidden={!imageMode}>
         <ImageSearchPanel active={imageMode} />
@@ -116,7 +162,7 @@ function TextSearchResults({ query, sort, order, searchAttempt }: { query: strin
     return () => { active = false; };
   }, [query, sort, order, retry, searchAttempt]);
   return <>
-    {status === "idle" ? <StateBlock title="搜索番剧" detail="输入番名，点击搜索或按回车" /> : null}
+    {status === "idle" ? <StateBlock title="搜索番剧" detail="输入番名，点击搜索或按回车；也可以选择类型找番" /> : null}
     {status === "loading" ? <StateBlock title="加载中" detail="正在搜索 Bangumi" /> : null}
     {status === "error" ? <div><StateBlock title="加载失败，请重试" /><button type="button" className="load-more-retry" onClick={() => setRetry((value) => value + 1)}>重新搜索</button></div> : null}
     {status === "success" && results.length === 0 ? <StateBlock title="暂无结果" /> : null}

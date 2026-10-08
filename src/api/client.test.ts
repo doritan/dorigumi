@@ -39,6 +39,15 @@ describe("API client", () => {
     expect(url.searchParams.get("tag")).toBe("科幻 & 冒险");
   });
 
+  it("sends both filters and the keyword with the same pagination snapshot", async () => {
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(Response.json({ data: [], total: 0, offset: 24, updatedAt: 123 }));
+    const controller = new AbortController();
+    await getCatalogPage({ sort: "score", order: "asc", tag: "科幻", platform: "剧场版", q: "测试", offset: 24, snapshot: 123 }, controller.signal);
+    const url = new URL(String(fetchMock.mock.calls[0][0]), "https://test.local");
+    expect(Object.fromEntries(url.searchParams)).toMatchObject({ tag: "科幻", platform: "剧场版", q: "测试", offset: "24", snapshot: "123", sort: "score", order: "asc" });
+    expect(fetchMock.mock.calls[0][1]?.signal).toBe(controller.signal);
+  });
+
   it("bypasses browser cache for API requests", async () => {
     const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue({
       ok: true,

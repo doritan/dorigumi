@@ -15,7 +15,7 @@ describe("complete anime catalog", () => {
       const offset = Number(url.searchParams.get("offset"));
       return Response.json({ total: 1205, data: Array.from({ length: Math.min(100, 1205 - offset) }, (_, index) => {
         const id = offset + index + 1;
-        return { id, name: `Anime ${id}`, name_cn: `番剧 ${id}`, collection: { collect: id }, rating: { score: id / 100 }, tags: [{ name: "科幻" }] };
+        return { id, name: `Anime ${id}`, name_cn: `番剧 ${id}`, platform: "TV", collection: { collect: id }, rating: { score: id / 100 }, tags: [{ name: "科幻" }] };
       }) });
     });
     vi.stubGlobal("fetch", fetchMock);
@@ -27,12 +27,50 @@ describe("complete anime catalog", () => {
     const ascending = await onRequestGet(context("sort=heat&order=asc&offset=2&limit=2"));
     expect(await ascending.json()).toMatchObject({ total: 1205, data: [{ id: 3 }, { id: 4 }] });
     expect(fetchMock).toHaveBeenCalledTimes(13);
+    expect(getCatalogSnapshot()?.version).toBe(2);
+    expect(getCatalogSnapshot()?.items[0].platform).toBe("TV");
   });
 
   it("matches exact tags rather than title keywords or partial tags", async () => {
-    restoreCatalogSnapshot({ version: 1, updatedAt: Date.now(), items: [card(1, ["恋爱"]), card(2, ["恋爱喜剧"]), { ...card(3, []), title: "恋爱" }] });
+    restoreCatalogSnapshot({ version: 2, updatedAt: Date.now(), items: [card(1, ["恋爱"]), card(2, ["恋爱喜剧"]), { ...card(3, []), title: "恋爱" }] });
     const response = await onRequestGet(context("tag=" + encodeURIComponent("恋爱")));
     expect(await response.json()).toMatchObject({ total: 1, data: [{ id: 1 }] });
+  });
+
+  it("filters by official platform, exact tag, and either title before sorting and paginating", async () => {
+    restoreCatalogSnapshot({ version: 2, updatedAt: Date.now(), items: [
+      { ...card(1, ["科幻", "TV"]), platform: "剧场版", title: "测试一" },
+      { ...card(2, ["科幻", "剧场版"]), platform: "TV", title: "测试二" },
+      { ...card(3, ["科幻"]), platform: "剧场版", originalTitle: "TEST three" },
+      { ...card(4, ["科幻战斗"]), platform: "剧场版", title: "测试四" },
+      { ...card(5, ["科幻"]), platform: "剧场版", title: "其他作品" },
+      { ...card(6, ["科幻"]), platform: "剧场版", title: "测试六" }
+    ] });
+    const query = new URLSearchParams({ tag: "科幻", platform: "剧场版", q: "测试", sort: "heat", order: "asc", offset: "1", limit: "1" });
+    expect(await (await onRequestGet(context(String(query)))).json()).toMatchObject({ total: 2, offset: 1, data: [{ id: 6 }] });
+    query.set("q", "test");
+    query.set("offset", "0");
+    expect(await (await onRequestGet(context(String(query)))).json()).toMatchObject({ total: 1, data: [{ id: 3 }] });
+    query.delete("q");
+    query.delete("tag");
+    query.set("limit", "24");
+    expect(await (await onRequestGet(context(String(query)))).json()).toMatchObject({ total: 5, data: [{ id: 1 }, { id: 3 }, { id: 4 }, { id: 5 }, { id: 6 }] });
+  });
+
+  it("rejects old caches so platform filters rebuild complete metadata", async () => {
+    expect(restoreCatalogSnapshot({ version: 1, updatedAt: Date.now(), items: [card(1)] })).toBe(false);
+    expect(restoreCatalogSnapshot({ version: 2, updatedAt: Date.now(), items: [{ ...card(1), platform: 2 }] })).toBe(false);
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ total: 1, data: [{ id: 1, name: "Anime", platform: "OVA" }] })));
+    expect((await onRequestGet(context("platform=OVA"))).status).toBe(202);
+    await ensureAnimeCatalog({});
+    expect(await (await onRequestGet(context("platform=OVA"))).json()).toMatchObject({ total: 1, data: [{ id: 1, platform: "OVA" }] });
+  });
+
+  it("rejects invalid playback types before starting catalog synchronization", async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    expect((await onRequestGet(context("platform=invalid"))).status).toBe(400);
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it("never exposes a partially loaded catalog after an upstream failure", async () => {
@@ -49,7 +87,7 @@ describe("complete anime catalog", () => {
   it("keeps the previous snapshot available for pagination while refreshing atomically", async () => {
     vi.useFakeTimers();
     const oldTime = Date.now() - 2 * 86400_000;
-    restoreCatalogSnapshot({ version: 1, updatedAt: oldTime, items: [card(1)] });
+    restoreCatalogSnapshot({ version: 2, updatedAt: oldTime, items: [card(1)] });
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ total: 1, data: [{ id: 2, name: "New" }] })));
     await ensureAnimeCatalog({});
     const response = await onRequestGet(context(`snapshot=${oldTime}`));

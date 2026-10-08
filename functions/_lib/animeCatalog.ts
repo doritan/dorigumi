@@ -6,7 +6,8 @@ const PAGE_SIZE = 100;
 const CONCURRENCY = 6;
 const REFRESH_MS = 24 * 60 * 60 * 1000;
 
-export type CatalogSnapshot = { version: 1; updatedAt: number; items: AnimeCard[] };
+// Version 2 includes the official platform field needed for format filtering.
+export type CatalogSnapshot = { version: 2; updatedAt: number; items: AnimeCard[] };
 let snapshot: CatalogSnapshot | null = null;
 let previousSnapshot: CatalogSnapshot | null = null;
 let refresh: Promise<void> | null = null;
@@ -20,12 +21,13 @@ export function getCatalogSnapshot(updatedAt?: number): CatalogSnapshot | null {
 
 export function restoreCatalogSnapshot(value: unknown): boolean {
   const candidate = value as Partial<CatalogSnapshot> | null;
-  if (!candidate || candidate.version !== 1 || !Number.isFinite(candidate.updatedAt) || !Array.isArray(candidate.items)) return false;
+  if (!candidate || candidate.version !== 2 || !Number.isFinite(candidate.updatedAt) || !Array.isArray(candidate.items)) return false;
   const ids = new Set<number>();
   for (const item of candidate.items) {
     if (!item || !Number.isInteger(item.id) || item.id <= 0 || ids.has(item.id) ||
       typeof item.title !== "string" || typeof item.originalTitle !== "string" || typeof item.cover !== "string" ||
       !Array.isArray(item.tags) || !item.tags.every((tag) => typeof tag === "string") ||
+      (item.platform != null && typeof item.platform !== "string") ||
       (item.score != null && !Number.isFinite(item.score)) || (item.heat != null && !Number.isFinite(item.heat))) return false;
     ids.add(item.id);
   }
@@ -71,7 +73,7 @@ async function loadCatalog(env: BangumiEnv): Promise<CatalogSnapshot> {
   if (ids.size !== first.total || items.some((item) => item.id <= 0)) {
     throw new Error(`Incomplete catalog: ${ids.size} unique IDs for ${first.total} subjects`);
   }
-  return { version: 1, updatedAt: Date.now(), items };
+  return { version: 2, updatedAt: Date.now(), items };
 }
 
 export function ensureAnimeCatalog(env: BangumiEnv, retry = false): Promise<void> | null {

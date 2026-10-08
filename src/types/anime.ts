@@ -1,6 +1,9 @@
 export type SortMode = "match" | "heat" | "score";
 export type SortOrder = "desc" | "asc";
 
+export const ANIME_PLATFORMS = ["TV", "WEB", "OVA", "剧场版", "动态漫画", "其他"] as const;
+export type AnimePlatform = typeof ANIME_PLATFORMS[number];
+
 export type CatalogPage = {
   data: AnimeCard[];
   total: number;
@@ -24,6 +27,7 @@ export type AnimeCard = {
   originalTitle: string;
   cover: string;
   date?: string;
+  platform?: string;
   score?: number;
   rank?: number;
   heat?: number;
@@ -61,7 +65,6 @@ export type AnimeDetail = AnimeCard & {
     subject: "primary" | "fallback" | "cache";
     episodes: "primary" | "fallback" | "cache" | "unavailable";
   };
-  platform?: string;
   totalEpisodes?: number;
   episodes: Episode[];
   characters: CharacterPreview[];
