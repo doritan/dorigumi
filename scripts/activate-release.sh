@@ -69,6 +69,14 @@ node --check "$release/dist-server/node-server.mjs"
 node -e 'require(require.resolve("playwright-core", {paths: [process.argv[1]]}))' "$release/dist-server"
 sudo -n nginx -t
 
+# Keep public catalog metadata across releases. Seed the shared directory from
+# the previous release's cache before activating, without overwriting shared data.
+mkdir -p "$base/shared/catalog" "$release/.cache"
+if [[ ! -e "$base/shared/catalog/anime-catalog.json" && -f "$old_release/.cache/anime-catalog.json" ]]; then
+  cp "$old_release/.cache/anime-catalog.json" "$base/shared/catalog/anime-catalog.json"
+fi
+ln -s "$base/shared/catalog" "$release/.cache/catalog"
+
 rollback() {
   local status=$1
   trap - ERR INT TERM HUP

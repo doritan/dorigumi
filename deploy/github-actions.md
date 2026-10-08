@@ -21,6 +21,11 @@ SHA-256，并拒绝覆盖已有版本。以原子软链接切换 current，重�
 匿名 downloads 401。失败会恢复旧软链接并重启；旧 release 始终保留。
 若恢复命令本身失败，日志明确要求人工恢复，不报告回滚成功。
 
+番剧完整目录保存在 `shared/catalog/anime-catalog.json`。新 release 的
+`.cache/catalog` 链接到此目录；首次升级从旧 release 的有效目录文件迁移，
+已有共享目录不会被覆盖。新版本与回滚版本均保留已完成的目录数据，
+避免每次更新后重新阻塞首屏。没有完整目录时应用先返回分页快速预览。
+
 ## GitHub 配置
 
 仓库 Settings → Secrets and variables → Actions：

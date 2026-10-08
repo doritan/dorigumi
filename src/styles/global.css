@@ -3683,6 +3683,8 @@ a {
 
 .sort-sheet__hint { margin: 0 0 12px; }
 .catalog-count { margin: 12px 0; }
+.catalog-preview-note { margin-bottom: 16px; color: var(--muted); }
+.catalog-preview-note p { margin: 0 0 8px; }
 .tag-results-heading { margin-bottom: 20px; }
 
 .active-tag-filter {

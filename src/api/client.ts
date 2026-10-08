@@ -37,33 +37,19 @@ export type CatalogQuery = {
   q?: string;
   offset?: number;
   snapshot?: number;
+  source?: "search";
 };
 
-function waitForCatalog(signal: AbortSignal): Promise<void> {
-  return new Promise((resolve, reject) => {
-    signal.throwIfAborted();
-    const abort = () => { clearTimeout(timer); reject(signal.reason); };
-    const timer = setTimeout(() => { signal.removeEventListener("abort", abort); resolve(); }, 1000);
-    signal.addEventListener("abort", abort, { once: true });
-  });
-}
-
-export async function getCatalogPage(query: CatalogQuery, signal: AbortSignal,
-  onProgress?: (progress: { loaded: number; total: number }) => void): Promise<CatalogPage> {
+export async function getCatalogPage(query: CatalogQuery, signal: AbortSignal): Promise<CatalogPage> {
   const params = new URLSearchParams({ sort: query.sort, order: query.order, offset: String(query.offset ?? 0), limit: "24", retry: "1" });
   for (const tag of normalizeSearchTags(query.tags ?? [])) params.append("tag", tag);
   if (query.platform) params.set("platform", query.platform);
   if (query.q) params.set("q", query.q);
   if (query.snapshot) params.set("snapshot", String(query.snapshot));
-  for (;;) {
-    const response = await fetch(`/api/catalog?${params}`, { cache: "no-store", signal });
-    if (!response.ok) throw new Error("番剧列表加载失败");
-    if (response.status !== 202) return response.json() as Promise<CatalogPage>;
-    const pending = await response.json() as { progress: { loaded: number; total: number } };
-    onProgress?.(pending.progress);
-    params.delete("retry");
-    await waitForCatalog(signal);
-  }
+  if (query.source) params.set("source", query.source);
+  const response = await fetch(`/api/catalog?${params}`, { cache: "no-store", signal });
+  if (!response.ok) throw new Error("番剧列表加载失败");
+  return response.json() as Promise<CatalogPage>;
 }
 
 export function getSubject(id: string): Promise<AnimeDetail> {

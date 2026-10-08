@@ -18,8 +18,8 @@ export function CatalogResults({ sort, order, tags: tagFilters = [], platform = 
   const tags = useMemo(() => JSON.parse(tagsKey) as string[], [tagsKey]);
   const [items, setItems] = useState<AnimeCardType[]>([]);
   const [status, setStatus] = useState<"loading" | "success" | "error">("loading");
-  const [total, setTotal] = useState(0);
-  const [progress, setProgress] = useState({ loaded: 0, total: 0 });
+  const [total, setTotal] = useState<number | null>(0);
+  const [source, setSource] = useState<"catalog" | "search">("catalog");
   const [hasMore, setHasMore] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const [moreFailed, setMoreFailed] = useState(false);
@@ -27,6 +27,7 @@ export function CatalogResults({ sort, order, tags: tagFilters = [], platform = 
   const controllerRef = useRef<AbortController | null>(null);
   const nextOffset = useRef(0);
   const snapshotRef = useRef(0);
+  const sourceRef = useRef<"catalog" | "search">("catalog");
   const morePending = useRef(false);
   const activeQuery = useRef("");
   const sentinel = useRef<HTMLDivElement>(null);
@@ -41,18 +42,19 @@ export function CatalogResults({ sort, order, tags: tagFilters = [], platform = 
     nextOffset.current = 0;
     setItems([]);
     setStatus("loading");
-    setProgress({ loaded: 0, total: 0 });
     setLoadingMore(false);
     setMoreFailed(false);
     setHasMore(false);
-    void getCatalogPage({ sort, order, tags, platform, q: query }, controller.signal, setProgress)
+    void getCatalogPage({ sort, order, tags, platform, q: query }, controller.signal)
       .then((page) => {
         if (controller.signal.aborted) return;
         setItems(page.data);
         setTotal(page.total);
+        setSource(page.source);
+        sourceRef.current = page.source;
         snapshotRef.current = page.updatedAt;
-        nextOffset.current = page.data.length;
-        setHasMore(page.data.length < page.total);
+        nextOffset.current = page.nextOffset;
+        setHasMore(page.hasMore);
         setStatus("success");
       })
       .catch(() => { if (!controller.signal.aborted) setStatus("error"); });
@@ -66,11 +68,19 @@ export function CatalogResults({ sort, order, tags: tagFilters = [], platform = 
     setLoadingMore(true);
     setMoreFailed(false);
     try {
-      const page = await getCatalogPage({ sort, order, tags, platform, q: query, offset: nextOffset.current, snapshot: snapshotRef.current }, controller.signal);
+      const page = await getCatalogPage({ sort, order, tags, platform, q: query, offset: nextOffset.current,
+        ...(sourceRef.current === "search" ? { source: "search" } : { snapshot: snapshotRef.current }) }, controller.signal);
       if (controller.signal.aborted) return;
-      setItems((previous) => [...previous, ...page.data]);
-      nextOffset.current += page.data.length;
-      setHasMore(page.data.length > 0 && nextOffset.current < page.total);
+      setItems((previous) => {
+        const seen = new Set(previous.map((item) => item.id));
+        return [...previous, ...page.data.filter((item) => {
+          if (seen.has(item.id)) return false;
+          seen.add(item.id);
+          return true;
+        })];
+      });
+      nextOffset.current = page.nextOffset;
+      setHasMore(page.hasMore);
     } catch {
       if (!controller.signal.aborted) setMoreFailed(true);
     } finally {
@@ -79,23 +89,26 @@ export function CatalogResults({ sort, order, tags: tagFilters = [], platform = 
   }, [hasMore, status, sort, order, tags, platform, query, queryKey]);
 
   useEffect(() => {
-    if (!hasMore || status !== "success" || moreFailed || !sentinel.current || typeof IntersectionObserver === "undefined") return;
+    if (!hasMore || status !== "success" || loadingMore || moreFailed || !sentinel.current || typeof IntersectionObserver === "undefined") return;
     const observer = new IntersectionObserver((entries) => {
       if (entries.some((entry) => entry.isIntersecting)) void loadMore();
     }, { rootMargin: "320px" });
     observer.observe(sentinel.current);
     return () => observer.disconnect();
-  }, [hasMore, status, moreFailed, loadMore]);
+  }, [hasMore, status, loadingMore, moreFailed, loadMore]);
 
   return (
     <>
-      {status === "loading" ? <StateBlock title="加载中" detail={progress.total ?
-        `正在准备番剧列表 ${progress.loaded.toLocaleString()} / ${progress.total.toLocaleString()}` : "正在获取番剧列表"} /> : null}
+      {status === "loading" ? <StateBlock title="加载中" detail="正在获取番剧列表" /> : null}
       {status === "error" ? <div><StateBlock title="加载失败，请重试" detail="番剧数据暂时不可用" />
         <button type="button" className="load-more-retry" onClick={() => setRetry((value) => value + 1)}>重新加载</button></div> : null}
       {status === "success" ? <>
-        <p className="catalog-count" role="status">共 {total.toLocaleString()} 部番剧</p>
-        {items.length === 0 ? <StateBlock title="暂无结果" detail="试试其他类型、标签或关键词" /> : null}
+        <p className="catalog-count" role="status">{total === null ? `已加载 ${items.length.toLocaleString()} 部番剧` : `共 ${total.toLocaleString()} 部番剧`}</p>
+        {source === "search" ? <div className="catalog-preview-note">
+          <p>当前为快速预览。完整列表就绪后，可刷新查看全部结果和完整排序。</p>
+          <button type="button" className="load-more-retry" onClick={() => setRetry((value) => value + 1)}>刷新完整列表</button>
+        </div> : null}
+        {items.length === 0 && !hasMore ? <StateBlock title="暂无结果" detail="试试其他类型、标签或关键词" /> : null}
         <section className="anime-grid" aria-label="番剧列表">{items.map((anime) => <AnimeCard anime={anime} key={anime.id} />)}</section>
       </> : null}
       <div ref={sentinel} className="load-more-sentinel" aria-hidden="true" />

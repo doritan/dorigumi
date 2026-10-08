@@ -151,6 +151,28 @@ class ActivationChecks(unittest.TestCase):
         self.assertEqual((self.base / "current").resolve(), self.base / "releases/release-test")
         self.assertTrue(self.old.is_dir())
 
+    def test_catalog_cache_is_seeded_and_shared_across_releases(self):
+        legacy = self.old / ".cache/anime-catalog.json"
+        legacy.parent.mkdir()
+        legacy.write_text('{"version":2,"items":[]}')
+        result = self.run_activation()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        shared = self.base / "shared/catalog"
+        self.assertEqual((shared / "anime-catalog.json").read_text(), legacy.read_text())
+        self.assertEqual((self.base / "current/.cache/catalog").resolve(), shared)
+        self.assertEqual(legacy.read_text(), '{"version":2,"items":[]}')
+
+    def test_existing_shared_catalog_is_not_overwritten(self):
+        shared = self.base / "shared/catalog"
+        shared.mkdir(parents=True)
+        (shared / "anime-catalog.json").write_text("current shared cache")
+        legacy = self.old / ".cache/anime-catalog.json"
+        legacy.parent.mkdir()
+        legacy.write_text("old cache")
+        result = self.run_activation()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual((shared / "anime-catalog.json").read_text(), "current shared cache")
+
     def test_health_failure_restores_previous_release(self):
         self.health.write_text("raise SystemExit(1)\n")
         result = self.run_activation()

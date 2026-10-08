@@ -6,8 +6,11 @@ export type AnimePlatform = typeof ANIME_PLATFORMS[number];
 
 export type CatalogPage = {
   data: AnimeCard[];
-  total: number;
+  total: number | null;
   offset: number;
+  nextOffset: number;
+  hasMore: boolean;
+  source: "catalog" | "search";
   updatedAt: number;
 };
 

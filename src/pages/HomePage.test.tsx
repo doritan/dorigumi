@@ -49,7 +49,7 @@ describe("HomePage", () => {
 
   it("switches from recommendations to the complete catalog and reverses score in the menu", async () => {
     getRecommendationsMock.mockResolvedValue([anime(1)]);
-    vi.mocked(getCatalogPage).mockResolvedValue({ data: [anime(2)], total: 1, offset: 0, updatedAt: 1 });
+    vi.mocked(getCatalogPage).mockResolvedValue({ data: [anime(2)], total: 1, offset: 0, nextOffset: 1, hasMore: false, source: "catalog", updatedAt: 1 });
     render(<MemoryRouter><HomePage /></MemoryRouter>);
     await screen.findByText("Recommendation 1");
     fireEvent.click(screen.getByRole("button", { name: "全部" }));
@@ -58,11 +58,11 @@ describe("HomePage", () => {
     fireEvent.click(screen.getByRole("button", { name: "排序 热度 从高到低" }));
     fireEvent.click(screen.getByRole("option", { name: "评分" }));
     await waitFor(() => expect(getCatalogPage).toHaveBeenLastCalledWith(
-      { sort: "score", order: "desc", tags: [], platform: "", q: "" }, expect.any(AbortSignal), expect.any(Function)));
+      { sort: "score", order: "desc", tags: [], platform: "", q: "" }, expect.any(AbortSignal)));
     fireEvent.click(screen.getByRole("button", { name: "排序 评分 从高到低" }));
     fireEvent.click(screen.getByRole("option", { name: "评分 从高到低" }));
     await waitFor(() => expect(getCatalogPage).toHaveBeenLastCalledWith(
-      { sort: "score", order: "asc", tags: [], platform: "", q: "" }, expect.any(AbortSignal), expect.any(Function)));
+      { sort: "score", order: "asc", tags: [], platform: "", q: "" }, expect.any(AbortSignal)));
     fireEvent.click(screen.getByRole("button", { name: "推荐" }));
     expect(await screen.findByText("Recommendation 1")).toBeInTheDocument();
   });
