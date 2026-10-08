@@ -37,7 +37,9 @@ it.each(["episodes", "watched", "playback"])("preserves per-subject %s failures 
   if (failure === "episodes") vi.mocked(getSubject).mockResolvedValueOnce({ ...anime, episodesUnavailable: true });
   if (failure === "watched") vi.mocked(getWatchedEpisodeIds).mockRejectedValueOnce(new Error("watched unavailable"));
   if (failure === "playback") vi.mocked(getLastSubjectPlayback).mockRejectedValueOnce(new Error("progress unavailable"));
-  expect(await loadFollowingUpdates(client, "a", subjects, "2026-09-21")).toMatchObject({ failed: 1, items: expect.any(Array) });
+  const result = await loadFollowingUpdates(client, "a", subjects, "2026-09-21");
+  expect(result.failed).toBe(1);
+  expect(result.items.map(item => item.subject.subject_id)).toEqual([6, 5, 4, 3, 2]);
   expect((await loadFollowingUpdates(client, "a", subjects, "2026-09-21")).items).toHaveLength(6);
 });
 
