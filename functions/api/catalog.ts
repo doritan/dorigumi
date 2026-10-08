@@ -1,7 +1,7 @@
 import { ensureAnimeCatalog, getCatalogSnapshot } from "../_lib/animeCatalog";
 import { searchCatalogPage } from "../_lib/catalogSearch";
 import { apiError, json, noStoreHeaders, readSearchParam } from "../_lib/http";
-import { sortAnimeCards } from "../../src/lib/bangumi/sort";
+import { getSortedCatalogItems } from "../_lib/catalogQuery";
 import { ANIME_PLATFORMS, type AnimePlatform } from "../../src/types/anime";
 import { normalizeSearchTags } from "../../src/lib/searchTags";
 
@@ -36,13 +36,10 @@ export const onRequestGet: PagesFunction<{ BANGUMI_TOKEN?: string }> = async (co
   }
   const pending = ensureAnimeCatalog(env, readSearchParam(request, "retry") === "1");
   if (pending) context.waitUntil?.(pending);
-  const filtered = snapshot.items.filter((item) => tags.every((tag) => item.tags.includes(tag)) &&
-    (!platform || item.platform === platform) &&
-    (!query || item.title.toLocaleLowerCase().includes(query) || item.originalTitle.toLocaleLowerCase().includes(query)));
-  const sorted = sortAnimeCards(filtered, sort, order);
+  const sorted = getSortedCatalogItems(snapshot, { tags, platform, query, sort, order });
   const data = sorted.slice(offset, offset + limit);
   const nextOffset = offset + data.length;
-  return json({ data, total: filtered.length, offset, nextOffset, hasMore: nextOffset < filtered.length,
+  return json({ data, total: sorted.length, offset, nextOffset, hasMore: nextOffset < sorted.length,
     source: "catalog", updatedAt: snapshot.updatedAt },
     { headers: noStoreHeaders() });
 };

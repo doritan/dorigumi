@@ -117,6 +117,25 @@ describe("complete anime catalog", () => {
     expect(await response.json()).toMatchObject({ updatedAt: oldTime, data: [{ id: 1 }] });
     expect((await onRequestGet(context("snapshot=1"))).status).toBe(409);
   });
+
+  it("serves warmed current and previous query caches but rejects the oldest cursor after two refreshes", async () => {
+    vi.useFakeTimers();
+    const oldTime = Date.now();
+    restoreCatalogSnapshot({ version: 2, updatedAt: oldTime, items: [card(1)] });
+    expect(await (await onRequestGet(context(`snapshot=${oldTime}`))).json()).toMatchObject({ data: [{ id: 1 }] });
+    vi.setSystemTime(oldTime + 2 * 86400_000);
+    vi.stubGlobal("fetch", vi.fn().mockImplementation(async () => Response.json({ total: 1, data: [{ id: 2, name: "New" }] })));
+    await ensureAnimeCatalog({});
+    const secondTime = getCatalogSnapshot()!.updatedAt;
+    expect(await (await onRequestGet(context())).json()).toMatchObject({ data: [{ id: 2 }] });
+    expect(await (await onRequestGet(context(`snapshot=${oldTime}`))).json()).toMatchObject({ data: [{ id: 1 }] });
+    vi.setSystemTime(oldTime + 4 * 86400_000);
+    vi.stubGlobal("fetch", vi.fn().mockImplementation(async () => Response.json({ total: 1, data: [{ id: 3, name: "Newest" }] })));
+    await ensureAnimeCatalog({});
+    expect(await (await onRequestGet(context())).json()).toMatchObject({ data: [{ id: 3 }] });
+    expect(await (await onRequestGet(context(`snapshot=${secondTime}`))).json()).toMatchObject({ data: [{ id: 2 }] });
+    expect((await onRequestGet(context(`snapshot=${oldTime}`))).status).toBe(409);
+  });
 });
 
 describe("catalog first-page preview", () => {

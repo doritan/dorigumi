@@ -47,3 +47,59 @@ it("expires cached data and rejects invalid fallback payloads", async () => {
   fetchMock.mockResolvedValueOnce(new Response("failed", { status: 502 })).mockResolvedValueOnce(Response.json({ error: "invalid" }));
   await expect(loadSubjectData(path, env, valid)).rejects.toThrow();
 });
+
+it("shares concurrent primary reads but reads upstream again after completion", async () => {
+  let finish!: (response: Response) => void;
+  const fetchMock = vi.fn().mockImplementationOnce(() => new Promise<Response>(resolve => { finish = resolve; }))
+    .mockImplementation(async () => Response.json(payload));
+  vi.stubGlobal("fetch", fetchMock);
+  const validators = Array.from({ length: 5 }, () => vi.fn(valid));
+  const requests = validators.map(check => loadSubjectData(path, env, check));
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+  finish(Response.json(payload));
+  expect(await Promise.all(requests)).toEqual(Array.from({ length: 5 }, () => ({ value: payload, source: "primary" })));
+  validators.forEach(check => expect(check).toHaveBeenCalledOnce());
+  await loadSubjectData(path, env, valid);
+  expect(fetchMock).toHaveBeenCalledTimes(2);
+});
+
+it("shares fallback reads while preserving each caller's validation decision", async () => {
+  const primary = { data: [{ id: 7 }], provider: "primary" };
+  const fallback = { data: [{ id: 8 }], provider: "fallback" };
+  const fetchMock = vi.fn().mockImplementation(async (url: string) => Response.json(url.includes("api.bgm.tv") ? primary : fallback));
+  vi.stubGlobal("fetch", fetchMock);
+  const [accepted, fallbackOne, fallbackTwo] = await Promise.all([
+    loadSubjectData(path, env, valid),
+    loadSubjectData(path, env, value => (value as typeof fallback).provider === "fallback"),
+    loadSubjectData(path, env, value => (value as typeof fallback).provider === "fallback")
+  ]);
+  expect(accepted).toEqual({ value: primary, source: "primary" });
+  expect(fallbackOne).toEqual({ value: fallback, source: "fallback" });
+  expect(fallbackTwo).toEqual(fallbackOne);
+  expect(fetchMock).toHaveBeenCalledTimes(2);
+});
+
+it("isolates requests by path, token and fallback configuration", async () => {
+  const fetchMock = vi.fn().mockImplementation(async () => Response.json(payload));
+  vi.stubGlobal("fetch", fetchMock);
+  await Promise.all([
+    loadSubjectData(path, env, valid), loadSubjectData(`${path}&type=0`, env, valid),
+    loadSubjectData(path, { ...env, BANGUMI_TOKEN: "other-token" }, valid),
+    loadSubjectData(path, { ...env, BANGUMI_FALLBACK_URL: "https://other.example.test" }, valid)
+  ]);
+  expect(fetchMock).toHaveBeenCalledTimes(4);
+});
+
+it.each([503, "json", "timeout"])("clears shared failed %s reads before retry", async failure => {
+  const fetchMock = vi.fn().mockImplementation(async () => {
+    if (failure === "timeout") throw new DOMException("timeout", "TimeoutError");
+    return failure === "json" ? new Response("invalid json") : new Response("failed", { status: 503 });
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  const results = await Promise.allSettled(Array.from({ length: 5 }, () => loadSubjectData(path, {}, valid)));
+  expect(results.every(result => result.status === "rejected")).toBe(true);
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+  fetchMock.mockImplementation(async () => Response.json(payload));
+  expect((await loadSubjectData(path, {}, valid)).source).toBe("primary");
+  expect(fetchMock).toHaveBeenCalledTimes(2);
+});

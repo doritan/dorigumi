@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { FollowStatusSheet } from "../components/FollowStatusSheet";
 import { useAuth } from "./AuthContext";
@@ -92,7 +92,11 @@ export function FollowStatusProvider({ children }: { children: ReactNode }) {
   ), [pendingChanges, userId]);
   const loadError = Boolean(userId && failedUserId === userId);
 
-  function open(anime: AnimeCard) {
+  const retry = useCallback(() => {
+    setFailedUserId(null);
+    setRevision((current) => current + 1);
+  }, []);
+  const open = useCallback((anime: AnimeCard) => {
     if (auth.status !== "authenticated" || !userId) {
       navigate("/user");
       return;
@@ -100,7 +104,8 @@ export function FollowStatusProvider({ children }: { children: ReactNode }) {
     if (!statuses || busyIds.has(anime.id)) return;
     setActionError(null);
     setSelectedAnime(anime);
-  }
+  }, [auth.status, userId, navigate, statuses, busyIds]);
+  const value = useMemo(() => ({ statuses, busyIds, loadError, retry, open }), [statuses, busyIds, loadError, retry, open]);
 
   async function changeStatus(nextStatus: FollowStatus | null) {
     if (!selectedAnime || !userId || !statuses) return;
@@ -149,7 +154,7 @@ export function FollowStatusProvider({ children }: { children: ReactNode }) {
   }
 
   return (
-    <FollowStatusContext.Provider value={{ statuses, busyIds, loadError, retry: () => { setFailedUserId(null); setRevision((current) => current + 1); }, open }}>
+    <FollowStatusContext.Provider value={value}>
       {children}
       {selectedAnime ? (
         <FollowStatusSheet
