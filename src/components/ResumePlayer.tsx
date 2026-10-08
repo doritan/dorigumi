@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import Hls from "hls.js";
+import type Hls from "hls.js";
+import { loadHls } from "../lib/playback/hls";
 import type { AppSupabaseClient } from "../lib/supabase/client";
 import { getPlaybackProgress, resumePosition, savePlaybackProgress, type PlaybackProgress } from "../lib/playback/progressService";
 
@@ -89,14 +90,24 @@ export function ResumePlayer(props: Props) {
   useEffect(() => {
     const video = videoRef.current;
     if (!video || !props.videoUrl) return;
-    if (props.isHls && Hls.isSupported() && !video.canPlayType("application/vnd.apple.mpegurl")) {
-      const hls = new Hls();
-      hls.loadSource(props.videoUrl);
-      hls.attachMedia(video);
-      return () => { hls.destroy(); video.removeAttribute("src"); };
-    }
-    video.src = props.videoUrl;
-    return () => { video.removeAttribute("src"); };
+    let active = true;
+    let hls: Hls | undefined;
+    if (props.isHls && !video.canPlayType("application/vnd.apple.mpegurl")) {
+      void loadHls().then(Hls => {
+        if (!active) return;
+        if (Hls.isSupported()) {
+          hls = new Hls();
+          hls.loadSource(props.videoUrl!);
+          hls.attachMedia(video);
+        } else video.src = props.videoUrl!;
+      }).catch(() => {
+        if (!active) return;
+        hls?.destroy();
+        hls = undefined;
+        playbackError();
+      });
+    } else video.src = props.videoUrl;
+    return () => { active = false; hls?.destroy(); video.removeAttribute("src"); };
   }, [props.isHls, props.videoUrl]);
 
   useEffect(() => {
