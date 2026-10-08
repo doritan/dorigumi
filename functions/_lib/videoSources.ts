@@ -172,14 +172,19 @@ function sourceSearchKeyword(sourceId: VideoSourceId, keyword: string, primaryKe
   return keyword;
 }
 
-async function withSearchTimeout<T>(promise: Promise<T>, timeoutMs = VIDEO_SOURCE_SEARCH_TIMEOUT_MS): Promise<T> {
+async function withSearchTimeout<T>(load: (signal: AbortSignal) => Promise<T>, timeoutMs = VIDEO_SOURCE_SEARCH_TIMEOUT_MS): Promise<T> {
+  const controller = new AbortController();
   let timeoutId: ReturnType<typeof setTimeout> | undefined;
   const timeout = new Promise<never>((_, reject) => {
-    timeoutId = setTimeout(() => reject(new Error("Video source search timed out")), timeoutMs);
+    timeoutId = setTimeout(() => {
+      const error = new Error("Video source search timed out");
+      reject(error);
+      controller.abort(error);
+    }, timeoutMs);
   });
 
   try {
-    return await Promise.race([promise, timeout]);
+    return await Promise.race([load(controller.signal), timeout]);
   } finally {
     if (timeoutId) clearTimeout(timeoutId);
   }
@@ -232,7 +237,14 @@ async function searchVideoSourceGroup(
       try {
         const sourceKeyword = sourceSearchKeyword(rule.id, searchKeyword, keywords[0]);
         const timeoutMs = rule.id === "sotvla" ? 6_000 : VIDEO_SOURCE_SEARCH_TIMEOUT_MS;
-        const result = await withSearchTimeout(rule.search(sourceKeyword, fetcher), timeoutMs);
+        const result = await withSearchTimeout(signal => {
+          const attemptFetcher: FetchLike = (input, init) => {
+            if (signal.aborted) return Promise.reject(signal.reason);
+            const previousSignal = init?.signal ?? (input instanceof Request ? input.signal : undefined);
+            return fetcher(input, { ...init, signal: previousSignal ? AbortSignal.any([signal, previousSignal]) : signal });
+          };
+          return rule.search(sourceKeyword, attemptFetcher);
+        }, timeoutMs);
         attempts.push(result);
       } catch {
         // Try the next title variant. A single source being rate-limited should not
