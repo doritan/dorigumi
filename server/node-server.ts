@@ -237,7 +237,7 @@ export async function toWebRequest(request: IncomingMessage, signal: AbortSignal
   });
 }
 
-async function writeNodeResponse(response: Response, output: ServerResponse): Promise<void> {
+export async function writeNodeResponse(response: Response, output: ServerResponse): Promise<void> {
   if (output.destroyed) { await response.body?.cancel(); return; }
   output.statusCode = response.status;
   response.headers.forEach((value, key) => output.setHeader(key, value));
