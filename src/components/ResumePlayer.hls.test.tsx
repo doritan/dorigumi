@@ -85,3 +85,27 @@ it("reports module failure through the existing playback error callback without 
   expect(instances).toHaveLength(0);
   view.unmount();
 });
+
+it("shows the existing failure message when the source has no playback error callback", async () => {
+  vi.mocked(loadHls).mockRejectedValue(new Error("chunk unavailable"));
+  const view = render(<ResumePlayer {...props} />);
+  await waitFor(() => expect(view.getByRole("status")).toHaveTextContent("播放地址解析失败，请稍后重试。"));
+  expect(instances).toHaveLength(0);
+});
+
+it("ignores module failure after unmount", async () => {
+  let reject!: (error: Error) => void;
+  vi.mocked(loadHls).mockReturnValue(new Promise((_resolve, fail) => { reject = fail; }));
+  const onPlaybackError = vi.fn();
+  const view = render(<ResumePlayer {...props} onPlaybackError={onPlaybackError} />);
+  view.unmount();
+  await act(async () => reject(new Error("late failure")));
+  expect(onPlaybackError).not.toHaveBeenCalled();
+});
+
+it("uses the original URL when the loaded engine is unsupported", async () => {
+  vi.mocked(loadHls).mockResolvedValue({ isSupported: () => false } as typeof Hls);
+  const view = render(<ResumePlayer {...props} />);
+  await waitFor(() => expect(view.container.querySelector("video")).toHaveAttribute("src", props.videoUrl));
+  expect(instances).toHaveLength(0);
+});

@@ -104,6 +104,7 @@ export function ResumePlayer(props: Props) {
         if (!active) return;
         hls?.destroy();
         hls = undefined;
+        setMessage("播放地址解析失败，请稍后重试。");
         playbackError();
       });
     } else video.src = props.videoUrl;
