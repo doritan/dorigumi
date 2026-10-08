@@ -143,7 +143,7 @@ export function SearchPage() {
       </div>
       <div id="text-search-panel" role="region" aria-labelledby="text-search-tab" hidden={imageMode}>
         <form className="search-panel" onSubmit={submit}>
-          <label htmlFor="anime-search">搜索番剧</label>
+          <h1 className="search-panel__title"><label htmlFor="anime-search">搜索番剧</label></h1>
           <input id="anime-search" type="search" ref={queryInputRef} autoFocus={!imageMode && !hasFilters} value={query}
             onChange={(event) => setQuery(event.target.value)} onKeyDown={submitOnEnter}
             placeholder={hasFilters ? "在筛选结果中搜索番名" : "输入番名或关键词"} />
@@ -223,7 +223,6 @@ function TextSearchResults({ query, sort, order, searchAttempt }: { query: strin
     return () => { active = false; };
   }, [query, sort, order, retry, searchAttempt]);
   return <>
-    {status === "idle" ? <StateBlock title="搜索番剧" detail="输入番名，点击搜索或按回车；也可以选择类型找番" /> : null}
     {status === "loading" ? <StateBlock title="加载中" detail="正在搜索 Bangumi" /> : null}
     {status === "error" ? <div><StateBlock title="加载失败，请重试" /><button type="button" className="load-more-retry" onClick={() => setRetry((value) => value + 1)}>重新搜索</button></div> : null}
     {status === "success" && results.length === 0 ? <StateBlock title="暂无结果" /> : null}

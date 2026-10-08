@@ -71,7 +71,7 @@ describe("SearchPage", () => {
       { sort: "heat", order: "asc", tags: ["科幻"], platform: "", q: "" }, expect.any(AbortSignal)));
     fireEvent.click(screen.getByRole("button", { name: "清除题材 科幻" }));
     expect(screen.getByRole("button", { name: "科幻" })).toHaveAttribute("aria-pressed", "false");
-    expect(screen.getByText(/输入番名，点击搜索或按回车/)).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "搜索番剧" })).toBeInTheDocument();
   });
 
   it("browses by genre and platform without requiring a keyword", async () => {
@@ -262,6 +262,6 @@ describe("SearchPage", () => {
     fireEvent.keyDown(input, { key: "Enter" });
 
     expect(screen.queryByText("旧结果")).not.toBeInTheDocument();
-    expect(screen.getByText(/输入番名，点击搜索或按回车/)).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "搜索番剧" })).toBeInTheDocument();
   });
 });
