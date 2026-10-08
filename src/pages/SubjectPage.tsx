@@ -33,7 +33,7 @@ type SubjectRouteState = {
 
 type SheetState = { type: "follow" } | { type: "episode"; episode: Episode } | null;
 type PlaybackIntent = { episode: Episode };
-type SourcePickerStatus = "idle" | "loading" | "success" | "error";
+type SourcePickerStatus = "idle" | "success";
 type LocalFollow = NonNullable<SubjectUserState["follow"]> | { status: FollowStatus };
 type LocalSubjectUserState = {
   follow: LocalFollow | null;
@@ -763,9 +763,6 @@ export function SubjectPage() {
                 关闭
               </button>
             </div>
-
-            {sourceStatus === "loading" ? <p className="source-picker-message">正在搜索可用资源...</p> : null}
-            {sourceStatus === "error" ? <p className="source-picker-message">视频源搜索失败，请稍后重试。</p> : null}
 
             {sourceStatus === "success" ? (
               <>

@@ -193,10 +193,6 @@ async function withSearchTimeout<T>(load: (signal: AbortSignal) => Promise<T>, t
   }
 }
 
-function sourceSearchKeywords(sourceId: VideoSourceId, keywords: string[]): string[] {
-  return keywords;
-}
-
 function sourceSearchCacheKey(sourceId: VideoSourceId, keywords: string[]): string {
   return `${sourceId}\u0000${keywords.join("\u0000")}`;
 }
@@ -255,7 +251,7 @@ async function searchVideoSourceGroup(
 
   const request = (async () => {
     const attempts: VideoSourceGroup[] = [];
-    for (const searchKeyword of sourceSearchKeywords(rule.id, keywords)) {
+    for (const searchKeyword of keywords) {
       try {
         const sourceKeyword = sourceSearchKeyword(rule.id, searchKeyword, keywords[0]);
         const timeoutMs = rule.id === "sotvla" ? 6_000 : VIDEO_SOURCE_SEARCH_TIMEOUT_MS;
