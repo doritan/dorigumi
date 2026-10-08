@@ -44,6 +44,9 @@ const SOTVLA_SOURCE_LABEL = "SOTVLA";
 const VIDEO_PROXY_SESSION_TTL_MS = 2 * 60 * 60 * 1000;
 const VIDEO_SOURCE_SEARCH_TIMEOUT_MS = 4_000;
 const VIDEO_SOURCE_SEARCH_CACHE_TTL_MS = 60_000;
+const VIDEO_SOURCE_SEARCH_CACHE_MAX_ENTRIES = 128;
+const VIDEO_SOURCE_SEARCH_CACHE_MAX_RESULTS = 4_096;
+const VIDEO_SOURCE_SEARCH_CACHE_MAX_KEY_LENGTH = 8_192;
 const videoProxySessions = new Map<string, VideoProxySession>();
 type VideoSourceSearchCacheEntry = {
   expiresAt: number;
@@ -206,6 +209,23 @@ function getSourceSearchCache(fetcher: FetchLike): Map<string, VideoSourceSearch
   return created;
 }
 
+function pruneSourceSearchCache(cache: Map<string, VideoSourceSearchCacheEntry>): void {
+  const now = Date.now();
+  for (const [key, entry] of cache) if (entry.expiresAt <= now) cache.delete(key);
+}
+
+function rememberSourceSearch(cache: Map<string, VideoSourceSearchCacheEntry>, key: string, value: VideoSourceGroup): void {
+  pruneSourceSearchCache(cache);
+  if (key.length > VIDEO_SOURCE_SEARCH_CACHE_MAX_KEY_LENGTH || value.results.length > VIDEO_SOURCE_SEARCH_CACHE_MAX_RESULTS) return;
+  let references = [...cache.values()].reduce((count, entry) => count + entry.value.results.length, 0);
+  while (cache.size >= VIDEO_SOURCE_SEARCH_CACHE_MAX_ENTRIES || references + value.results.length > VIDEO_SOURCE_SEARCH_CACHE_MAX_RESULTS) {
+    const oldest = cache.keys().next().value!;
+    references -= cache.get(oldest)!.value.results.length;
+    cache.delete(oldest);
+  }
+  cache.set(key, { expiresAt: Date.now() + VIDEO_SOURCE_SEARCH_CACHE_TTL_MS, value });
+}
+
 function getSourceSearchInFlight(fetcher: FetchLike): Map<string, Promise<VideoSourceGroup>> {
   const existing = videoSourceSearchInFlight.get(fetcher);
   if (existing) return existing;
@@ -221,10 +241,12 @@ async function searchVideoSourceGroup(
 ): Promise<VideoSourceGroup> {
   const cacheKey = sourceSearchCacheKey(rule.id, keywords);
   const cache = getSourceSearchCache(fetcher);
+  pruneSourceSearchCache(cache);
   const cached = cache.get(cacheKey);
   if (cached) {
-    if (cached.expiresAt > Date.now()) return cached.value;
     cache.delete(cacheKey);
+    cache.set(cacheKey, cached);
+    return cached.value;
   }
 
   const inFlight = getSourceSearchInFlight(fetcher);
@@ -258,7 +280,7 @@ async function searchVideoSourceGroup(
       : group(rule.id, rule.label, [], "片源搜索失败，请稍后重试。", "error");
 
     if (result.status === "ready") {
-      cache.set(cacheKey, { expiresAt: Date.now() + VIDEO_SOURCE_SEARCH_CACHE_TTL_MS, value: result });
+      rememberSourceSearch(cache, cacheKey, result);
     }
     return result;
   })();
@@ -267,7 +289,7 @@ async function searchVideoSourceGroup(
   try {
     return await request;
   } finally {
-    inFlight.delete(cacheKey);
+    if (inFlight.get(cacheKey) === request) inFlight.delete(cacheKey);
   }
 }
 
