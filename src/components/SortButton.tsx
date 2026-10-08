@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowUp, SlidersHorizontal, X } from "lucide-react";
+import { ArrowDown, ArrowUp, X } from "lucide-react";
 import { useEffect, useId, useState } from "react";
 import type { SortMode, SortOrder } from "../types/anime";
 
@@ -9,6 +9,18 @@ const labels: Record<SortMode, string> = {
 };
 
 const options: SortMode[] = ["match", "heat", "score"];
+
+// Mixer-fader glyph: chrome rails with lit caps, drawn on the Lucide 24px grid.
+function SortGlyph() {
+  return (
+    <svg className="sort-glyph" width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path className="sort-glyph__rail" d="M6 4v16M12 4v16M18 4v16" />
+      <rect className="sort-glyph__cap" x="3" y="12.5" width="6" height="4" rx="1.5" />
+      <rect className="sort-glyph__cap" x="9" y="6" width="6" height="4" rx="1.5" />
+      <rect className="sort-glyph__cap" x="15" y="9.5" width="6" height="4" rx="1.5" />
+    </svg>
+  );
+}
 
 export function SortButton({ value, order = "desc", onChange, modes = options }: {
   value: SortMode;
@@ -50,7 +62,7 @@ export function SortButton({ value, order = "desc", onChange, modes = options }:
         aria-controls={panelId}
         onClick={() => setOpen((current) => !current)}
       >
-        <SlidersHorizontal size={16} aria-hidden="true" />
+        <SortGlyph />
         <span>排序</span>
         <strong>{labels[value]} <span className="sort-direction" aria-hidden="true">{order === "desc" ? "↓" : "↑"}</span></strong>
       </button>
