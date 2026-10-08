@@ -87,13 +87,46 @@ describe("SubjectPage", () => {
     const tagButton = await screen.findByRole("button", { name: `搜索标签 ${tag}` });
     tagButton.focus();
     fireEvent.click(tagButton);
-    expect(screen.getByRole("dialog", { name: "搜索此标签？" })).toBeInTheDocument();
+    expect(screen.getByRole("dialog", { name: "选择标签搜索" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "取消" }));
-    expect(screen.queryByRole("dialog", { name: "搜索此标签？" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("dialog", { name: "选择标签搜索" })).not.toBeInTheDocument();
     expect(tagButton).toHaveFocus();
     fireEvent.click(tagButton);
     fireEvent.click(screen.getByRole("button", { name: "搜索标签" }));
     expect(await screen.findByText(`${tag}|heat|desc`)).toBeInTheDocument();
+  });
+
+  it("selects multiple detail tags before navigating and resets cancelled selections", async () => {
+    getSubjectMock.mockResolvedValue({ ...subjectFixture(), tags: ["科幻", "悬疑", "漫画改 & 原创"] });
+    function SearchDestination() {
+      const params = new URLSearchParams(useLocation().search);
+      return <p>{`${params.getAll("tag").join("|")}|${params.get("sort")}|${params.get("order")}`}</p>;
+    }
+    render(<MemoryRouter initialEntries={["/subject/42"]}><Routes>
+      <Route path="/subject/:id" element={<SubjectPage />} />
+      <Route path="/search" element={<SearchDestination />} />
+    </Routes></MemoryRouter>);
+    const multi = await screen.findByRole("button", { name: "多选标签" });
+    multi.focus();
+    fireEvent.click(multi);
+    let dialog = within(screen.getByRole("dialog", { name: "选择标签搜索" }));
+    expect(dialog.getByRole("button", { name: "搜索标签" })).toBeDisabled();
+    fireEvent.click(dialog.getByRole("button", { name: "科幻" }));
+    fireEvent.click(dialog.getByRole("button", { name: "悬疑" }));
+    expect(dialog.getByText("已选 2 个标签")).toBeInTheDocument();
+    expect(screen.getByText("测试番剧")).toBeInTheDocument();
+    fireEvent.click(dialog.getByRole("button", { name: "科幻" }));
+    expect(dialog.getByRole("button", { name: "科幻" })).toHaveAttribute("aria-pressed", "false");
+    fireEvent.click(dialog.getByRole("button", { name: "取消" }));
+    expect(multi).toHaveFocus();
+    fireEvent.click(screen.getByRole("button", { name: "搜索标签 科幻" }));
+    dialog = within(screen.getByRole("dialog", { name: "选择标签搜索" }));
+    expect(dialog.getByRole("button", { name: "科幻" })).toHaveAttribute("aria-pressed", "true");
+    expect(dialog.getByRole("button", { name: "悬疑" })).toHaveAttribute("aria-pressed", "false");
+    fireEvent.click(dialog.getByRole("button", { name: "悬疑" }));
+    fireEvent.click(dialog.getByRole("button", { name: "漫画改 & 原创" }));
+    fireEvent.click(dialog.getByRole("button", { name: "搜索标签" }));
+    expect(await screen.findByText("科幻|悬疑|漫画改 & 原创|heat|desc")).toBeInTheDocument();
   });
   it("keeps details visible during an episode outage and retries successfully", async () => {
     getSubjectMock.mockResolvedValueOnce({ ...subjectFixture(), episodes: [], episodesUnavailable: true })

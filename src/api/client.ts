@@ -1,6 +1,7 @@
 import type { AnimeCard, AnimeDetail, AnimePlatform, CatalogPage, ScheduleDay, SortMode, SortOrder } from "../types/anime";
 import type { VideoEpisodeSource, VideoPlaybackResolution, VideoSourceGroup, VideoSourceId } from "../types/video";
 import type { ImageSearchResult } from "../types/imageSearch";
+import { normalizeSearchTags } from "../lib/searchTags";
 
 type ApiEnvelope<T> = { data: T };
 
@@ -31,7 +32,7 @@ export function getSchedule(weekday: number | null, sort: SortMode, order: SortO
 export type CatalogQuery = {
   sort: "heat" | "score";
   order: SortOrder;
-  tag?: string;
+  tags?: string[];
   platform?: AnimePlatform | "";
   q?: string;
   offset?: number;
@@ -50,7 +51,7 @@ function waitForCatalog(signal: AbortSignal): Promise<void> {
 export async function getCatalogPage(query: CatalogQuery, signal: AbortSignal,
   onProgress?: (progress: { loaded: number; total: number }) => void): Promise<CatalogPage> {
   const params = new URLSearchParams({ sort: query.sort, order: query.order, offset: String(query.offset ?? 0), limit: "24", retry: "1" });
-  if (query.tag) params.set("tag", query.tag);
+  for (const tag of normalizeSearchTags(query.tags ?? [])) params.append("tag", tag);
   if (query.platform) params.set("platform", query.platform);
   if (query.q) params.set("q", query.q);
   if (query.snapshot) params.set("snapshot", String(query.snapshot));

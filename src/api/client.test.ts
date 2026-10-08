@@ -32,20 +32,38 @@ describe("API client", () => {
     const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(Response.json({ progress: { loaded: 100, total: 200 } }, { status: 202 }));
     const controller = new AbortController();
     const reason = new Error("navigation");
-    await expect(getCatalogPage({ sort: "heat", order: "desc", tag: "科幻 & 冒险" }, controller.signal,
+    await expect(getCatalogPage({ sort: "heat", order: "desc", tags: ["科幻 & 冒险"] }, controller.signal,
       () => controller.abort(reason))).rejects.toBe(reason);
     expect(fetchMock).toHaveBeenCalledTimes(1);
     const url = new URL(String(fetchMock.mock.calls[0][0]), "https://test.local");
     expect(url.searchParams.get("tag")).toBe("科幻 & 冒险");
   });
 
-  it("sends both filters and the keyword with the same pagination snapshot", async () => {
+  it("sends all unique tags and the keyword with the same platform and pagination snapshot", async () => {
     const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(Response.json({ data: [], total: 0, offset: 24, updatedAt: 123 }));
     const controller = new AbortController();
-    await getCatalogPage({ sort: "score", order: "asc", tag: "科幻", platform: "剧场版", q: "测试", offset: 24, snapshot: 123 }, controller.signal);
+    await getCatalogPage({ sort: "score", order: "asc", tags: [" 科幻 ", "科幻 & 冒险", "科幻", " "], platform: "剧场版", q: "测试", offset: 24, snapshot: 123 }, controller.signal);
     const url = new URL(String(fetchMock.mock.calls[0][0]), "https://test.local");
-    expect(Object.fromEntries(url.searchParams)).toMatchObject({ tag: "科幻", platform: "剧场版", q: "测试", offset: "24", snapshot: "123", sort: "score", order: "asc" });
+    expect(url.searchParams.getAll("tag")).toEqual(["科幻", "科幻 & 冒险"]);
+    expect(Object.fromEntries(url.searchParams)).toMatchObject({ platform: "剧场版", q: "测试", offset: "24", snapshot: "123", sort: "score", order: "asc" });
     expect(fetchMock.mock.calls[0][1]?.signal).toBe(controller.signal);
+  });
+
+  it("preserves all tags while polling a pending catalog", async () => {
+    vi.useFakeTimers();
+    try {
+      const fetchMock = vi.spyOn(globalThis, "fetch")
+        .mockResolvedValueOnce(Response.json({ progress: { loaded: 100, total: 200 } }, { status: 202 }))
+        .mockResolvedValueOnce(Response.json({ data: [], total: 0, offset: 0, updatedAt: 123 }));
+      const result = getCatalogPage({ sort: "heat", order: "desc", tags: ["科幻", "悬疑"], platform: "TV" }, new AbortController().signal);
+      await vi.advanceTimersByTimeAsync(1000);
+      await result;
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+      const params = new URL(String(fetchMock.mock.calls[1][0]), "https://test.local").searchParams;
+      expect(params.getAll("tag")).toEqual(["科幻", "悬疑"]);
+      expect(params.get("platform")).toBe("TV");
+      expect(params.has("retry")).toBe(false);
+    } finally { vi.useRealTimers(); }
   });
 
   it("bypasses browser cache for API requests", async () => {

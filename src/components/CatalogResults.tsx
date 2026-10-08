@@ -1,17 +1,21 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { getCatalogPage } from "../api/client";
 import type { AnimeCard as AnimeCardType, AnimePlatform, SortOrder } from "../types/anime";
 import { AnimeCard } from "./AnimeCard";
 import { StateBlock } from "./StateBlock";
+import { normalizeSearchTags } from "../lib/searchTags";
 
-export function CatalogResults({ sort, order, tag = "", platform = "", query = "", reloadKey = 0 }: {
+export function CatalogResults({ sort, order, tags: tagFilters = [], platform = "", query = "", reloadKey = 0 }: {
   sort: "heat" | "score";
   order: SortOrder;
-  tag?: string;
+  tags?: string[];
   platform?: AnimePlatform | "";
   query?: string;
   reloadKey?: number;
 }) {
+  // Depend on tag values so typing a draft or rerendering cannot reset pagination.
+  const tagsKey = JSON.stringify(normalizeSearchTags(tagFilters));
+  const tags = useMemo(() => JSON.parse(tagsKey) as string[], [tagsKey]);
   const [items, setItems] = useState<AnimeCardType[]>([]);
   const [status, setStatus] = useState<"loading" | "success" | "error">("loading");
   const [total, setTotal] = useState(0);
@@ -26,7 +30,7 @@ export function CatalogResults({ sort, order, tag = "", platform = "", query = "
   const morePending = useRef(false);
   const activeQuery = useRef("");
   const sentinel = useRef<HTMLDivElement>(null);
-  const queryKey = JSON.stringify([sort, order, tag, platform, query, retry, reloadKey]);
+  const queryKey = JSON.stringify([sort, order, tags, platform, query, retry, reloadKey]);
 
   useEffect(() => {
     document.scrollingElement?.scrollTo({ top: 0, behavior: "instant" });
@@ -41,7 +45,7 @@ export function CatalogResults({ sort, order, tag = "", platform = "", query = "
     setLoadingMore(false);
     setMoreFailed(false);
     setHasMore(false);
-    void getCatalogPage({ sort, order, tag, platform, q: query }, controller.signal, setProgress)
+    void getCatalogPage({ sort, order, tags, platform, q: query }, controller.signal, setProgress)
       .then((page) => {
         if (controller.signal.aborted) return;
         setItems(page.data);
@@ -53,7 +57,7 @@ export function CatalogResults({ sort, order, tag = "", platform = "", query = "
       })
       .catch(() => { if (!controller.signal.aborted) setStatus("error"); });
     return () => controller.abort();
-  }, [sort, order, tag, platform, query, retry, reloadKey, queryKey]);
+  }, [sort, order, tags, platform, query, retry, reloadKey, queryKey]);
 
   const loadMore = useCallback(async () => {
     const controller = controllerRef.current;
@@ -62,7 +66,7 @@ export function CatalogResults({ sort, order, tag = "", platform = "", query = "
     setLoadingMore(true);
     setMoreFailed(false);
     try {
-      const page = await getCatalogPage({ sort, order, tag, platform, q: query, offset: nextOffset.current, snapshot: snapshotRef.current }, controller.signal);
+      const page = await getCatalogPage({ sort, order, tags, platform, q: query, offset: nextOffset.current, snapshot: snapshotRef.current }, controller.signal);
       if (controller.signal.aborted) return;
       setItems((previous) => [...previous, ...page.data]);
       nextOffset.current += page.data.length;
@@ -72,7 +76,7 @@ export function CatalogResults({ sort, order, tag = "", platform = "", query = "
     } finally {
       if (!controller.signal.aborted) { morePending.current = false; setLoadingMore(false); }
     }
-  }, [hasMore, status, sort, order, tag, platform, query, queryKey]);
+  }, [hasMore, status, sort, order, tags, platform, query, queryKey]);
 
   useEffect(() => {
     if (!hasMore || status !== "success" || moreFailed || !sentinel.current || typeof IntersectionObserver === "undefined") return;

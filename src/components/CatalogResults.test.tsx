@@ -21,11 +21,11 @@ describe("CatalogResults", () => {
     await screen.findByText("番剧 1");
     fireEvent.click(screen.getByRole("button", { name: "加载更多" }));
     await screen.findByText("番剧 25");
-    expect(mock).toHaveBeenNthCalledWith(2, { sort: "heat", order: "desc", tag: "", platform: "", q: "", offset: 24, snapshot: 123 }, expect.any(AbortSignal));
+    expect(mock).toHaveBeenNthCalledWith(2, { sort: "heat", order: "desc", tags: [], platform: "", q: "", offset: 24, snapshot: 123 }, expect.any(AbortSignal));
     view.rerender(<MemoryRouter><CatalogResults sort="score" order="asc" /></MemoryRouter>);
     await screen.findByText("番剧 99");
     expect(screen.queryByText("番剧 25")).not.toBeInTheDocument();
-    expect(mock).toHaveBeenLastCalledWith({ sort: "score", order: "asc", tag: "", platform: "", q: "" }, expect.any(AbortSignal), expect.any(Function));
+    expect(mock).toHaveBeenLastCalledWith({ sort: "score", order: "asc", tags: [], platform: "", q: "" }, expect.any(AbortSignal), expect.any(Function));
   });
 
   it("ignores an old page resolving after the user changes platform and restarts pagination", async () => {
@@ -33,16 +33,37 @@ describe("CatalogResults", () => {
     mock.mockResolvedValueOnce(page(Array.from({ length: 24 }, (_, index) => anime(index + 1)), 25))
       .mockImplementationOnce(() => new Promise((resolve) => { resolveOld = resolve; }))
       .mockResolvedValueOnce(page([anime(99)]));
-    const view = render(<MemoryRouter><CatalogResults sort="heat" order="desc" tag="科幻" platform="TV" query="测试" /></MemoryRouter>);
+    const view = render(<MemoryRouter><CatalogResults sort="heat" order="desc" tags={["科幻"]} platform="TV" query="测试" /></MemoryRouter>);
     await screen.findByText("番剧 1");
     fireEvent.click(screen.getByRole("button", { name: "加载更多" }));
     await waitFor(() => expect(mock).toHaveBeenCalledTimes(2));
-    expect(mock).toHaveBeenNthCalledWith(2, { sort: "heat", order: "desc", tag: "科幻", platform: "TV", q: "测试", offset: 24, snapshot: 123 }, expect.any(AbortSignal));
-    view.rerender(<MemoryRouter><CatalogResults sort="heat" order="desc" tag="科幻" platform="剧场版" query="测试" /></MemoryRouter>);
+    expect(mock).toHaveBeenNthCalledWith(2, { sort: "heat", order: "desc", tags: ["科幻"], platform: "TV", q: "测试", offset: 24, snapshot: 123 }, expect.any(AbortSignal));
+    view.rerender(<MemoryRouter><CatalogResults sort="heat" order="desc" tags={["科幻"]} platform="剧场版" query="测试" /></MemoryRouter>);
     await screen.findByText("番剧 99");
     await act(async () => resolveOld(page([anime(25)], 25)));
     expect(screen.queryByText("番剧 25")).not.toBeInTheDocument();
     expect(screen.getAllByRole("link")).toHaveLength(1);
-    expect(mock).toHaveBeenLastCalledWith({ sort: "heat", order: "desc", tag: "科幻", platform: "剧场版", q: "测试" }, expect.any(AbortSignal), expect.any(Function));
+    expect(mock).toHaveBeenLastCalledWith({ sort: "heat", order: "desc", tags: ["科幻"], platform: "剧场版", q: "测试" }, expect.any(AbortSignal), expect.any(Function));
+  });
+
+  it("keeps pagination for equivalent tag values and aborts old pages when another tag is selected", async () => {
+    let resolveOld!: (value: CatalogPage) => void;
+    mock.mockResolvedValueOnce(page([anime(1)], 2))
+      .mockImplementationOnce(() => new Promise((resolve) => { resolveOld = resolve; }))
+      .mockResolvedValueOnce(page([anime(99)]));
+    const view = render(<MemoryRouter><CatalogResults sort="heat" order="desc" tags={["科幻"]} platform="TV" /></MemoryRouter>);
+    await screen.findByText("番剧 1");
+    view.rerender(<MemoryRouter><CatalogResults sort="heat" order="desc" tags={[" 科幻 ", "科幻", ""]} platform="TV" /></MemoryRouter>);
+    expect(mock).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole("button", { name: "加载更多" }));
+    await waitFor(() => expect(mock).toHaveBeenCalledTimes(2));
+    expect(mock).toHaveBeenNthCalledWith(2, { sort: "heat", order: "desc", tags: ["科幻"], platform: "TV", q: "", offset: 1, snapshot: 123 }, expect.any(AbortSignal));
+    const oldSignal = mock.mock.calls[1][1];
+    view.rerender(<MemoryRouter><CatalogResults sort="heat" order="desc" tags={["科幻", "悬疑"]} platform="TV" /></MemoryRouter>);
+    await screen.findByText("番剧 99");
+    expect(oldSignal.aborted).toBe(true);
+    await act(async () => resolveOld(page([anime(2)], 2)));
+    expect(screen.queryByText("番剧 2")).not.toBeInTheDocument();
+    expect(mock).toHaveBeenLastCalledWith({ sort: "heat", order: "desc", tags: ["科幻", "悬疑"], platform: "TV", q: "" }, expect.any(AbortSignal), expect.any(Function));
   });
 });

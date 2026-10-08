@@ -982,7 +982,40 @@ a {
   line-height: 1.6;
 }
 
-.search-filter-group + .search-filter-group { margin-top: 20px; }
+.search-filter-group + .search-filter-group,
+.search-tag-form + .search-filter-group { margin-top: 20px; }
+
+.search-tag-form { margin-top: 16px; }
+.search-tag-form label { display: block; margin-bottom: 8px; font-size: 14px; font-weight: 650; }
+.search-tag-form__controls { display: flex; gap: 8px; }
+.search-tag-form__controls input {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-pill);
+  background: var(--surface-sunken);
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+}
+.search-tag-form__controls button {
+  flex-shrink: 0;
+  min-height: 44px;
+  padding: 8px 14px;
+  border: 1px solid var(--brand-line);
+  border-radius: var(--radius-pill);
+  background: var(--brand-soft);
+  color: var(--brand-strong);
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+.search-tag-form__controls button:disabled { opacity: 0.5; cursor: default; }
+.search-tag-form__controls :focus-visible { outline: 2px solid var(--brand); outline-offset: 3px; }
+.search-tag-message { display: block; color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
+.search-tag-message:not(:empty) { margin-top: 8px; }
 
 .search-active-filters {
   display: flex;
@@ -3675,6 +3708,18 @@ a {
 
 .tag-search-dialog__actions { display: flex; gap: 12px; }
 .tag-search-dialog__actions button { flex: 1; min-height: 44px; }
+.tag-search-dialog__actions button:disabled { opacity: 0.5; cursor: default; }
+.tag-search-dialog__tags { max-height: 32vh; overflow: auto; padding: 4px; }
+.tag-search-dialog__tags button { min-height: 44px; }
+.tag-search-dialog__tags button[aria-pressed="true"] {
+  border-color: var(--brand-line);
+  background: var(--brand-soft);
+  color: var(--brand-strong);
+  font-weight: 700;
+}
+.tag-search-dialog__count { color: var(--muted); font-size: 14px; }
+.subject-tags-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
+.subject-tags-heading h2 { margin: 0; }
 
 .character-grid {
   display: grid;

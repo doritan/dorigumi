@@ -2,6 +2,7 @@ import { ensureAnimeCatalog, getCatalogProgress, getCatalogSnapshot } from "../_
 import { apiError, json, noStoreHeaders, readSearchParam } from "../_lib/http";
 import { sortAnimeCards } from "../../src/lib/bangumi/sort";
 import { ANIME_PLATFORMS } from "../../src/types/anime";
+import { normalizeSearchTags } from "../../src/lib/searchTags";
 
 export const onRequestGet: PagesFunction<{ BANGUMI_TOKEN?: string }> = async (context) => {
   const { request, env } = context;
@@ -20,7 +21,7 @@ export const onRequestGet: PagesFunction<{ BANGUMI_TOKEN?: string }> = async (co
   }
   // A page cursor belongs to one completed snapshot, never to a partial refresh.
   if (requestedSnapshot && requestedSnapshot !== snapshot.updatedAt) return apiError("番剧列表已更新，请重新加载。", 409);
-  const tag = readSearchParam(request, "tag");
+  const tags = normalizeSearchTags(new URL(request.url).searchParams.getAll("tag"));
   const query = readSearchParam(request, "q").toLocaleLowerCase();
   const sort = readSearchParam(request, "sort") === "score" ? "score" : "heat";
   const order = readSearchParam(request, "order") === "asc" ? "asc" : "desc";
@@ -28,7 +29,7 @@ export const onRequestGet: PagesFunction<{ BANGUMI_TOKEN?: string }> = async (co
   const rawLimit = Number(readSearchParam(request, "limit"));
   const offset = Number.isSafeInteger(rawOffset) && rawOffset > 0 ? rawOffset : 0;
   const limit = Number.isInteger(rawLimit) && rawLimit > 0 ? Math.min(100, rawLimit) : 24;
-  const filtered = snapshot.items.filter((item) => (!tag || item.tags.includes(tag)) &&
+  const filtered = snapshot.items.filter((item) => tags.every((tag) => item.tags.includes(tag)) &&
     (!platform || item.platform === platform) &&
     (!query || item.title.toLocaleLowerCase().includes(query) || item.originalTitle.toLocaleLowerCase().includes(query)));
   const sorted = sortAnimeCards(filtered, sort, order);

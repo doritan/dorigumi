@@ -644,7 +644,10 @@ export function SubjectPage() {
 
       {tags.length ? (
         <section className="detail-section">
-          <h2>标签</h2>
+          <div className="subject-tags-heading">
+            <h2>标签</h2>
+            <button type="button" className="secondary-action" onClick={() => setSearchTag("")}>多选标签</button>
+          </div>
           <div className="tag-list">
             {tags.map((tag) => (
               <button type="button" key={tag} aria-label={`搜索标签 ${tag}`} onClick={() => setSearchTag(tag)}>{tag}</button>
@@ -736,8 +739,9 @@ export function SubjectPage() {
         </div>
       ) : null}
 
-      {searchTag ? <TagSearchDialog tag={searchTag} onClose={closeTagSearch} onConfirm={() => {
-        const params = new URLSearchParams({ tag: searchTag, sort: "heat", order: "desc" });
+      {searchTag !== null ? <TagSearchDialog tags={tags} initialTag={searchTag} onClose={closeTagSearch} onConfirm={(selectedTags) => {
+        const params = new URLSearchParams({ sort: "heat", order: "desc" });
+        for (const tag of selectedTags) params.append("tag", tag);
         navigate(`/search?${params}`);
       }} /> : null}
 

@@ -1,4 +1,4 @@
-import { type FormEvent, type KeyboardEvent, useEffect, useRef, useState } from "react";
+import { type FormEvent, type KeyboardEvent, useEffect, useMemo, useRef, useState } from "react";
 import { ImagePlus, Search, Tag, X } from "lucide-react";
 import { useSearchParams } from "react-router-dom";
 import { searchAnime } from "../api/client";
@@ -9,6 +9,7 @@ import { StateBlock } from "../components/StateBlock";
 import { ImageSearchPanel } from "../components/ImageSearchPanel";
 import type { AnimeCard as AnimeCardType, SortMode, SortOrder } from "../types/anime";
 import { ANIME_PLATFORMS } from "../types/anime";
+import { normalizeSearchTags } from "../lib/searchTags";
 
 const ANIME_GENRES = [
   "科幻", "恋爱", "日常", "悬疑", "搞笑", "奇幻", "战斗", "校园", "热血", "推理",
@@ -19,15 +20,16 @@ export function SearchPage() {
   const [params, setParams] = useSearchParams();
   const imageMode = params.get("mode") === "image";
   const requestedQuery = params.get("q")?.trim() ?? "";
-  const tag = params.get("tag")?.trim() ?? "";
-  const isGenre = ANIME_GENRES.includes(tag);
+  const tags = useMemo(() => normalizeSearchTags(params.getAll("tag")), [params]);
   const platform = ANIME_PLATFORMS.find((value) => value === params.get("platform")) ?? "";
-  const hasFilters = Boolean(tag || platform);
+  const hasFilters = Boolean(tags.length || platform);
   const requestedSort = params.get("sort");
   const sort: SortMode = requestedSort === "score" || requestedSort === "heat" ? requestedSort : hasFilters ? "heat" : "match";
   const order: SortOrder = params.get("order") === "asc" ? "asc" : "desc";
   const [query, setQuery] = useState(requestedQuery);
   const [showAllGenres, setShowAllGenres] = useState(false);
+  const [tagInput, setTagInput] = useState("");
+  const [tagMessage, setTagMessage] = useState("");
   const [searchAttempt, setSearchAttempt] = useState(0);
   const queryInputRef = useRef<HTMLInputElement>(null);
 
@@ -69,20 +71,49 @@ export function SearchPage() {
     });
   }
 
-  function changeFilter(key: "tag" | "platform", value: string) {
+  function changeTags(values: string[], applyQuery = false) {
     setParams((previous) => {
       const next = new URLSearchParams(previous);
-      if (value) {
-        next.set(key, value);
+      next.delete("tag");
+      for (const tag of normalizeSearchTags(values)) next.append("tag", tag);
+      if (applyQuery && values.length) {
         if (sort === "match") next.delete("sort");
         if (query.trim()) next.set("q", query.trim());
         else next.delete("q");
-      } else next.delete(key);
+      }
+      return next;
+    });
+  }
+
+  function toggleTag(tag: string) {
+    const selected = tags.includes(tag);
+    changeTags(selected ? tags.filter((value) => value !== tag) : [...tags, tag], !selected);
+    setTagMessage("");
+  }
+
+  function addTag() {
+    const tag = tagInput.trim();
+    if (!tag) return;
+    if (tags.includes(tag)) setTagMessage(`标签「${tag}」已添加`);
+    else { changeTags([...tags, tag], true); setTagMessage(`已添加标签「${tag}」`); }
+    setTagInput("");
+  }
+
+  function changePlatform(value: string) {
+    setParams((previous) => {
+      const next = new URLSearchParams(previous);
+      if (value) {
+        next.set("platform", value);
+        if (sort === "match") next.delete("sort");
+        if (query.trim()) next.set("q", query.trim());
+        else next.delete("q");
+      } else next.delete("platform");
       return next;
     });
   }
 
   function clearFilters() {
+    setTagMessage("");
     setParams((previous) => {
       const next = new URLSearchParams(previous);
       next.delete("tag");
@@ -106,37 +137,52 @@ export function SearchPage() {
           <button type="submit" className="search-submit" aria-label="搜索"><Search size={20} aria-hidden="true" /><span>搜索</span></button>
         </form>
         <section className="search-filters" aria-label="番剧筛选">
-          <p id="search-filter-hint">选择类型直接找番，两组条件可组合使用，也可以搭配番名搜索</p>
+          <p id="search-filter-hint">可多选题材或添加标签，结果同时满足所有已选标签，也可搭配播放类型和番名搜索</p>
           <div className="search-filter-group">
             <h2 id="genre-filter-heading">题材类型</h2>
             <div id="genre-filter-options" className="search-genre-options" role="group" aria-labelledby="genre-filter-heading" aria-describedby="search-filter-hint">
-              <button type="button" aria-pressed={!tag} onClick={() => changeFilter("tag", "")}>全部</button>
-              {ANIME_GENRES.filter((genre, index) => showAllGenres || index < 8 || genre === tag).map((genre) => <button type="button" key={genre} aria-pressed={tag === genre}
-                onClick={() => changeFilter("tag", genre)}>{genre}</button>)}
+              <button type="button" aria-pressed={!tags.length} onClick={() => changeTags([])}>全部</button>
+              {ANIME_GENRES.filter((genre, index) => showAllGenres || index < 8 || tags.includes(genre)).map((genre) => <button type="button" key={genre} aria-pressed={tags.includes(genre)}
+                onClick={() => toggleTag(genre)}>{genre}</button>)}
               <button type="button" aria-expanded={showAllGenres} aria-controls="genre-filter-options"
                 onClick={() => setShowAllGenres((value) => !value)}>{showAllGenres ? "收起题材" : "更多题材"}</button>
             </div>
           </div>
+          <form className="search-tag-form" onSubmit={(event) => { event.preventDefault(); addTag(); }}>
+            <label htmlFor="search-tag-input">添加标签</label>
+            <div className="search-tag-form__controls">
+              <input id="search-tag-input" value={tagInput} placeholder="例如：漫画改、原创"
+                onChange={(event) => { setTagInput(event.target.value); setTagMessage(""); }}
+                onKeyDown={(event) => {
+                  if (event.key !== "Enter") return;
+                  event.preventDefault();
+                  if (!event.nativeEvent.isComposing) addTag();
+                }} />
+              <button type="submit" disabled={!tagInput.trim()}>添加标签</button>
+            </div>
+            <span className="search-tag-message" role="status">{tagMessage}</span>
+          </form>
           <div className="search-filter-group">
             <h2 id="platform-filter-heading">播放类型</h2>
             <div className="search-genre-options" role="group" aria-labelledby="platform-filter-heading">
-              <button type="button" aria-pressed={!platform} onClick={() => changeFilter("platform", "")}>全部</button>
+              <button type="button" aria-pressed={!platform} onClick={() => changePlatform("")}>全部</button>
               {ANIME_PLATFORMS.map((value) => <button type="button" key={value} aria-pressed={platform === value}
-                onClick={() => changeFilter("platform", value)}>{value}</button>)}
+                onClick={() => changePlatform(value)}>{value}</button>)}
             </div>
           </div>
           {hasFilters ? <div className="search-active-filters">
-            {tag ? <div className="active-tag-filter"><Tag size={15} aria-hidden="true" />
-              <span>已选{isGenre ? "题材" : "标签"}：{tag}</span>
-              <button type="button" aria-label={`清除${isGenre ? "题材" : "标签"} ${tag}`} onClick={() => changeFilter("tag", "")}><X size={16} aria-hidden="true" /></button>
-            </div> : null}
+            {tags.map((tag) => <div className="active-tag-filter" key={tag}><Tag size={15} aria-hidden="true" />
+              <span>已选{ANIME_GENRES.includes(tag) ? "题材" : "标签"}：{tag}</span>
+              <button type="button" aria-label={`清除${ANIME_GENRES.includes(tag) ? "题材" : "标签"} ${tag}`}
+                onClick={() => toggleTag(tag)}><X size={16} aria-hidden="true" /></button>
+            </div>)}
             {platform ? <div className="active-tag-filter"><span>播放类型：{platform}</span>
-              <button type="button" aria-label={`清除播放类型 ${platform}`} onClick={() => changeFilter("platform", "")}><X size={16} aria-hidden="true" /></button>
+              <button type="button" aria-label={`清除播放类型 ${platform}`} onClick={() => changePlatform("")}><X size={16} aria-hidden="true" /></button>
             </div> : null}
             <button type="button" className="search-filter-reset" onClick={clearFilters}>重置筛选</button>
           </div> : null}
         </section>
-        {hasFilters ? <CatalogResults tag={tag} platform={platform} query={requestedQuery} sort={sort === "score" ? "score" : "heat"} order={order} reloadKey={searchAttempt} /> :
+        {hasFilters ? <CatalogResults tags={tags} platform={platform} query={requestedQuery} sort={sort === "score" ? "score" : "heat"} order={order} reloadKey={searchAttempt} /> :
           <TextSearchResults query={requestedQuery} sort={sort} order={order} searchAttempt={searchAttempt} />}
         <SortButton value={sort} order={order} modes={hasFilters ? ["heat", "score"] : ["match", "heat", "score"]} onChange={changeSort} />
       </div>

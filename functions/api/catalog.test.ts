@@ -37,6 +37,29 @@ describe("complete anime catalog", () => {
     expect(await response.json()).toMatchObject({ total: 1, data: [{ id: 1 }] });
   });
 
+  it("requires every tag and combines the intersection with platform, keyword, sort, and pagination", async () => {
+    restoreCatalogSnapshot({ version: 2, updatedAt: Date.now(), items: [
+      { ...card(1, ["科幻", "悬疑"]), platform: "TV", title: "测试一" },
+      { ...card(2, ["科幻"]), platform: "TV", title: "测试二" },
+      { ...card(3, ["悬疑"]), platform: "TV", title: "测试三" },
+      { ...card(4, ["科幻", "悬疑"]), platform: "剧场版", title: "测试四" },
+      { ...card(5, ["科幻", "悬疑"]), platform: "TV", title: "其他番剧" },
+      { ...card(6, ["科幻", "悬疑"]), platform: "TV", title: "测试六" },
+      { ...card(7, ["科幻", "悬疑推理"]), platform: "TV", title: "测试七" }
+    ] });
+    const query = new URLSearchParams({ platform: "TV", q: "测试", sort: "heat", order: "asc", offset: "1", limit: "1" });
+    for (const tag of [" 科幻 ", "悬疑", "科幻", " "]) query.append("tag", tag);
+    expect(await (await onRequestGet(context(String(query)))).json()).toMatchObject({ total: 2, offset: 1, data: [{ id: 6 }] });
+  });
+
+  it("keeps punctuation within each tag and ignores empty tag parameters", async () => {
+    restoreCatalogSnapshot({ version: 2, updatedAt: Date.now(), items: [card(1, ["科幻 & 冒险", "漫画改"]), card(2, ["科幻", "冒险", "漫画改"])] });
+    const query = new URLSearchParams();
+    for (const tag of ["科幻 & 冒险", "漫画改"]) query.append("tag", tag);
+    expect(await (await onRequestGet(context(String(query)))).json()).toMatchObject({ total: 1, data: [{ id: 1 }] });
+    expect(await (await onRequestGet(context("tag=&tag=%20"))).json()).toMatchObject({ total: 2 });
+  });
+
   it("filters by official platform, exact tag, and either title before sorting and paginating", async () => {
     restoreCatalogSnapshot({ version: 2, updatedAt: Date.now(), items: [
       { ...card(1, ["科幻", "TV"]), platform: "剧场版", title: "测试一" },
