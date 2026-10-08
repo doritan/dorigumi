@@ -61,7 +61,7 @@
   --icon-search-on: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2354eee9' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><circle cx='11' cy='11' r='7'/><path d='m20 20-4.2-4.2'/></svg>");
   --icon-tag: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2378868f' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M4 9h16M4 15h16M10 3 8 21M16 3l-2 18'/></svg>");
   --icon-tag-on: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2354eee9' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M4 9h16M4 15h16M10 3 8 21M16 3l-2 18'/></svg>");
-  --icon-play: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path d='M7 4.6v14.8a1.2 1.2 0 0 0 1.8 1l12-7.4a1.2 1.2 0 0 0 0-2l-12-7.4A1.2 1.2 0 0 0 7 4.6Z' fill='%23001113'/></svg>");
+  --icon-play: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path d='M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z' fill='%23001113' stroke='%23001113' stroke-width='1.5' stroke-linejoin='round'/></svg>");
   /* Decorative SVG artwork (no text, never interactive): abstract twin-tail ribbons and a faint "01". */
   --deco-twin-tails: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='760' height='560' viewBox='0 0 760 560' fill='none'><defs><linearGradient id='t' x1='1' y1='0' x2='0' y2='1'><stop offset='0' stop-color='%2339c5bb' stop-opacity='0'/><stop offset='.35' stop-color='%2339c5bb'/><stop offset='1' stop-color='%2339c5bb' stop-opacity='0'/></linearGradient><linearGradient id='v' x1='1' y1='0' x2='0' y2='1'><stop offset='0' stop-color='%23a9ecff' stop-opacity='0'/><stop offset='.4' stop-color='%239d8cff'/><stop offset='1' stop-color='%239d8cff' stop-opacity='0'/></linearGradient></defs><path d='M705 -10C645 92 604 170 522 242C432 322 332 382 252 452C204 494 164 530 122 572' stroke='url(%23t)' stroke-width='44' stroke-linecap='round' opacity='.09'/><path d='M705 -10C645 92 604 170 522 242C432 322 332 382 252 452C204 494 164 530 122 572' stroke='url(%23t)' stroke-width='1.4' opacity='.62'/><path d='M738 -10C676 96 636 178 553 251C463 330 360 393 281 462' stroke='url(%23t)' stroke-width='1' opacity='.32'/><path d='M770 44C708 136 684 222 612 292C532 370 444 424 382 482C342 520 312 546 284 582' stroke='url(%23v)' stroke-width='28' stroke-linecap='round' opacity='.07'/><path d='M770 44C708 136 684 222 612 292C532 370 444 424 382 482C342 520 312 546 284 582' stroke='url(%23v)' stroke-width='1.2' opacity='.42'/><g transform='translate(520 262) skewX(-8)' fill='%2339c5bb' opacity='.1'><path fill-rule='evenodd' d='M16 0H20A16 16 0 0 1 36 16V44A16 16 0 0 1 20 60H16A16 16 0 0 1 0 44V16A16 16 0 0 1 16 0ZM18 9A9 9 0 0 0 9 18V42A9 9 0 0 0 18 51A9 9 0 0 0 27 42V18A9 9 0 0 0 18 9Z'/><path d='M48 13L61 0H69V60H60V15L53 21Z'/></g></svg>");
   --deco-wave: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='96' height='24' viewBox='0 0 96 24' fill='none'><defs><linearGradient id='w' x1='0' y1='0' x2='1' y2='0'><stop offset='0' stop-color='%2339c5bb' stop-opacity='0'/><stop offset='.5' stop-color='%2354eee9'/><stop offset='1' stop-color='%23a9ecff' stop-opacity='0'/></linearGradient></defs><path d='M0 12C6 12 8 5 12 5S18 19 24 19S30 3 36 3S42 21 48 21S54 3 60 3S66 19 72 19S78 5 84 5S90 12 96 12' stroke='url(%23w)' stroke-width='1.6' stroke-linecap='round'/></svg>");
@@ -2118,17 +2118,10 @@ a {
   filter: none;
 }
 
-/* Same play-key language as the continue-watching cards, inverted on the teal button. */
+/* Filled play glyph, matching the flat continue-play key. */
 .play-action svg {
   flex: 0 0 auto;
-  width: 28px;
-  height: 28px;
-  margin-left: -8px;
-  padding: 6px 5px 6px 7px;
-  border-radius: 50%;
-  background: rgba(0, 17, 19, 0.88);
-  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.3), 0 1px 0 rgba(255, 255, 255, 0.35);
-  color: var(--brand-strong);
+  fill: currentColor;
 }
 
 .weekday-tabs {
@@ -3208,13 +3201,7 @@ a {
   }
 
   .recent-playback-card:hover .recent-playback-play {
-    filter: brightness(1.08);
-    box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.6),
-      inset 0 -3px 6px rgba(0, 46, 50, 0.4),
-      0 0 0 1px rgba(84, 238, 233, 0.7),
-      0 0 0 5px rgba(40, 214, 208, 0.16),
-      0 0 20px rgba(40, 214, 208, 0.4);
+    background-color: var(--brand-strong);
   }
 }
 
@@ -3251,42 +3238,25 @@ a {
 }
 
 .recent-playback-card img { flex: 0 0 54px; }
-/* Continue-play key: a chrome teal disc with a drawn triangle. The text glyph stays in the
-   DOM (aria-hidden) but is not painted, so phones never swap in an emoji; the whole card
-   remains the link target. */
+/* Continue-play key: a flat tinted circle with a rounded filled glyph, in the manner of
+   Apple Music's play button. The text glyph stays in the DOM (aria-hidden) but is not
+   painted, so phones never swap in an emoji; the whole card remains the link target. */
 .recent-playback-card .recent-playback-play {
   display: block;
-  width: 40px;
-  height: 40px;
-  flex: 0 0 40px;
+  width: 36px;
+  height: 36px;
+  flex: 0 0 36px;
   border-radius: 50%;
-  background:
-    var(--icon-play) 58% 50% / 15px 15px no-repeat,
-    radial-gradient(circle at 50% 24%, #a6fbf6 0, var(--brand-strong) 26%, var(--brand) 58%, var(--miku-deep) 100%);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.55),
-    inset 0 -3px 6px rgba(0, 46, 50, 0.45),
-    0 0 0 1px rgba(84, 238, 233, 0.5),
-    0 0 0 4px rgba(40, 214, 208, 0.1),
-    0 6px 16px rgba(0, 0, 0, 0.42);
+  background: var(--icon-play) 54% 50% / 15px 15px no-repeat var(--brand);
   color: transparent;
   font-size: 0;
   line-height: 0;
-  transition: filter 180ms ease, box-shadow 180ms ease, transform 100ms ease-out;
-}
-
-.recent-playback-card:focus-visible .recent-playback-play {
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.6),
-    inset 0 -3px 6px rgba(0, 46, 50, 0.4),
-    0 0 0 1px rgba(84, 238, 233, 0.7),
-    0 0 0 5px rgba(40, 214, 208, 0.16),
-    0 0 20px rgba(40, 214, 208, 0.4);
+  transition: background-color 160ms ease, opacity 160ms ease, transform 120ms ease-out;
 }
 
 .recent-playback-card:active .recent-playback-play {
-  transform: scale(0.92);
-  filter: brightness(0.94);
+  transform: scale(0.9);
+  opacity: 0.8;
 }
 .recent-playback-progress { appearance: none; width: 100%; height: 4px; border: 0; border-radius: 4px; overflow: hidden; background: var(--surface-3); box-shadow: inset 0 1px 1px rgba(0, 0, 0, 0.4); }
 .recent-playback-progress::-webkit-progress-bar { background: var(--surface-3); }
