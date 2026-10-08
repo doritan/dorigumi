@@ -11,9 +11,22 @@ import type { AnimeCard as AnimeCardType, SortMode, SortOrder } from "../types/a
 import { ANIME_PLATFORMS } from "../types/anime";
 import { normalizeSearchTags } from "../lib/searchTags";
 
+// Curated from Bangumi animation tags; survey and counts: docs/bangumi-anime-genres.csv.
 const ANIME_GENRES = [
   "科幻", "恋爱", "日常", "悬疑", "搞笑", "奇幻", "战斗", "校园", "热血", "推理",
-  "冒险", "治愈", "运动", "音乐", "机战", "异世界", "百合", "青春", "历史", "美食"
+  "冒险", "治愈", "运动", "音乐", "机战", "异世界", "百合", "青春", "历史", "美食",
+  "后宫", "偶像", "萌", "穿越", "催泪", "萝卜", "龙傲天", "吐槽", "纯爱", "轻百合",
+  "喜剧", "猎奇", "魔法少女", "励志", "超能力", "治愈系", "致郁", "职场", "乐队", "智斗",
+  "公路片", "战争", "魔法", "BL", "乙女向", "轮回", "剧情", "性转", "网游", "爱情",
+  "子供向", "群像", "科普", "竞技", "电波", "赛博朋克", "末世", "吸血鬼", "耽美", "凤傲天",
+  "萌系", "恶搞", "恐怖", "意识流", "惊悚", "玄幻", "特摄", "旅行", "妖怪", "血腥",
+  "动作", "游戏", "僵尸", "暴力美学", "家庭喜剧", "友情", "心理", "武侠", "动物", "反乌托邦",
+  "转生", "成长", "亲情", "棒球", "赌博", "体育", "黑暗", "脑洞", "丧尸", "灵异",
+  "麻将", "犯罪", "废土", "机器人", "乙女", "将棋", "怪谈", "宗教", "家庭", "赛车",
+  "种田", "拳击", "乒乓", "社会问题", "机甲", "逆后宫", "露营", "足球", "政治", "悲剧",
+  "枪战", "卡牌", "黑帮", "军事", "排球", "篮球", "滑冰", "单元剧", "童话", "恋爱喜剧",
+  "仙侠", "摇滚", "忍者", "蒸汽朋克", "生存", "讽刺", "修仙", "超现实", "格斗", "变身",
+  "神话", "平行宇宙", "落语", "空战", "生活", "经济", "料理"
 ];
 
 export function SearchPage() {
@@ -139,13 +152,15 @@ export function SearchPage() {
         <section className="search-filters" aria-label="番剧筛选">
           <p id="search-filter-hint">可多选题材或添加标签，结果同时满足所有已选标签，也可搭配播放类型和番名搜索</p>
           <div className="search-filter-group">
-            <h2 id="genre-filter-heading">题材类型</h2>
-            <div id="genre-filter-options" className="search-genre-options" role="group" aria-labelledby="genre-filter-heading" aria-describedby="search-filter-hint">
+            <div className="search-filter-heading">
+              <h2 id="genre-filter-heading">题材类型</h2>
+              <button type="button" className="search-genre-toggle" aria-expanded={showAllGenres} aria-controls="genre-filter-options"
+                onClick={() => setShowAllGenres((value) => !value)}>{showAllGenres ? "收起题材" : "更多题材"}</button>
+            </div>
+            <div id="genre-filter-options" className={`search-genre-options${showAllGenres ? " search-genre-options--expanded" : ""}`} role="group" aria-labelledby="genre-filter-heading" aria-describedby="search-filter-hint">
               <button type="button" aria-pressed={!tags.length} onClick={() => changeTags([])}>全部</button>
               {ANIME_GENRES.filter((genre, index) => showAllGenres || index < 8 || tags.includes(genre)).map((genre) => <button type="button" key={genre} aria-pressed={tags.includes(genre)}
                 onClick={() => toggleTag(genre)}>{genre}</button>)}
-              <button type="button" aria-expanded={showAllGenres} aria-controls="genre-filter-options"
-                onClick={() => setShowAllGenres((value) => !value)}>{showAllGenres ? "收起题材" : "更多题材"}</button>
             </div>
           </div>
           <form className="search-tag-form" onSubmit={(event) => { event.preventDefault(); addTag(); }}>
