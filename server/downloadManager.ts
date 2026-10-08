@@ -189,7 +189,11 @@ export class DownloadManager {
       await rename(temp, join(dir, "job.json"));
     });
     this.writeTails.set(job.id, next);
-    await next;
+    try {
+      await next;
+    } finally {
+      if (this.writeTails.get(job.id) === next) this.writeTails.delete(job.id);
+    }
   }
 
   private storedBytes(): number {
@@ -374,8 +378,16 @@ export class DownloadManager {
     await this.init();
     const job = this.jobs.get(id);
     if (!job || job.userId !== userId) return false;
-    if (job.status === "running" || job.status === "queued") throw new Error("请先取消正在进行的任务");
-    if (this.activeTransfers.get(id)) throw new Error("文件正在传输，请稍后删除");
+    const checkDeletable = () => {
+      if (job.status === "running" || job.status === "queued") throw new Error("请先取消正在进行的任务");
+      if (this.activeTransfers.get(id)) throw new Error("文件正在传输，请稍后删除");
+    };
+    checkDeletable();
+    // A cancelled transfer still owns its final save until finished resolves.
+    if (this.active?.id === id) await this.active.finished;
+    await this.writeTails.get(id)?.catch(() => {});
+    if (this.jobs.get(id) !== job) return false;
+    checkDeletable();
     const dir = this.directory(id);
     await rm(dir, { recursive: true, force: false });
     this.jobs.delete(id);

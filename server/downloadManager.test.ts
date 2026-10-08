@@ -27,7 +27,11 @@ const detailUrl = "https://dmbus.cc/v/859.html";
 async function completed(manager: DownloadManager, userId: string, id: string) {
   for (let i = 0; i < 100; i++) {
     const job = manager.get(userId, id);
-    if (job?.status === "complete" || job?.status === "failed") return job;
+    if (job?.status === "complete" || job?.status === "failed") {
+      const active = Reflect.get(manager, "active") as { id: string; finished: Promise<void> } | null;
+      if (active?.id === id) await active.finished;
+      return manager.get(userId, id)!;
+    }
     await new Promise((resolve) => setTimeout(resolve, 10));
   }
   throw new Error("Download job did not finish");
@@ -50,6 +54,37 @@ describe("DownloadManager", () => {
     if (resolve(root).startsWith(resolve(tmpdir()) + (process.platform === "win32" ? "\\" : "/"))) {
       await rm(root, { recursive: true, force: true });
     }
+  });
+
+  it("releases settled persistence tails without dropping a newer queued atomic write", async () => {
+    const manager = new DownloadManager(root);
+    const id = "00000000-0000-4000-8000-000000000001";
+    const persist = Reflect.get(manager, "persist").bind(manager) as (job: { id: string; sequence: number }) => Promise<void>;
+    const tails = Reflect.get(manager, "writeTails") as Map<string, Promise<void>>;
+    const first = persist({ id, sequence: 1 });
+    const second = persist({ id, sequence: 2 });
+    const third = persist({ id, sequence: 3 });
+    const tail = tails.get(id);
+    await first;
+    expect(tails.get(id)).toBe(tail);
+    await Promise.all([second, third]);
+    expect(tails.size).toBe(0);
+    expect(JSON.parse(await readFile(join(root, id, "job.json"), "utf8"))).toMatchObject({ sequence: 3 });
+    expect(await readdir(join(root, id))).toEqual(["job.json"]);
+  });
+
+  it("releases a failed persistence tail and allows the next write to recover", async () => {
+    const manager = new DownloadManager(root);
+    const id = "00000000-0000-4000-8000-000000000002";
+    const persist = Reflect.get(manager, "persist").bind(manager) as (job: { id: string; sequence: number }) => Promise<void>;
+    const tails = Reflect.get(manager, "writeTails") as Map<string, Promise<void>>;
+    await writeFile(join(root, id), "blocked directory");
+    await expect(persist({ id, sequence: 1 })).rejects.toThrow();
+    expect(tails.size).toBe(0);
+    await rm(join(root, id));
+    await persist({ id, sequence: 2 });
+    expect(tails.size).toBe(0);
+    expect(JSON.parse(await readFile(join(root, id, "job.json"), "utf8"))).toMatchObject({ sequence: 2 });
   });
 
   it("rejects AGE when the server cannot reach its player while DMBUS remains available", async () => {
@@ -166,6 +201,67 @@ describe("DownloadManager", () => {
     await retry;
     expect((await completed(manager, "user-1", job.id)).status).toBe("complete");
     expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("waits for a cancelled transfer's final save before deleting and does not recreate the task", async () => {
+    let release!: () => void;
+    const fetcher = vi.fn((_url: RequestInfo | URL, init?: RequestInit) => new Promise<Response>((_resolve, reject) => {
+      init?.signal?.addEventListener("abort", () => {
+        release = () => reject(new DOMException("Aborted", "AbortError"));
+      }, { once: true });
+    }));
+    vi.stubGlobal("fetch", fetcher);
+    const manager = new DownloadManager(root);
+    const job = await manager.create("user-1", { sourceId: "dmbus", detailUrl, title: "Fixture", episodeUrls: ["https://dmbus.cc/p/859-1-1.html"] });
+    await vi.waitFor(() => expect(fetcher).toHaveBeenCalledOnce());
+    await manager.cancel("user-1", job.id);
+    expect(await manager.delete("user-2", job.id)).toBe(false);
+    let deleted = false;
+    const deletion = manager.delete("user-1", job.id).then(value => { deleted = value; });
+    await new Promise(resolve => setTimeout(resolve, 10));
+    const deletedBeforeTransferStopped = deleted;
+    release();
+    await deletion;
+    await vi.waitFor(() => expect(Reflect.get(manager, "active")).toBeNull());
+    expect(deletedBeforeTransferStopped).toBe(false);
+    expect(deleted).toBe(true);
+    expect(manager.get("user-1", job.id)).toBeNull();
+    expect(await readdir(root)).toEqual([]);
+    expect((Reflect.get(manager, "writeTails") as Map<string, Promise<void>>).size).toBe(0);
+  });
+
+  it.each(["delete-first", "retry-first"])("rechecks cancellation when retry also waits for the transfer (%s)", async order => {
+    let release!: () => void;
+    const fetcher = vi.fn((_url: RequestInfo | URL, init?: RequestInit) => {
+      if (fetcher.mock.calls.length > 1) return Promise.resolve(new Response(mp4, {
+        status: 206, headers: { "content-type": "video/mp4", "content-length": String(mp4.length),
+          "content-range": `bytes 0-${mp4.length - 1}/${mp4.length}` }
+      }));
+      return new Promise<Response>((_resolve, reject) => {
+        init?.signal?.addEventListener("abort", () => {
+          release = () => reject(new DOMException("Aborted", "AbortError"));
+        }, { once: true });
+      });
+    });
+    vi.stubGlobal("fetch", fetcher);
+    const manager = new DownloadManager(root);
+    const job = await manager.create("user-1", { sourceId: "dmbus", detailUrl, title: "Fixture", episodeUrls: ["https://dmbus.cc/p/859-1-1.html"] });
+    await vi.waitFor(() => expect(fetcher).toHaveBeenCalledOnce());
+    await manager.cancel("user-1", job.id);
+    const operations = order === "delete-first"
+      ? [manager.delete("user-1", job.id), manager.retry("user-1", job.id)]
+      : [manager.retry("user-1", job.id), manager.delete("user-1", job.id)];
+    const results = Promise.allSettled(operations);
+    await new Promise(resolve => setTimeout(resolve, 0));
+    release();
+    const settled = await results;
+    const deletion = settled[order === "delete-first" ? 0 : 1];
+    const retry = settled[order === "delete-first" ? 1 : 0];
+    expect(deletion).toMatchObject({ status: "rejected", reason: new Error("请先取消正在进行的任务") });
+    expect(retry.status).toBe("fulfilled");
+    expect((await completed(manager, "user-1", job.id)).status).toBe("complete");
+    expect(await readdir(join(root, job.id))).toContain("job.json");
+    expect(fetcher).toHaveBeenCalledTimes(2);
   });
 
   it("reports the current file's live byte progress", async () => {
