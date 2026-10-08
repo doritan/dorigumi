@@ -135,6 +135,23 @@ sortRecommendations 及专用测试；sourceSearchKeywords 空包装；SubjectPa
 收益主要是维护性，已被 tree shaking 去除的代码不称运行速度优化。
 验证：全仓库引用、推荐顺序、排序边界、来源弹层/错误/迟到响应、类型和构建。
 
+## 后续候选复核（本次暂缓，低优先级）
+
+- 图片搜索：`functions/_lib/imageSearch.ts:158` 顺序处理最多 6 个作品；作品内已有
+  Promise.allSettled、最多 4 个候选和共享 read Promise，角色别名读取最多取 10 个额外角色。
+  后续可用 2 个作品 worker、按原索引写回，保留作品/季/角色顺序、部分失败、截断标志与
+  `functions/api/image-search.ts:51` 的整体 60 秒期限。并发可能改变期限内完成的作品和限流概率，
+  不能认定完全等价；先用可控延迟、失败与限流桩验证并测上游负荷。
+- 用户资料：`src/contexts/AuthContext.tsx:57,139,154,177,207` 的初始化、auth 事件、登录及刷新
+  都能调用同一读取。后续只共享同 client/userId 的重叠读取，完成后清理，不加 TTL；
+  显式刷新不能拿到已失效的旧账号响应。需要先记录实际重叠次数，验证账号切换、signOut、
+  手动刷新与资料失败仍回 null，再决定收益是否值得引入状态。
+- 下载列表：`src/pages/DownloadsPage.tsx:29-40` 在请求结束后等 3 秒再轮询，
+  轮询自身不会因慢请求无限重叠；`action:53` 的操作后刷新可以与轮询重叠。
+  后续只考虑同 client/账号的 in-flight 共享，操作后的读取可能需要等待旧读取后再刷新，
+  避免返回操作前状态。保持原轮询时机；间隔调整会改变及时性，应另行评估。
+- 最新播放进度索引：只读证据及后续门槛见下节，本次不生成迁移。
+
 ## 数据库只读证据
 
 已用连接的 Supabase 核实项目并查询 pg_indexes，未读取用户业务行：
@@ -185,4 +202,56 @@ MSE/blob 播放、4 秒续播、迟到模块完成时不请求媒体及离开后
 删除等待是明确的时序变化。最终重检与 rm 之间原有的删除/新重试/新传输竞态仍存在，
 本次没有扩大为完整任务锁重构，也不宣称消除了所有删除并发问题。
 
-第三批：待完成。
+第三批：确认的无引用代码、空包装及不可达分支已清理；现有业务排序和组级片源错误保持。
+通用媒体复制保留，只导出内部 writer 供验证，没有改变 HTTP 字段或传输实现。
+499 个应用测试（61 个文件）、28 个 Python 测试、typecheck、隔离前后端构建及只读复查通过。
+测试数量相对第二批是新增 11 个媒体契约测试、删除 4 个仅对应已删除函数的测试。
+
+媒体测试覆盖非零 byte offset、生产者复用缓冲区时排队数据保持、drain 前不读取下一块、
+读取中/等待 drain 时断开取消、锁与监听器清理、bodyless 和上游错误。
+真实本地 HTTP 转发验证 4 MiB 固定字节流及 Range 子集的 SHA256、状态和响应头，客户端初始暂停
+20 ms 并实际触发背压。它验证预先构造的 HEAD/206 Response，不代替路由 Range 解析；
+Range/HEAD 路由继续由 nativePlayback/downloadManager 的现有测试回归覆盖。
+没有测持续限速消费者的内存，没有减少媒体复制，不报告该项优化收益。
+
+`node scripts/benchmark-media.mjs`：Node24、32 MiB 固定字节流、256 KiB 块，预热 1 次后 5 轮，
+全部字节/哈希相同、每轮 128 次写入及背压，中位墙钟 83.66 ms；初始暂停客户端 50 ms 的一轮
+126.94 ms。该记录单独执行，没有并行启动本次测试/构建；客户端 SHA256 与服务端在同一进程。
+这是现有复制路径的本地基线，不隔离复制成本，不包含磁盘、上游或线上性能。
+
+最终桌面/移动固定数据扩展到 20 组页面状态，加入片源选择及片源失败提示，DOM 和截图均完全一致；
+片源弹层的元素几何与计算样式一致。测试统一指针并仅在测试中禁用动画，生产 CSS/动画没有修改。
+真实 MP4、原生 HLS 和 hls.js/MSE 的第三批回归通过；Safari 实机仍未验证。
+最终入口 JS 555.80 kB / gzip 161.06 kB，HLS chunk 508.78 kB / gzip 157.30 kB。
+
+## 可复现的检查与回退
+
+```sh
+XDG_DATA_HOME="$PWD/.cache/xdg-data" pnpm exec vitest run --maxWorkers=1
+python -m unittest discover -s scripts/tests -p 'test_*.py'
+pnpm typecheck
+node .migration/build.mjs
+node scripts/benchmark-catalog.mjs
+node scripts/benchmark-media.mjs
+```
+
+浏览器脚本 `scripts/check-performance-ui.mjs` 使用纯合成账号/数据，拦截本项目的 Supabase 与 API
+请求，不读取真实用户记录。它需要与前端构建相同的公开 VITE_SUPABASE_URL，以及可用的 Chromium。
+在原始提交的隔离 checkout 构建并保存 baseline-dist 后，分别预览基线和当前 `.cache/cloud-release/dist`。
+当前环境使用 4173/4174 两个本地端口和 `/usr/bin/chromium`。截图比较需要 Python Pillow。
+真实媒体 fixture 可用 ffmpeg 在忽略目录创建（命令只覆盖这些合成文件）：
+
+```sh
+mkdir -p .cache/performance/media
+ffmpeg -y -hide_banner -loglevel error -f lavfi -i testsrc=size=320x180:rate=25 -t 14 -c:v libx264 -pix_fmt yuv420p -g 50 -keyint_min 50 -sc_threshold 0 -hls_time 2 -hls_list_size 0 .cache/performance/media/index.m3u8
+ffmpeg -y -hide_banner -loglevel error -f lavfi -i testsrc=size=320x180:rate=25 -t 14 -c:v libx264 -pix_fmt yuv420p -movflags +faststart .cache/performance/media/video.mp4
+DORIGUMI_TEST_CHROMIUM=/usr/bin/chromium node scripts/check-performance-ui.mjs baseline http://127.0.0.1:4173
+DORIGUMI_TEST_CHROMIUM=/usr/bin/chromium node scripts/check-performance-ui.mjs batch3 http://127.0.0.1:4174 --media
+python scripts/compare-performance-ui.py batch3
+```
+
+第一批检查点为 `8634ce3`，第二批为 `5ac315b`。第三批运行代码及媒体测试范围为
+`5ac315b..d784b90`，检查脚本和最终记录另有提交。完整最终检查点见 GitHub 分支头及交付消息。
+回退可从所需检查点创建恢复分支；要保留后续改动时，在新分支 revert 明确批次的提交区间、
+运行同样门禁后提交。不要 reset 共享分支或 force push。实际部署版本需另行按发布流程切换，
+本次 GitHub 推送没有修改线上发布。
