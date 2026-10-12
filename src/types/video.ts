@@ -1,9 +1,9 @@
 export type VideoSourceId = "age" | "dmbus" | "yhdm" | "sotvla";
 
-export const VIDEO_SOURCE_CATALOG: ReadonlyArray<{ sourceId: VideoSourceId; sourceLabel: string }> = [
+export const VIDEO_SOURCE_CATALOG: ReadonlyArray<{ sourceId: VideoSourceId; sourceLabel: string; episodeLines?: boolean }> = [
   { sourceId: "age", sourceLabel: "AGE 动漫" },
   { sourceId: "dmbus", sourceLabel: "动漫巴士" },
-  { sourceId: "yhdm", sourceLabel: "樱花动漫" },
+  { sourceId: "yhdm", sourceLabel: "樱花动漫", episodeLines: true },
   { sourceId: "sotvla", sourceLabel: "SOTVLA" }
 ];
 
@@ -33,6 +33,14 @@ export type VideoEpisodeSource = {
   url: string;
   lineName?: string;
   sourceOrder?: number;
+  lineId?: string;
+};
+
+export type VideoEpisodeLine = {
+  url: string;
+  lineId: string;
+  lineName: string;
+  sourceOrder: number;
 };
 
 export type VideoPlaybackResolution =

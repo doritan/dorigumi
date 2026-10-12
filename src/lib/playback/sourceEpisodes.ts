@@ -11,6 +11,22 @@ export function sourceEpisodeNumber(episode: VideoEpisodeSource): number | null 
   return Number.isInteger(number) && number > 0 ? number : null;
 }
 
+export function sourceLineId(episode: VideoEpisodeSource): string | null {
+  return episode.lineId ?? (episode.sourceOrder !== undefined ? `order:${episode.sourceOrder}`
+    : episode.lineName ? `name:${episode.lineName}` : null);
+}
+
+export function sourceLineLabel(episode: VideoEpisodeSource, lines: VideoEpisodeSource[]): string {
+  const order = episode.sourceOrder ?? lines.indexOf(episode) + 1;
+  if (!episode.lineName) return `线路${order}`;
+  return lines.filter(line => line.lineName === episode.lineName).length > 1 ? `${episode.lineName} · 线路${order}` : episode.lineName;
+}
+
+export function pickSourceEpisode(episodes: VideoEpisodeSource[], target: number, lineId?: string | null): VideoEpisodeSource | null {
+  const matches = episodes.filter(episode => sourceEpisodeNumber(episode) === target);
+  return matches.find(episode => lineId && sourceLineId(episode) === lineId) ?? matches[0] ?? null;
+}
+
 export function sourceUpdateSummary(episodes: VideoEpisodeSource[], target: number): string {
   if (!episodes.length) return "暂无分集";
   const numbers = episodes.map(sourceEpisodeNumber).filter((value): value is number => value !== null);

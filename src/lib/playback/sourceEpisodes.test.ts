@@ -1,11 +1,32 @@
 import { describe, expect, it, vi } from "vitest";
 import { getVideoResourceEpisodes } from "../../api/client";
-import { loadSourceEpisodes, sourceEpisodeNumber, sourceUpdateSummary } from "./sourceEpisodes";
+import { loadSourceEpisodes, sourceEpisodeNumber, sourceUpdateSummary, sourceLineId, sourceLineLabel, pickSourceEpisode } from "./sourceEpisodes";
 
 vi.mock("../../api/client", () => ({ getVideoResourceEpisodes: vi.fn() }));
 const episode = (title: string, sort = 1) => ({ title, sort, url: title });
 
 describe("source update progress", () => {
+  it("keeps a stable provider across reordered lines and falls back only within the requested episode", () => {
+    const lines = [
+      { ...episode("第2集"), url: "second", lineId: "hnzy:1", lineName: "HN", sourceOrder: 1 },
+      { ...episode("第2集"), url: "first", lineId: "ikzy:1", lineName: "IK", sourceOrder: 2 },
+      { ...episode("第1集"), url: "old", lineId: "removed:1", lineName: "OLD", sourceOrder: 3 },
+    ];
+    expect(pickSourceEpisode(lines, 2, "ikzy:1")?.url).toBe("first");
+    expect(pickSourceEpisode(lines, 2, "removed:1")?.url).toBe("second");
+    expect(pickSourceEpisode(lines, 3, "ikzy:1")).toBeNull();
+    expect(sourceLineId({ ...episode("第2集"), sourceOrder: 2 })).toBe("order:2");
+    expect(sourceLineId({ ...episode("第2集"), lineName: "西瓜" })).toBe("name:西瓜");
+  });
+
+  it("distinguishes repeated public line names and supplies a label for unnamed lines", () => {
+    const lines = [
+      { ...episode("第1集"), lineName: "HN", sourceOrder: 1 },
+      { ...episode("第1集"), lineName: "HN", sourceOrder: 2 },
+      { ...episode("第1集"), sourceOrder: 3 },
+    ];
+    expect(lines.map(line => sourceLineLabel(line, lines))).toEqual(["HN · 线路1", "HN · 线路2", "线路3"]);
+  });
   it("uses the highest explicit regular episode, not the number of lines or trailers", () => {
     const episodes = [episode("第01集"), episode("第08集"), episode("第08集"), episode("第09集预告"), episode("SP99"), episode("特典10")];
     expect(sourceUpdateSummary(episodes, 8)).toBe("更新至第 8 集");

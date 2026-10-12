@@ -11,6 +11,7 @@ import {
   parseSotvlaSearchResults,
   parseYhdmEpisodes,
   parseYhdmPlaybackData,
+  parseYhdmEpisodeLines,
   parseYhdmSearchResults,
   loadVideoEpisodes,
   resolveVideoEpisode,
@@ -54,6 +55,54 @@ function testArrayBuffer(bytes: Uint8Array): ArrayBuffer {
 }
 
 describe("videoSources", () => {
+  it("keeps AGE line identity even when names are repeated or missing", () => {
+    const html = `<button data-bs-target="#playlist-source-a">线路</button>
+      <button data-bs-target="#playlist-source-b">线路</button>
+      <div id="playlist-source-a"><ul class="video_detail_episode"><a href="/play/42/1/1">第1集</a></ul></div>
+      <div id="playlist-source-b"><ul class="video_detail_episode"><a href="/play/42/2/1">第1集</a></ul></div>
+      <div id="playlist-source-c"><ul class="video_detail_episode"><a href="/play/42/3/1">第1集</a></ul></div>`;
+    expect(parseAgeEpisodes(html)).toEqual([
+      expect.objectContaining({ lineId: "playlist-source-a", sourceOrder: 1, lineName: "线路" }),
+      expect.objectContaining({ lineId: "playlist-source-b", sourceOrder: 2, lineName: "线路" }),
+      expect.objectContaining({ lineId: "playlist-source-c", sourceOrder: 3, lineName: "线路3" }),
+    ]);
+  });
+
+  it("identifies DMBUS lines by their published URL even when tabs change order", () => {
+    const html = `<ul class="play_from"><li>线路2</li><li>线路1</li></ul>
+      <ul class="play_list"><a href="/p/42-2-1.html">1</a></ul>
+      <ul class="play_list"><a href="/p/42-1-1.html">1</a></ul>`;
+    expect(parseDmbusEpisodes(html).map(episode => episode.lineId)).toEqual(["dmbus:2", "dmbus:1"]);
+  });
+
+  it("lists all public YHDM players without exposing their media URLs, and resolves the selected provider", async () => {
+    const episodeUrl = "https://yhdm.one/vod-play/42/ep1.html";
+    const payload = { video_plays: [
+      { src_site: "ikzy", play_data: "https://ik.test/index.m3u8" },
+      { src_site: "hnzy", play_data: "https://hn.test/index.m3u8" },
+      { src_site: "hnzy", play_data: "https://hn2.test/index.m3u8" },
+    ], html_content: `<a href='/_player_x_/https://ik.test/index.m3u8'>IK</a>
+      <a href='/_player_x_/https://hn.test/index.m3u8'>HN</a><a href='/_player_x_/https://hn2.test/index.m3u8'>HN</a>` };
+    const lines = parseYhdmEpisodeLines(payload, episodeUrl);
+    expect(lines.map(({ lineId, lineName }) => ({ lineId, lineName }))).toEqual([
+      { lineId: "ikzy:1", lineName: "IK" }, { lineId: "hnzy:1", lineName: "HN" }, { lineId: "hnzy:2", lineName: "HN" },
+    ]);
+    expect(JSON.stringify(lines)).not.toContain("index.m3u8");
+    expect(new URL(lines[2].url).searchParams.get("dorigumiLine")).toBe("hnzy:2");
+    const fetcher = vi.fn().mockResolvedValue(Response.json(payload));
+    await expect(resolveYhdmPlayback(lines[2].url, fetcher)).resolves.toHaveProperty("videoUrl", "https://hn2.test/index.m3u8");
+    expect(fetcher.mock.calls[0][0]).toBe("https://yhdm.one/_get_plays/42/ep1");
+    const reordered = { ...payload, video_plays: [payload.video_plays[1], payload.video_plays[0], payload.video_plays[2]] };
+    expect(parseYhdmPlaybackData(reordered, lines[1].url)).toHaveProperty("videoUrl", "https://hn.test/index.m3u8");
+    expect(() => parseYhdmPlaybackData(payload, `${episodeUrl}?dorigumiLine=removed:1`)).toThrow(/line/i);
+  });
+
+  it("resolves an opaque YHDM selection using its own public player link", () => {
+    const payload = { video_plays: [{ src_site: "a", play_data: "opaque-first" }, { src_site: "b", play_data: "opaque-second" }],
+      html_content: "<a href='/_player_x_/opaque-first'>A</a><a href='/_player_x_/opaque-second'>B</a>" };
+    const lines = parseYhdmEpisodeLines(payload, "https://yhdm.one/vod-play/42/ep1.html");
+    expect(parseYhdmPlaybackData(payload, lines[1].url)).toHaveProperty("iframeUrl", "https://yhdm.one/_player_x_/opaque-second");
+  });
   it("reuses the resolved HLS URL for the first proxied manifest request", async () => {
     const episodeUrl = "https://yhdm.one/vod-play/2025004257/ep1.html";
     const manifestUrl = "https://cdn.example.test/20250722/index.m3u8";

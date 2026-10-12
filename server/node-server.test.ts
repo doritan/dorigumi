@@ -12,6 +12,34 @@ describe("Node server adapter", () => {
     vi.unstubAllGlobals();
   });
 
+  it("lists YHDM providers through the public line route and resolves the chosen line without forwarding the selector", async () => {
+    const payload = { video_plays: [
+      { src_site: "ikzy", play_data: "https://ik.test/index.m3u8" },
+      { src_site: "hnzy", play_data: "https://hn.test/index.m3u8" },
+    ] };
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      expect(String(input)).toBe("https://yhdm.one/_get_plays/42/ep1");
+      return Response.json(payload);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const episodeUrl = "https://yhdm.one/vod-play/42/ep1.html";
+    const params = new URLSearchParams({ sourceId: "yhdm", episodeUrl });
+    const response = await handleRequest(new Request(`http://dorigumi.test/api/video-sources/lines?${params}`));
+    expect(response.status).toBe(200);
+    expect(response.headers.get("cache-control")).toContain("no-store");
+    const { data } = await response.json() as { data: Array<{ url: string; lineId: string }> };
+    expect(data.map(line => line.lineId)).toEqual(["ikzy:1", "hnzy:1"]);
+    params.set("episodeUrl", data[1].url);
+    const selected = await handleRequest(new Request(`http://dorigumi.test/api/video-sources/resolve?${params}`));
+    expect(await selected.json()).toMatchObject({ data: { pageUrl: data[1].url, videoUrl: "https://hn.test/index.m3u8" } });
+    params.set("episodeUrl", `${episodeUrl}?dorigumiLine=removed:1`);
+    expect((await handleRequest(new Request(`http://dorigumi.test/api/video-sources/resolve?${params}`))).status).toBe(502);
+    params.set("episodeUrl", "https://evil.test/ep1.html");
+    expect((await handleRequest(new Request(`http://dorigumi.test/api/video-sources/lines?${params}`))).status).toBe(502);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect((await handleRequest(new Request("http://dorigumi.test/api/video-sources/lines?sourceId=yhdm"))).status).toBe(400);
+  });
+
   it("routes video source API requests in the same source order as Pages Functions without removed sources", async () => {
     vi.stubGlobal(
       "fetch",

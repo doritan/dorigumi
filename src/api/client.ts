@@ -1,12 +1,12 @@
 import type { AnimeCard, AnimeDetail, AnimePlatform, CatalogPage, ScheduleDay, SortMode, SortOrder } from "../types/anime";
-import type { VideoEpisodeSource, VideoPlaybackResolution, VideoSourceGroup, VideoSourceId } from "../types/video";
+import type { VideoEpisodeSource, VideoEpisodeLine, VideoPlaybackResolution, VideoSourceGroup, VideoSourceId } from "../types/video";
 import type { ImageSearchResult } from "../types/imageSearch";
 import { normalizeSearchTags } from "../lib/searchTags";
 
 type ApiEnvelope<T> = { data: T };
 
-async function getJson<T>(path: string): Promise<T> {
-  const response = await fetch(path, { cache: "no-store" });
+async function getJson<T>(path: string, signal?: AbortSignal): Promise<T> {
+  const response = await fetch(path, { cache: "no-store", ...(signal ? { signal } : {}) });
   if (!response.ok) throw new Error("request failed");
   const payload = (await response.json()) as ApiEnvelope<T>;
   return payload.data;
@@ -91,6 +91,11 @@ export function searchVideoResources(
 export function getVideoResourceEpisodes(sourceId: string, detailUrl: string): Promise<VideoEpisodeSource[]> {
   const params = new URLSearchParams({ sourceId, detailUrl });
   return getJson<VideoEpisodeSource[]>(`/api/video-sources/episodes?${params}`);
+}
+
+export function getVideoEpisodeLines(sourceId: string, episodeUrl: string, signal?: AbortSignal): Promise<VideoEpisodeLine[]> {
+  const params = new URLSearchParams({ sourceId, episodeUrl });
+  return getJson<VideoEpisodeLine[]>(`/api/video-sources/lines?${params}`, signal);
 }
 
 export function resolveVideoEpisodeSource(

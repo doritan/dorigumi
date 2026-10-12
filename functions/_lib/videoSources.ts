@@ -1,5 +1,6 @@
 import type {
   VideoEpisodeSource,
+  VideoEpisodeLine,
   VideoPlaybackResolution,
   VideoSourceGroup,
   VideoSourceId,
@@ -15,6 +16,7 @@ type VideoSourceRule = {
   origin: string | (() => string);
   search: (keyword: string, fetcher: FetchLike) => Promise<VideoSourceGroup>;
   loadEpisodes: (detailUrl: string, fetcher: FetchLike) => Promise<VideoEpisodeSource[]>;
+  loadEpisodeLines?: (episodeUrl: string, fetcher: FetchLike) => Promise<VideoEpisodeLine[]>;
   resolve: (episodeUrl: string, fetcher: FetchLike) => Promise<VideoPlaybackResolution>;
 };
 type VideoProxyResolution = {
@@ -471,9 +473,11 @@ export function parseAgeEpisodes(html: string): VideoEpisodeSource[] {
   const paneRegex =
     /<div[^>]+id="([^"]*playlist-source[^"]+)"[^>]*>[\s\S]*?<ul[^>]+class="[^"]*video_detail_episode[^"]*"[^>]*>([\s\S]*?)<\/ul>/g;
   let paneMatch: RegExpExecArray | null;
+  let sourceOrder = 0;
 
   while ((paneMatch = paneRegex.exec(html))) {
-    const lineName = lineNames.get(paneMatch[1]);
+    sourceOrder += 1;
+    const lineName = lineNames.get(paneMatch[1]) || `线路${sourceOrder}`;
     const anchorRegex = /<a[^>]+href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/g;
     let anchorMatch: RegExpExecArray | null;
     let fallbackSort = 1;
@@ -486,7 +490,9 @@ export function parseAgeEpisodes(html: string): VideoEpisodeSource[] {
         title,
         sort,
         url: absoluteUrl("https://www.agedm.io/", anchorMatch[1]),
-        lineName
+        lineName,
+        lineId: paneMatch[1],
+        sourceOrder
       });
       fallbackSort += 1;
     }
@@ -575,7 +581,8 @@ export function parseDmbusEpisodes(html: string): VideoEpisodeSource[] {
         sort,
         url: absoluteUrl(`${DMBUS_ORIGIN}/`, anchorMatch[1]),
         lineName,
-        sourceOrder
+        sourceOrder,
+        lineId: `dmbus:${anchorMatch[1].match(/-(\d+)-\d+\.html(?:[?#].*)?$/i)?.[1] ?? sourceOrder}`
       });
       fallbackSort += 1;
     }
@@ -652,10 +659,38 @@ export function parseYhdmEpisodes(html: string): VideoEpisodeSource[] {
   return uniqueEpisodesByUrl(episodes);
 }
 
+function yhdmPlaybackEntries(payload: unknown) {
+  const record = asRecord(payload);
+  const anchors = Array.from((readStringField(record, "html_content") ?? "").matchAll(/<a\b[^>]+href=["']([^"']*\/_player_x_\/[^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi));
+  const occurrences = new Map<string, number>();
+  return readArrayField(record, "video_plays").flatMap((value, index) => {
+    const play = asRecord(value);
+    const playData = readStringField(play, "play_data");
+    if (!playData) return [];
+    const site = (readStringField(play, "src_site") || `line-${index + 1}`).toLowerCase();
+    const occurrence = (occurrences.get(site) ?? 0) + 1;
+    occurrences.set(site, occurrence);
+    return [{ playData, lineId: `${site}:${occurrence}`, sourceOrder: index + 1,
+      lineName: anchors[index] ? stripTags(anchors[index][2]) || site.toUpperCase() : site.toUpperCase(),
+      iframePath: anchors[index]?.[1] }];
+  });
+}
+
+export function parseYhdmEpisodeLines(payload: unknown, episodeUrl: string): VideoEpisodeLine[] {
+  return yhdmPlaybackEntries(payload).map(({ lineId, lineName, sourceOrder }) => {
+    const url = new URL(episodeUrl);
+    url.searchParams.set("dorigumiLine", lineId);
+    return { url: url.href, lineId, lineName, sourceOrder };
+  });
+}
+
 export function parseYhdmPlaybackData(payload: unknown, pageUrl: string): VideoPlaybackResolution {
   const record = asRecord(payload);
-  const firstPlay = asRecord(readArrayField(record, "video_plays")[0]);
-  const playData = readStringField(firstPlay, "play_data");
+  const selection = new URL(pageUrl).searchParams.get("dorigumiLine");
+  const entries = yhdmPlaybackEntries(payload);
+  const selected = selection === null ? entries[0] : entries.find(entry => entry.lineId === selection);
+  if (selection !== null && !selected) throw new Error("YHDM playback line is unavailable");
+  const playData = selected?.playData;
   const decodedPlayData = playData ? htmlDecode(playData) : "";
   if (/^https?:\/\//i.test(decodedPlayData)) {
     return {
@@ -669,7 +704,7 @@ export function parseYhdmPlaybackData(payload: unknown, pageUrl: string): VideoP
   }
 
   const htmlContent = readStringField(record, "html_content");
-  const iframePath = htmlContent?.match(/href=["']([^"']*\/_player_x_\/[^"']+)["']/i)?.[1];
+  const iframePath = selected?.iframePath ?? (selection === null ? htmlContent?.match(/href=["']([^"']*\/_player_x_\/[^"']+)["']/i)?.[1] : undefined);
   const iframeUrl = iframePath
     ? absoluteUrl(`${YHDM_ORIGIN}/`, iframePath)
     : playData
@@ -767,7 +802,8 @@ export function parseSotvlaEpisodes(html: string): VideoEpisodeSource[] {
       sort: parseEpisodeSort(title, sortFallback),
       url,
       lineName: sourceOrder ? lineNames.get(sourceOrder) : undefined,
-      sourceOrder
+      sourceOrder,
+      lineId: sourceOrder ? `sotvla:${sourceOrder}` : undefined
     });
     fallbackSort += 1;
   }
@@ -901,6 +937,11 @@ const rules: VideoSourceRule[] = [
     async loadEpisodes(detailUrl, fetcher) {
       return parseYhdmEpisodes(await fetchText(fetcher, detailUrl));
     },
+    async loadEpisodeLines(episodeUrl, fetcher) {
+      return parseYhdmEpisodeLines(await fetchJsonValue(fetcher, yhdmPlaybackEndpoint(episodeUrl), {
+        headers: REQUEST_HEADERS, redirect: "follow", signal: AbortSignal.timeout(8_000)
+      }), episodeUrl);
+    },
     async resolve(episodeUrl, fetcher) {
       return resolveYhdmPlayback(episodeUrl, fetcher);
     }
@@ -971,6 +1012,12 @@ export async function resolveVideoEpisode(
 ): Promise<VideoPlaybackResolution> {
   const rule = getRule(sourceId);
   return rule.resolve(assertSourceUrl(rule, episodeUrl), fetcher);
+}
+
+export async function loadVideoEpisodeLines(sourceId: string, episodeUrl: string, fetcher: FetchLike = fetch): Promise<VideoEpisodeLine[]> {
+  const rule = getRule(sourceId);
+  const url = assertSourceUrl(rule, episodeUrl);
+  return rule.loadEpisodeLines ? rule.loadEpisodeLines(url, fetcher) : [];
 }
 
 export async function resolveVideoEpisodeForPlayback(

@@ -2,13 +2,14 @@ import "@testing-library/jest-dom/vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes, useNavigate } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { getSubject, getVideoResourceEpisodes, resolveVideoEpisodeSource, searchVideoResources } from "../api/client";
+import { getSubject, getVideoResourceEpisodes, getVideoEpisodeLines, resolveVideoEpisodeSource, searchVideoResources } from "../api/client";
 import { createDownloadJob } from "../api/downloads";
 import { resolveNativePlayback } from "../api/nativePlayback";
 import { getPlaybackProgress, savePlaybackProgress } from "../lib/playback/progressService";
 import { useAuth } from "../contexts/AuthContext";
 import { getSubjectUserState, markEpisodeWatched } from "../lib/following/followingService";
 import { WatchPage } from "./WatchPage";
+import type { VideoEpisodeLine } from "../types/video";
 
 const hlsMock = vi.hoisted(() => ({
   attachMedia: vi.fn(),
@@ -21,6 +22,7 @@ vi.mock("../api/client", () => ({
   getSubject: vi.fn(),
   searchVideoResources: vi.fn(),
   getVideoResourceEpisodes: vi.fn(),
+  getVideoEpisodeLines: vi.fn(),
   resolveVideoEpisodeSource: vi.fn()
 }));
 
@@ -103,6 +105,7 @@ describe("WatchPage", () => {
     vi.mocked(searchVideoResources).mockReset().mockResolvedValue([]);
     getSubjectMock.mockReset();
     getVideoResourceEpisodesMock.mockReset();
+    vi.mocked(getVideoEpisodeLines).mockReset().mockResolvedValue([]);
     resolveVideoEpisodeSourceMock.mockReset();
     vi.mocked(resolveNativePlayback).mockReset().mockImplementation((_client, sourceId, url) => resolveVideoEpisodeSource(sourceId, url));
     getSubjectUserStateMock.mockReset();
@@ -162,33 +165,116 @@ describe("WatchPage", () => {
     expect(resolveVideoEpisodeSourceMock).not.toHaveBeenCalled();
   });
 
-  it("lets viewers switch the current episode's line and keeps it for the next episode", async () => {
+  it.each(["age", "dmbus", "sotvla"])("switches %s episode lines and keeps the selection for the next episode", async (sourceId) => {
     useAuthMock.mockReturnValue({ status: "authenticated", user: { id: "user-1" }, client: authClient } as ReturnType<typeof useAuth>);
     getSubjectMock.mockResolvedValue(subjectFixture());
     getSubjectUserStateMock.mockResolvedValue({ follow: null, watchedEpisodeIds: new Set(), latestWatchedEpisodeId: null });
-    const episodes = [
-      { title: "1", sort: 1, url: "https://dmbus.cc/p/468-1-1.html", lineName: "线路1", sourceOrder: 1 },
-      { title: "2", sort: 2, url: "https://dmbus.cc/p/468-1-2.html", lineName: "线路1", sourceOrder: 1 },
-      { title: "1", sort: 1, url: "https://dmbus.cc/p/468-2-1.html", lineName: "线路2", sourceOrder: 2 },
-      { title: "2", sort: 2, url: "https://dmbus.cc/p/468-2-2.html", lineName: "线路2", sourceOrder: 2 },
-    ];
+    const urlFor = (line: number, ep: number) => sourceId === "age" ? `https://www.agedm.io/play/42/${line}/${ep}`
+      : sourceId === "sotvla" ? `https://www.sotvla.cc/play.php?api_id=1&vod_id=42&src=${line - 1}&ep=${ep - 1}`
+      : `https://dmbus.cc/p/468-${line}-${ep}.html`;
+    const episodes = [1, 2].flatMap(line => [1, 2].map(ep => ({ title: String(ep), sort: ep,
+      url: urlFor(line, ep), lineName: `线路${line}`, sourceOrder: line, lineId: `${sourceId}:${line}` })));
+    const iframeFor = (url: string) => `https://player.test/?episodeUrl=${encodeURIComponent(url)}`;
     getVideoResourceEpisodesMock.mockResolvedValue(episodes);
     resolveVideoEpisodeSourceMock.mockImplementation(async (_source, url) => ({ kind: "iframe", pageUrl: url,
-      iframeUrl: `https://player.test/${new URL(url).pathname.split("/").pop()}` }));
+      iframeUrl: iframeFor(url) }));
     markEpisodeWatchedMock.mockResolvedValue();
-    render(<MemoryRouter initialEntries={["/watch/42/1?sourceId=dmbus&detailUrl=https%3A%2F%2Fdmbus.cc%2Fv%2F468.html"]}>
+    render(<MemoryRouter initialEntries={[`/watch/42/1?sourceId=${sourceId}&detailUrl=https%3A%2F%2Fexample.test%2Fdetail`]}>
       <Routes><Route path="/watch/:subjectId/:episodeId" element={<WatchPage />} /></Routes>
     </MemoryRouter>);
     const lines = await screen.findByRole("group", { name: "当前集播放线路" });
     expect(within(lines).getByRole("button", { name: "线路1" })).toHaveAttribute("aria-pressed", "true");
     fireEvent.click(within(lines).getByRole("button", { name: "线路2" }));
-    await waitFor(() => expect(screen.getByTitle("测试番剧 1. 第一集")).toHaveAttribute("src", "https://player.test/468-2-1.html"));
+    await waitFor(() => expect(screen.getByTitle("测试番剧 1. 第一集")).toHaveAttribute("src", iframeFor(episodes[2].url)));
     expect(within(lines).getByRole("button", { name: "线路2" })).toHaveAttribute("aria-pressed", "true");
     fireEvent.load(screen.getByTitle("测试番剧 1. 第一集"));
     await waitFor(() => expect(savePlaybackProgress).toHaveBeenLastCalledWith(authClient,
       expect.objectContaining({ source_episode_url: episodes[2].url })));
     fireEvent.click(within(screen.getByRole("region", { name: "集数列表" })).getAllByRole("button", { name: "2 第二集" })[0]);
-    await waitFor(() => expect(screen.getByTitle("测试番剧 2. 第二集")).toHaveAttribute("src", "https://player.test/468-2-2.html"));
+    await waitFor(() => expect(screen.getByTitle("测试番剧 2. 第二集")).toHaveAttribute("src", iframeFor(episodes[3].url)));
+    expect(getVideoEpisodeLines).not.toHaveBeenCalled();
+  });
+
+  it("loads only the current YHDM episode's lines and keeps the provider when the next episode reorders them", async () => {
+    useAuthMock.mockReturnValue({ status: "authenticated", user: { id: "user-1" }, client: authClient } as ReturnType<typeof useAuth>);
+    getSubjectMock.mockResolvedValue(subjectFixture());
+    getSubjectUserStateMock.mockResolvedValue({ follow: null, watchedEpisodeIds: new Set(), latestWatchedEpisodeId: null });
+    const episodeUrl = (ep: number) => `https://yhdm.one/vod-play/42/ep${ep}.html`;
+    const lineUrl = (ep: number, id: string) => `${episodeUrl(ep)}?dorigumiLine=${encodeURIComponent(id)}`;
+    getVideoResourceEpisodesMock.mockResolvedValue([1, 2].map(ep => ({ title: `第${ep}集`, sort: ep, url: episodeUrl(ep) })));
+    vi.mocked(getVideoEpisodeLines).mockImplementation(async (_source, url) => {
+      const ep = url === episodeUrl(1) ? 1 : 2;
+      const providers = ep === 1 ? ["ikzy:1", "hnzy:1", "hnzy:2"] : ["hnzy:1", "ikzy:1", "hnzy:2"];
+      return providers.map((lineId, index) => ({ lineId, lineName: lineId.startsWith("ik") ? "IK" : "HN",
+        sourceOrder: index + 1, url: lineUrl(ep, lineId) }));
+    });
+    resolveVideoEpisodeSourceMock.mockImplementation(async (_source, url) => ({ kind: "iframe", pageUrl: url,
+      iframeUrl: `https://player.test/?episodeUrl=${encodeURIComponent(url)}` }));
+    markEpisodeWatchedMock.mockResolvedValue();
+    render(<MemoryRouter initialEntries={["/watch/42/1?sourceId=yhdm&detailUrl=https%3A%2F%2Fyhdm.one%2Fvod%2F42.html"]}>
+      <Routes><Route path="/watch/:subjectId/:episodeId" element={<WatchPage />} /></Routes>
+    </MemoryRouter>);
+    const lines = await screen.findByRole("group", { name: "当前集播放线路" });
+    fireEvent.click(within(lines).getByRole("button", { name: "HN · 线路2" }));
+    await waitFor(() => expect(resolveVideoEpisodeSource).toHaveBeenLastCalledWith("yhdm", lineUrl(1, "hnzy:1")));
+    expect(getVideoEpisodeLines).toHaveBeenCalledTimes(1);
+    fireEvent.load(await screen.findByTitle("测试番剧 1. 第一集"));
+    await waitFor(() => expect(savePlaybackProgress).toHaveBeenLastCalledWith(authClient,
+      expect.objectContaining({ source_episode_url: lineUrl(1, "hnzy:1") })));
+    fireEvent.click(within(screen.getByRole("region", { name: "集数列表" })).getAllByRole("button", { name: "2 第二集" })[0]);
+    await waitFor(() => expect(resolveVideoEpisodeSource).toHaveBeenLastCalledWith("yhdm", lineUrl(2, "hnzy:1")));
+    expect(screen.getByRole("button", { name: "HN · 线路1" })).toHaveAttribute("aria-pressed", "true");
+    expect(vi.mocked(getVideoEpisodeLines).mock.calls.map(([, url]) => url)).toEqual([episodeUrl(1), episodeUrl(2)]);
+  });
+
+  it("preserves a saved YHDM provider when its line list fails and refreshes the list on request", async () => {
+    useAuthMock.mockReturnValue({ status: "authenticated", user: { id: "user-1" }, client: authClient } as ReturnType<typeof useAuth>);
+    getSubjectMock.mockResolvedValue(subjectFixture());
+    getSubjectUserStateMock.mockResolvedValue({ follow: null, watchedEpisodeIds: new Set(), latestWatchedEpisodeId: null });
+    const base = "https://yhdm.one/vod-play/42/ep1.html";
+    const selected = `${base}?dorigumiLine=hnzy%3A1`;
+    getVideoResourceEpisodesMock.mockResolvedValue([{ title: "第1集", sort: 1, url: base }]);
+    vi.mocked(getVideoEpisodeLines).mockRejectedValueOnce(new Error("unavailable")).mockResolvedValue([
+      { url: selected, lineId: "hnzy:1", lineName: "HN", sourceOrder: 1 },
+      { url: `${base}?dorigumiLine=ikzy%3A1`, lineId: "ikzy:1", lineName: "IK", sourceOrder: 2 },
+    ]);
+    resolveVideoEpisodeSourceMock.mockResolvedValue({ kind: "iframe", pageUrl: selected, iframeUrl: "https://player.test/" });
+    markEpisodeWatchedMock.mockResolvedValue();
+    const params = new URLSearchParams({ sourceId: "yhdm", detailUrl: "https://yhdm.one/vod/42.html", sourceEpisodeUrl: selected });
+    render(<MemoryRouter initialEntries={[`/watch/42/1?${params}`]}><Routes>
+      <Route path="/watch/:subjectId/:episodeId" element={<WatchPage />} /></Routes></MemoryRouter>);
+    await screen.findByTitle("测试番剧 1. 第一集");
+    expect(resolveVideoEpisodeSource).toHaveBeenLastCalledWith("yhdm", selected);
+    expect(screen.getByText(/线路列表暂时无法加载/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "更多操作" }));
+    fireEvent.click(screen.getByRole("button", { name: "刷新播放器" }));
+    const lines = await screen.findByRole("group", { name: "当前集播放线路" });
+    expect(within(lines).getByRole("button", { name: "HN" })).toHaveAttribute("aria-pressed", "true");
+    expect(getVideoEpisodeLines).toHaveBeenCalledTimes(2);
+  });
+
+  it("cancels the previous episode's line request and ignores its late result", async () => {
+    useAuthMock.mockReturnValue({ status: "authenticated", user: { id: "user-1" }, client: authClient } as ReturnType<typeof useAuth>);
+    getSubjectMock.mockResolvedValue(subjectFixture());
+    getSubjectUserStateMock.mockResolvedValue({ follow: null, watchedEpisodeIds: new Set(), latestWatchedEpisodeId: null });
+    const base = (ep: number) => `https://yhdm.one/vod-play/42/ep${ep}.html`;
+    const lines = (ep: number) => ["ikzy:1", "hnzy:1"].map((lineId, index) => ({ lineId, lineName: index ? "HN" : "IK",
+      sourceOrder: index + 1, url: `${base(ep)}?dorigumiLine=${encodeURIComponent(lineId)}` }));
+    let finish!: (value: VideoEpisodeLine[]) => void;
+    vi.mocked(getVideoEpisodeLines).mockImplementationOnce(() => new Promise(resolve => { finish = resolve; })).mockResolvedValue(lines(2));
+    getVideoResourceEpisodesMock.mockResolvedValue([1, 2].map(ep => ({ title: `第${ep}集`, sort: ep, url: base(ep) })));
+    resolveVideoEpisodeSourceMock.mockImplementation(async (_source, url) => ({ kind: "iframe", pageUrl: url, iframeUrl: "https://player.test/second" }));
+    markEpisodeWatchedMock.mockResolvedValue();
+    render(<MemoryRouter initialEntries={["/watch/42/1?sourceId=yhdm&detailUrl=https%3A%2F%2Fyhdm.one%2Fvod%2F42.html"]}>
+      <Routes><Route path="/watch/:subjectId/:episodeId" element={<WatchPage />} /></Routes>
+    </MemoryRouter>);
+    await waitFor(() => expect(getVideoEpisodeLines).toHaveBeenCalledTimes(1));
+    fireEvent.click(within(screen.getByRole("region", { name: "集数列表" })).getAllByRole("button", { name: "2 第二集" })[0]);
+    await screen.findByTitle("测试番剧 2. 第二集");
+    expect(vi.mocked(getVideoEpisodeLines).mock.calls[0][2]?.aborted).toBe(true);
+    finish(lines(1));
+    await waitFor(() => expect(resolveVideoEpisodeSource).toHaveBeenLastCalledWith("yhdm", lines(2)[0].url));
+    expect(vi.mocked(resolveVideoEpisodeSource).mock.calls.every(([, url]) => url.includes("/ep2.html"))).toBe(true);
   });
 
   it("shows expired authentication without silently opening an iframe", async () => {

@@ -15,6 +15,7 @@ import { onRequestGet as subjectRoute } from "../functions/api/subjects/[id]";
 import { onRequestGet as commentsRoute } from "../functions/api/subjects/[id]/comments";
 import { onRequestGet as videoSourcesRoute } from "../functions/api/video-sources";
 import { onRequestGet as videoEpisodesRoute } from "../functions/api/video-sources/episodes";
+import { onRequestGet as videoLinesRoute } from "../functions/api/video-sources/lines";
 import { onRequestGet as videoProxyRoute } from "../functions/api/video-sources/proxy";
 import { onRequestGet as videoResolveRoute } from "../functions/api/video-sources/resolve";
 import { apiError } from "../functions/_lib/http";
@@ -110,6 +111,9 @@ async function dispatchApi(request: Request, env: NodeEnv): Promise<Response> {
   }
   if (method === "GET" && path === "/api/video-sources/episodes") {
     return asRouteHandler(videoEpisodesRoute)(routeContext(request, env));
+  }
+  if (method === "GET" && path === "/api/video-sources/lines") {
+    return asRouteHandler(videoLinesRoute)(routeContext(request, env));
   }
   if (method === "GET" && path === "/api/video-sources/resolve") {
     return asRouteHandler(videoResolveRoute)(routeContext(request, env));

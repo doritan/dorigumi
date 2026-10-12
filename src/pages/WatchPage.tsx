@@ -3,6 +3,7 @@ import { ArrowLeft, ChevronRight, Download, MoreHorizontal, RefreshCw, Repeat2 }
 import { useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import {
   getSubject,
+  getVideoEpisodeLines,
   searchVideoResources,
   resolveVideoEpisodeSource
 } from "../api/client";
@@ -11,7 +12,7 @@ import { createDownloadJob } from "../api/downloads";
 import { resolveNativePlayback } from "../api/nativePlayback";
 import { ResumePlayer } from "../components/ResumePlayer";
 import { WatchSourcePicker } from "../components/WatchSourcePicker";
-import { loadSourceEpisodes, sourceEpisodeNumber } from "../lib/playback/sourceEpisodes";
+import { loadSourceEpisodes, sourceEpisodeNumber, sourceLineId, sourceLineLabel, pickSourceEpisode } from "../lib/playback/sourceEpisodes";
 import { useAuth } from "../contexts/AuthContext";
 import {
   getSubjectUserState,
@@ -19,6 +20,7 @@ import {
 } from "../lib/following/followingService";
 import type { AnimeDetail, Episode } from "../types/anime";
 import type { VideoEpisodeSource, VideoPlaybackResolution, VideoSourceGroup, VideoSourceResult } from "../types/video";
+import { VIDEO_SOURCE_CATALOG, type VideoEpisodeLine } from "../types/video";
 
 type LoadState<T> =
   | { status: "idle"; data: null; error: null }
@@ -36,10 +38,6 @@ function loadingState<T>(): LoadState<T> {
 
 function findCurrentEpisode(anime: AnimeDetail, episodeId: string | undefined): Episode | null {
   return anime.episodes.find((episode) => String(episode.id) === episodeId) ?? null;
-}
-
-function pickSourceEpisode(episodes: VideoEpisodeSource[], currentEpisode: Episode): VideoEpisodeSource | null {
-  return episodes.find((episode) => sourceEpisodeNumber(episode) === currentEpisode.sort) ?? null;
 }
 
 function episodeLabel(episode: Episode): string {
@@ -78,6 +76,7 @@ export function WatchPage() {
   const resourceTitle = searchParams.get("resourceTitle") ?? "";
   const [subjectState, setSubjectState] = useState<LoadState<AnimeDetail>>(() => loadingState());
   const [sourceEpisodesState, setSourceEpisodesState] = useState<LoadState<VideoEpisodeSource[]>>(() => idleState());
+  const [episodeLinesState, setEpisodeLinesState] = useState<LoadState<{ key: string; lines: VideoEpisodeLine[] }>>(() => idleState());
   const [playbackState, setPlaybackState] = useState<LoadState<VideoPlaybackResolution>>(() => idleState());
   const [playbackReloadKey, setPlaybackReloadKey] = useState(0);
   const [watchedEpisodeIds, setWatchedEpisodeIds] = useState<Set<number>>(() => new Set());
@@ -96,6 +95,7 @@ export function WatchPage() {
   const [iframeFallbackKey, setIframeFallbackKey] = useState("");
   const sourceKey = `${sourceId}:${detailUrl}`;
   const manualSourceUrl = searchParams.get("sourceEpisodeUrl");
+  const preferredLineId = searchParams.get("sourceLineId");
   const resumeAtValue = (location.state as { resumeAt?: number } | null)?.resumeAt;
   const resumeAt = typeof resumeAtValue === "number" && Number.isFinite(resumeAtValue) && resumeAtValue >= 0 ? resumeAtValue : undefined;
 
@@ -185,13 +185,62 @@ export function WatchPage() {
     currentButton?.scrollIntoView?.({ block: "nearest", inline: "center" });
   }, [currentEpisode?.id]);
 
-  const sourceEpisode = useMemo(() => {
+  const defaultSourceEpisode = useMemo(() => {
     if (sourceEpisodesState.status !== "success" || !currentEpisode || loadedSourceKey !== sourceKey) return null;
-    if (manualSourceUrl) return sourceEpisodesState.data.find((episode) => episode.url === manualSourceUrl) ?? null;
-    return pickSourceEpisode(sourceEpisodesState.data, currentEpisode);
-  }, [currentEpisode, sourceEpisodesState, loadedSourceKey, sourceKey, manualSourceUrl]);
-  const currentEpisodeLines = sourceEpisodesState.status === "success" && loadedSourceKey === sourceKey && currentEpisode
-    ? sourceEpisodesState.data.filter((episode) => sourceEpisodeNumber(episode) === currentEpisode.sort) : [];
+    return pickSourceEpisode(sourceEpisodesState.data, currentEpisode.sort);
+  }, [currentEpisode, sourceEpisodesState, loadedSourceKey, sourceKey]);
+  const hasEpisodeLines = Boolean(VIDEO_SOURCE_CATALOG.find(source => source.sourceId === sourceId)?.episodeLines);
+  const episodeLinesKey = `${sourceKey}:${defaultSourceEpisode?.url}`;
+  const episodeLinesLoading = hasEpisodeLines && defaultSourceEpisode &&
+    (episodeLinesState.status === "idle" || episodeLinesState.status === "loading" ||
+      episodeLinesState.status === "success" && episodeLinesState.data.key !== episodeLinesKey);
+
+  useEffect(() => {
+    if (auth.status !== "authenticated" || !hasEpisodeLines || !defaultSourceEpisode) {
+      setEpisodeLinesState(idleState());
+      return;
+    }
+    let active = true;
+    const abort = new AbortController();
+    setEpisodeLinesState(loadingState());
+    void getVideoEpisodeLines(sourceId, defaultSourceEpisode.url, abort.signal).then(lines => {
+      if (active) setEpisodeLinesState({ status: "success", data: { key: episodeLinesKey, lines }, error: null });
+    }).catch((error: unknown) => {
+      if (active) setEpisodeLinesState({ status: "error", data: null, error: error instanceof Error ? error : new Error(String(error)) });
+    });
+    return () => { active = false; abort.abort(); };
+  }, [auth.status, hasEpisodeLines, sourceId, defaultSourceEpisode, episodeLinesKey, playbackReloadKey]);
+
+  const currentEpisodeLines = useMemo(() => {
+    if (!currentEpisode || sourceEpisodesState.status !== "success" || loadedSourceKey !== sourceKey) return [];
+    if (hasEpisodeLines && defaultSourceEpisode && episodeLinesState.status === "success" &&
+        episodeLinesState.data.key === episodeLinesKey && episodeLinesState.data.lines.length) {
+      return episodeLinesState.data.lines.map(line => ({ ...defaultSourceEpisode, ...line }));
+    }
+    return sourceEpisodesState.data.filter(episode => sourceEpisodeNumber(episode) === currentEpisode.sort);
+  }, [currentEpisode, sourceEpisodesState, loadedSourceKey, sourceKey, hasEpisodeLines, defaultSourceEpisode, episodeLinesState, episodeLinesKey]);
+
+  const sourceEpisode = useMemo(() => {
+    if (sourceEpisodesState.status !== "success" || !currentEpisode || loadedSourceKey !== sourceKey || episodeLinesLoading) return null;
+    if (manualSourceUrl) {
+      const selected = (hasEpisodeLines && manualSourceUrl === defaultSourceEpisode?.url ? currentEpisodeLines[0]
+        : currentEpisodeLines.find(episode => episode.url === manualSourceUrl)) ??
+        sourceEpisodesState.data.find(episode => episode.url === manualSourceUrl);
+      if (selected) return selected;
+      // A failed line-list request must not discard a saved provider selection.
+      if (hasEpisodeLines && defaultSourceEpisode && episodeLinesState.status === "error") {
+        try {
+          const url = new URL(manualSourceUrl);
+          const lineId = url.searchParams.get("dorigumiLine");
+          url.searchParams.delete("dorigumiLine");
+          if (url.href === defaultSourceEpisode.url) return { ...defaultSourceEpisode, url: manualSourceUrl, lineId: lineId ?? undefined };
+        } catch { /* An invalid saved URL remains unmatched. */ }
+      }
+      return null;
+    }
+    return pickSourceEpisode(currentEpisodeLines, currentEpisode.sort, preferredLineId);
+  }, [currentEpisode, sourceEpisodesState, loadedSourceKey, sourceKey, episodeLinesLoading, manualSourceUrl,
+    currentEpisodeLines, preferredLineId, hasEpisodeLines, defaultSourceEpisode, episodeLinesState]);
   const playbackRequestKey = `${sourceKey}:${currentEpisode?.id}:${sourceEpisode?.url}:${playbackReloadKey}`;
   const playbackSelectionKey = `${auth.user?.id}:${sourceKey}:${currentEpisode?.id}:${sourceEpisode?.url}`;
   const supportsNativeResume = sourceId === "age" || sourceId === "dmbus";
@@ -268,11 +317,13 @@ export function WatchPage() {
 
     const params = new URLSearchParams(searchParams);
     params.delete("sourceEpisodeUrl");
-    if (manualSourceUrl && sourceEpisode && sourceEpisodesState.status === "success") {
-      const nextLine = sourceEpisodesState.data.find((episode) => sourceEpisodeNumber(episode) === nextEpisode.sort &&
-        (sourceEpisode.sourceOrder !== undefined ? episode.sourceOrder === sourceEpisode.sourceOrder
-          : sourceEpisode.lineName && episode.lineName === sourceEpisode.lineName));
-      if (nextLine) params.set("sourceEpisodeUrl", nextLine.url);
+    if ((manualSourceUrl || preferredLineId) && sourceEpisode && sourceEpisodesState.status === "success") {
+      const lineId = preferredLineId ?? sourceLineId(sourceEpisode);
+      if (lineId) params.set("sourceLineId", lineId);
+      if (!hasEpisodeLines) {
+        const nextLine = pickSourceEpisode(sourceEpisodesState.data, nextEpisode.sort, lineId);
+        if (nextLine) params.set("sourceEpisodeUrl", nextLine.url);
+      }
     }
     positionRef.current = undefined;
     navigate(`/watch/${subjectState.data.id}/${nextEpisode.id}?${params}`, { replace: true, state: null });
@@ -288,6 +339,11 @@ export function WatchPage() {
   function selectSourceEpisode(url: string) {
     const params = new URLSearchParams(searchParams);
     params.set("sourceEpisodeUrl", url);
+    const selected = currentEpisodeLines.find(episode => episode.url === url) ??
+      (sourceEpisodesState.status === "success" ? sourceEpisodesState.data.find(episode => episode.url === url) : undefined);
+    const lineId = selected ? sourceLineId(selected) : null;
+    if (lineId) params.set("sourceLineId", lineId);
+    else params.delete("sourceLineId");
     navigate(`/watch/${subjectId}/${episodeId}?${params}`, { replace: true, state: { resumeAt: positionRef.current } });
   }
 
@@ -302,7 +358,7 @@ export function WatchPage() {
   }
 
   function reloadPlayback() {
-    if (!sourceEpisode || playbackState.status === "loading") {
+    if ((!sourceEpisode && !(hasEpisodeLines && episodeLinesState.status === "error")) || playbackState.status === "loading") {
       return;
     }
 
@@ -370,7 +426,7 @@ export function WatchPage() {
       const resource = exact[0];
       const available = await loadSourceEpisodes("dmbus", resource.detailUrl, true);
       await queueDownload("dmbus", resource.detailUrl, resource.title, available,
-        pickSourceEpisode(available, currentEpisode), wholeSeason);
+        pickSourceEpisode(available, currentEpisode.sort), wholeSeason);
     } catch (error) {
       setDownloadMessage(error instanceof Error ? error.message : "创建下载任务失败");
     } finally {
@@ -387,7 +443,7 @@ export function WatchPage() {
     try {
       const available = await loadSourceEpisodes("dmbus", resource.detailUrl, true);
       await queueDownload("dmbus", resource.detailUrl, resource.title, available,
-        pickSourceEpisode(available, currentEpisode), wholeSeason);
+        pickSourceEpisode(available, currentEpisode.sort), wholeSeason);
     } catch (error) {
       setDownloadMessage(error instanceof Error ? error.message : "创建下载任务失败");
     } finally {
@@ -493,7 +549,7 @@ export function WatchPage() {
           {downloadBusy ? <p className="form-message" role="status">正在准备下载资源…</p> : null}
           {downloadMessage ? <p className="form-message" role="alert">{downloadMessage}</p> : null}
           <section className="watch-player-panel" aria-label="视频播放器">
-            {sourceEpisodesState.status === "loading" || playbackState.status === "loading" ? (
+            {sourceEpisodesState.status === "loading" || episodeLinesLoading || playbackState.status === "loading" ? (
               <div className="watch-player-placeholder">正在加载视频...</div>
             ) : null}
 
@@ -501,14 +557,15 @@ export function WatchPage() {
               <div className="watch-player-placeholder">视频源集数加载失败，请稍后重试。</div>
             ) : null}
 
-            {sourceEpisodesState.status === "success" && !sourceEpisode ? (
+            {sourceEpisodesState.status === "success" && !sourceEpisode && !episodeLinesLoading ? (
               <div className="watch-player-placeholder">
-                <p>当前视频源没有匹配到这一集。请切换视频源，或确认下面的资源对应第 {currentEpisode.sort} 集后手动选择。</p>
-                <div className="source-manual-episodes">
+                <p>{manualSourceUrl && currentEpisodeLines.length ? "所选线路已失效，请选择本集其他线路。"
+                  : `当前视频源没有匹配到这一集。请切换视频源，或确认下面的资源对应第 ${currentEpisode.sort} 集后手动选择。`}</p>
+                {!currentEpisodeLines.length ? <div className="source-manual-episodes">
                   {sourceEpisodesState.data.map((episode) => <button type="button" key={episode.url} onClick={() => selectSourceEpisode(episode.url)}>
                     {episode.title}{episode.lineName ? ` · ${episode.lineName}` : ""}
                   </button>)}
-                </div>
+                </div> : null}
               </div>
             ) : null}
 
@@ -531,11 +588,15 @@ export function WatchPage() {
             ) : null}
             {playbackReady && playbackState.status === "success" && supportsNativeResume && playbackState.data.kind === "iframe"
               ? <p className="playback-sync-note" role="status">此线路仅记录集数，暂不支持按时间续播。</p> : null}
+            {hasEpisodeLines && episodeLinesState.status === "error"
+              ? <p className="playback-sync-note" role="status">线路列表暂时无法加载，仍可尝试当前线路或刷新播放器。</p> : null}
+            {preferredLineId && sourceEpisode && sourceLineId(sourceEpisode) !== preferredLineId
+              ? <p className="playback-sync-note" role="status">所选线路暂无本集，已使用{sourceLineLabel(sourceEpisode, currentEpisodeLines)}。</p> : null}
             {currentEpisodeLines.length > 1 ? (
               <div className="source-manual-episodes" role="group" aria-label="当前集播放线路">
-                {currentEpisodeLines.map((episode, index) => <button type="button" key={episode.url}
+                {currentEpisodeLines.map(episode => <button type="button" key={episode.url}
                   aria-pressed={episode.url === sourceEpisode?.url} onClick={() => selectSourceEpisode(episode.url)}>
-                  {episode.lineName || `线路${episode.sourceOrder ?? index + 1}`}
+                  {sourceLineLabel(episode, currentEpisodeLines)}
                 </button>)}
               </div>
             ) : null}
