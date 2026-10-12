@@ -23,7 +23,7 @@ describe("shared episode media discovery", () => {
         on: (_event: string, listener: typeof mock.response) => { mock.response = listener; },
         goto: mock.goto.mockImplementation(async () => { if (mock.hls) mock.response?.({ url: () => "https://cdn.test/index.m3u8" }); }),
         evaluate: async () => "browser-agent",
-        frames: () => [{ url: () => "https://player.test/", evaluate: async () => mock.videos }],
+        frames: () => [{ url: () => "https://player.test/", evaluate: async () => ({ failed: false, videos: mock.videos }) }],
         waitForTimeout: async () => { mock.now += 30_001; }
       })
     }) });

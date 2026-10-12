@@ -190,6 +190,8 @@ export function WatchPage() {
     if (manualSourceUrl) return sourceEpisodesState.data.find((episode) => episode.url === manualSourceUrl) ?? null;
     return pickSourceEpisode(sourceEpisodesState.data, currentEpisode);
   }, [currentEpisode, sourceEpisodesState, loadedSourceKey, sourceKey, manualSourceUrl]);
+  const currentEpisodeLines = sourceEpisodesState.status === "success" && loadedSourceKey === sourceKey && currentEpisode
+    ? sourceEpisodesState.data.filter((episode) => sourceEpisodeNumber(episode) === currentEpisode.sort) : [];
   const playbackRequestKey = `${sourceKey}:${currentEpisode?.id}:${sourceEpisode?.url}:${playbackReloadKey}`;
   const playbackSelectionKey = `${auth.user?.id}:${sourceKey}:${currentEpisode?.id}:${sourceEpisode?.url}`;
   const supportsNativeResume = sourceId === "age" || sourceId === "dmbus";
@@ -266,6 +268,12 @@ export function WatchPage() {
 
     const params = new URLSearchParams(searchParams);
     params.delete("sourceEpisodeUrl");
+    if (manualSourceUrl && sourceEpisode && sourceEpisodesState.status === "success") {
+      const nextLine = sourceEpisodesState.data.find((episode) => sourceEpisodeNumber(episode) === nextEpisode.sort &&
+        (sourceEpisode.sourceOrder !== undefined ? episode.sourceOrder === sourceEpisode.sourceOrder
+          : sourceEpisode.lineName && episode.lineName === sourceEpisode.lineName));
+      if (nextLine) params.set("sourceEpisodeUrl", nextLine.url);
+    }
     positionRef.current = undefined;
     navigate(`/watch/${subjectState.data.id}/${nextEpisode.id}?${params}`, { replace: true, state: null });
   }
@@ -523,6 +531,14 @@ export function WatchPage() {
             ) : null}
             {playbackReady && playbackState.status === "success" && supportsNativeResume && playbackState.data.kind === "iframe"
               ? <p className="playback-sync-note" role="status">此线路仅记录集数，暂不支持按时间续播。</p> : null}
+            {currentEpisodeLines.length > 1 ? (
+              <div className="source-manual-episodes" role="group" aria-label="当前集播放线路">
+                {currentEpisodeLines.map((episode, index) => <button type="button" key={episode.url}
+                  aria-pressed={episode.url === sourceEpisode?.url} onClick={() => selectSourceEpisode(episode.url)}>
+                  {episode.lineName || `线路${episode.sourceOrder ?? index + 1}`}
+                </button>)}
+              </div>
+            ) : null}
           </section>
           <div className="watch-source-bar">
             <div>

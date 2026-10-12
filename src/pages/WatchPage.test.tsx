@@ -162,6 +162,35 @@ describe("WatchPage", () => {
     expect(resolveVideoEpisodeSourceMock).not.toHaveBeenCalled();
   });
 
+  it("lets viewers switch the current episode's line and keeps it for the next episode", async () => {
+    useAuthMock.mockReturnValue({ status: "authenticated", user: { id: "user-1" }, client: authClient } as ReturnType<typeof useAuth>);
+    getSubjectMock.mockResolvedValue(subjectFixture());
+    getSubjectUserStateMock.mockResolvedValue({ follow: null, watchedEpisodeIds: new Set(), latestWatchedEpisodeId: null });
+    const episodes = [
+      { title: "1", sort: 1, url: "https://dmbus.cc/p/468-1-1.html", lineName: "线路1", sourceOrder: 1 },
+      { title: "2", sort: 2, url: "https://dmbus.cc/p/468-1-2.html", lineName: "线路1", sourceOrder: 1 },
+      { title: "1", sort: 1, url: "https://dmbus.cc/p/468-2-1.html", lineName: "线路2", sourceOrder: 2 },
+      { title: "2", sort: 2, url: "https://dmbus.cc/p/468-2-2.html", lineName: "线路2", sourceOrder: 2 },
+    ];
+    getVideoResourceEpisodesMock.mockResolvedValue(episodes);
+    resolveVideoEpisodeSourceMock.mockImplementation(async (_source, url) => ({ kind: "iframe", pageUrl: url,
+      iframeUrl: `https://player.test/${new URL(url).pathname.split("/").pop()}` }));
+    markEpisodeWatchedMock.mockResolvedValue();
+    render(<MemoryRouter initialEntries={["/watch/42/1?sourceId=dmbus&detailUrl=https%3A%2F%2Fdmbus.cc%2Fv%2F468.html"]}>
+      <Routes><Route path="/watch/:subjectId/:episodeId" element={<WatchPage />} /></Routes>
+    </MemoryRouter>);
+    const lines = await screen.findByRole("group", { name: "当前集播放线路" });
+    expect(within(lines).getByRole("button", { name: "线路1" })).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(within(lines).getByRole("button", { name: "线路2" }));
+    await waitFor(() => expect(screen.getByTitle("测试番剧 1. 第一集")).toHaveAttribute("src", "https://player.test/468-2-1.html"));
+    expect(within(lines).getByRole("button", { name: "线路2" })).toHaveAttribute("aria-pressed", "true");
+    fireEvent.load(screen.getByTitle("测试番剧 1. 第一集"));
+    await waitFor(() => expect(savePlaybackProgress).toHaveBeenLastCalledWith(authClient,
+      expect.objectContaining({ source_episode_url: episodes[2].url })));
+    fireEvent.click(within(screen.getByRole("region", { name: "集数列表" })).getAllByRole("button", { name: "2 第二集" })[0]);
+    await waitFor(() => expect(screen.getByTitle("测试番剧 2. 第二集")).toHaveAttribute("src", "https://player.test/468-2-2.html"));
+  });
+
   it("shows expired authentication without silently opening an iframe", async () => {
     useAuthMock.mockReturnValue({ status: "authenticated", user: { id: "user-1" }, client: authClient } as ReturnType<typeof useAuth>);
     getSubjectMock.mockResolvedValue(subjectFixture());

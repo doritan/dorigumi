@@ -168,18 +168,26 @@ async function discoverMedia(url: string, signal?: AbortSignal, allowShortVideo 
     let shortVideo: { url: string; referer: string; duration: number } | null = null;
 
     while (Date.now() < deadline && !signal?.aborted) {
+      let hlsAttached = false;
       for (const frame of page.frames()) {
-        let videos: Array<{ url: string; duration: number; width: number }>;
+        let state: { failed: boolean; videos: Array<{ url: string; duration: number; width: number }> };
         try {
-          videos = await frame.evaluate(() => Array.from(document.querySelectorAll("video")).map((video) => ({
-            url: video.currentSrc || video.src,
-            duration: video.duration,
-            width: video.videoWidth
-          })));
+          state = await frame.evaluate(() => ({
+            failed: location.hostname === "hhjx.hhplayer.com" && Boolean(document.querySelector("#status.error")),
+            videos: Array.from(document.querySelectorAll("video")).map((video) => ({
+              url: video.currentSrc || video.src,
+              duration: video.duration,
+              width: video.videoWidth
+            }))
+          }));
         } catch {
           continue;
         }
-        for (const video of videos) {
+        if (state.failed) throw new Error("公开播放器播放失败，请切换线路或视频源");
+        for (const video of state.videos) {
+          // A requested playlist plus an attached MediaSource identifies HLS;
+          // waiting for MP4 metadata cannot make this stream downloadable.
+          if (hlsSeen && video.url.startsWith("blob:")) hlsAttached = true;
           if (!/^https:\/\//i.test(video.url) || !/\.mp4(?:[?#]|$)/i.test(video.url)) continue;
           const duration = Number.isFinite(video.duration) ? video.duration : 0;
           if (duration >= 180 && video.width > 0 && await isPublicHttpsUrl(video.url)) {
@@ -191,6 +199,7 @@ async function discoverMedia(url: string, signal?: AbortSignal, allowShortVideo 
           }
         }
       }
+      if (hlsAttached) throw new Error("当前线路提供 HLS，暂不能生成 MP4");
       await page.waitForTimeout(500);
     }
     if (signal?.aborted) throw new Error("下载已取消");

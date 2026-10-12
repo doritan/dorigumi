@@ -3129,6 +3129,15 @@ a {
   background: var(--btn-fill-hover);
 }
 
+.source-manual-episodes button[aria-pressed="true"] {
+  background: var(--brand-strong);
+  color: var(--on-brand);
+}
+
+.watch-player-panel > .source-manual-episodes {
+  padding: 8px 12px;
+}
+
 .source-manual-episodes button:focus-visible {
   outline: 2px solid var(--brand);
   outline-offset: 2px;
@@ -4405,6 +4414,7 @@ a {
   .tag-search-dialog .tag-search-dialog__tags button[aria-pressed="true"],
   .sort-option[aria-selected="true"],
   .source-tabs button.active,
+  .source-manual-episodes button[aria-pressed="true"],
   .follow-sheet button.follow-sheet__option.is-selected {
     border: 2px solid Highlight;
   }
