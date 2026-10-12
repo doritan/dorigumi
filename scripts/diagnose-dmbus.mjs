@@ -5,6 +5,7 @@ import { resolve } from "node:path";
 
 const release = resolve(process.argv[2]);
 const output = resolve(process.argv[3]);
+const embedded = process.argv.includes("--embedded");
 await mkdir(output, { recursive: true });
 const { chromium } = createRequire(`${release}/package.json`)("playwright-core");
 const browser = await chromium.launch({
@@ -13,11 +14,15 @@ const browser = await chromium.launch({
 });
 const results = [];
 const origin = value => { try { return new URL(value).origin; } catch { return "empty"; } };
+const samples = embedded ? ["6290-1-2", "468-2-1"].flatMap(sample => [1280, 390].map(width => ({ sample, width })))
+  : ["6290-1-2", "6290-3-2", "468-1-1", "468-2-1", "859-1-1"].map(sample => ({ sample, width: 1280 }));
 try {
-  for (const sample of ["6290-1-2", "6290-3-2", "468-1-1", "468-2-1", "859-1-1"]) {
+  for (const { sample, width } of samples) {
     const started = Date.now();
-    const row = { sample, requests: [], parses: [], consoleErrors: [] };
-    const context = await browser.newContext({ acceptDownloads: false, ignoreHTTPSErrors: false, serviceWorkers: "block" });
+    const row = { sample, width, embedded, requests: [], parses: [], consoleErrors: [] };
+    const context = await browser.newContext({ acceptDownloads: false, ignoreHTTPSErrors: false, serviceWorkers: "block",
+      viewport: { width, height: width === 390 ? 844 : 900 }, isMobile: width === 390, hasTouch: width === 390,
+      ...(width === 390 ? { userAgent: "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Mobile Safari/537.36" } : {}) });
     const page = await context.newPage();
     const reads = [];
     page.on("response", response => {
@@ -40,14 +45,32 @@ try {
       if (text.startsWith("[HHJX Player]")) row.consoleErrors.push(text.split(" ")[2]);
     });
     try {
-      const response = await page.goto(`https://dmbus.cc/p/${sample}.html`, { waitUntil: "domcontentloaded", timeout: 30_000 });
+      const episode = `https://dmbus.cc/p/${sample}.html`;
+      let navigation = episode;
+      if (embedded) {
+        const response = await fetch(episode, { signal: AbortSignal.timeout(20_000) });
+        if (!response.ok) throw new Error("episode_unavailable");
+        const html = await response.text();
+        const src = html.match(/<iframe\b[^>]*src="([^"]+)"/i)?.[1]?.replaceAll("&amp;", "&");
+        if (!src || origin(src) !== "https://hhjx.hhplayer.com") throw new Error("player_unavailable");
+        const escaped = src.replaceAll("&", "&amp;").replaceAll('"', "&quot;").replaceAll("<", "&lt;");
+        // Reproduce the app's normal iframe policy without using an account or
+        // writing progress: the fixture exists only in this browser context.
+        navigation = "https://anime.dorigumi.com/dmbus-playback-check";
+        await page.route(navigation, route => route.fulfill({ contentType: "text/html", body:
+          `<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><iframe style="border:0;width:100%;height:80vh" src="${escaped}" allow="autoplay; fullscreen; picture-in-picture" referrerpolicy="no-referrer" allowfullscreen></iframe>` }));
+      }
+      const response = await page.goto(navigation, { waitUntil: "domcontentloaded", timeout: 30_000 });
       row.navigationStatus = response?.status();
       const player = page.frames().find(frame => origin(frame.url()) === "https://hhjx.hhplayer.com") ??
         await page.waitForEvent("framenavigated", { predicate: frame => origin(frame.url()) === "https://hhjx.hhplayer.com", timeout: 15_000 });
-      await player.waitForFunction(() => {
+      if (width === 390) {
+        await player.locator("#player.mobile-awaiting-play .art-mask").click({ timeout: 20_000 });
+      }
+      await player.waitForFunction(seconds => {
         const video = document.querySelector("video");
-        return document.querySelector("#status.error") || video && video.videoWidth > 0 && video.currentTime >= 3;
-      }, undefined, { timeout: 45_000 });
+        return document.querySelector("#status.error") || video && video.videoWidth > 0 && video.currentTime >= seconds;
+      }, embedded ? 30 : 3, { timeout: embedded ? 75_000 : 45_000 });
     } catch (error) { row.waitError = error.name; }
     try {
       row.frames = [];
@@ -60,7 +83,7 @@ try {
           })),
         })).catch(() => ({ unavailable: true })) });
       }
-      await page.screenshot({ path: `${output}/${sample}.png`, fullPage: true });
+      await page.screenshot({ path: `${output}/${sample}-${width}.png`, fullPage: true });
     } finally {
       await context.close();
       await Promise.allSettled(reads);

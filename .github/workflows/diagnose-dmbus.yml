@@ -39,7 +39,7 @@ jobs:
           set -euo pipefail
           base=/home/ubuntu/dorigumi
           release=$(readlink -f "$base/current")
-          node "$base/incoming/$1.mjs" "$release/dist-server" "$base/incoming/$1"
+          node "$base/incoming/$1.mjs" "$release/dist-server" "$base/incoming/$1" --embedded
           REMOTE
           scp "${opts[@]}" "$target:/home/ubuntu/dorigumi/incoming/$diagnostic_id/results.json" .cache/dmbus-diagnostics/results.json
           scp "${opts[@]}" "$target:/home/ubuntu/dorigumi/incoming/$diagnostic_id/*.png" .cache/dmbus-diagnostics/
