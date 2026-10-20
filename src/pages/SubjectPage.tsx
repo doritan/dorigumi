@@ -800,7 +800,7 @@ export function SubjectPage() {
                       activeSourceGroup.results.map((resource) => (
                         <SourceResourceButton key={`${resource.sourceId}:${resource.id}`} resource={resource}
                           preferred={resource.sourceId === lastUserPlayback?.source_id && resource.detailUrl === lastUserPlayback?.detail_url}
-                          episodeSort={playbackIntent.episode.sort} onSelect={startPlaybackWithResource} />
+                          episode={playbackIntent.episode} subjectEpisodes={anime.episodes} onSelect={startPlaybackWithResource} />
                       ))
                     ) : (
                       <p className="source-picker-message">

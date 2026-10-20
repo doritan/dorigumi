@@ -42,6 +42,8 @@ export type AnimeCard = {
 export type Episode = {
   id: number;
   sort: number;
+  // Bangumi's season-local number can differ from the displayed continuous sort.
+  ep?: number;
   name: string;
   nameCn?: string;
   airdate?: string;

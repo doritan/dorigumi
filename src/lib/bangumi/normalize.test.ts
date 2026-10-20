@@ -122,6 +122,14 @@ describe("Bangumi normalization", () => {
     });
   });
 
+  it("preserves Bangumi's season number independently of its continuous sort", () => {
+    expect(normalizeEpisode({ id: 1595093, sort: 25, ep: 1, name: "奇跡の復活" })).toMatchObject({
+      id: 1595093,
+      sort: 25,
+      ep: 1
+    });
+  });
+
   it("normalizes character previews", () => {
     expect(normalizeCharacter({ id: 8, name: "路飞", relation: "主角", images: { grid: "luffy.jpg" } })).toEqual({
       id: 8,

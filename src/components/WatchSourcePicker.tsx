@@ -72,7 +72,7 @@ export function WatchSourcePicker({ anime, episode, sourceId, onSelect, onClose,
         </div>
         <div className="source-results">
           {!group ? <p>正在搜索该视频源…</p> : group.results.length ? group.results.map((resource) => (
-            <SourceResourceButton key={`${resource.sourceId}:${resource.id}`} resource={resource} episodeSort={episode.sort} onSelect={onSelect} />
+            <SourceResourceButton key={`${resource.sourceId}:${resource.id}`} resource={resource} episode={episode} subjectEpisodes={anime.episodes} onSelect={onSelect} />
           )) : <p>{group.message ?? "该视频源暂未搜索到匹配资源。"}</p>}
         </div>
       </div>

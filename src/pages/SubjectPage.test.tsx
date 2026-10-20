@@ -2,7 +2,7 @@ import "@testing-library/jest-dom/vitest";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { getSubject, searchVideoResources } from "../api/client";
+import { getSubject, getVideoResourceEpisodes, searchVideoResources } from "../api/client";
 import { useAuth } from "../contexts/AuthContext";
 import {
   cancelFollowedSubject,
@@ -156,6 +156,7 @@ describe("SubjectPage", () => {
   });
   beforeEach(() => {
     getSubjectMock.mockReset();
+    vi.mocked(getVideoResourceEpisodes).mockReset().mockResolvedValue([]);
     searchVideoResourcesMock.mockReset();
     getSubjectUserStateMock.mockReset();
     saveFollowedSubjectMock.mockReset();
@@ -214,6 +215,30 @@ describe("SubjectPage", () => {
     expect(await screen.findByText("测试番剧")).toBeInTheDocument();
     expect(screen.getByText("目前共有 12 集")).toBeInTheDocument();
     expect(screen.getByText("更新集数未知")).toBeInTheDocument();
+  });
+
+  it("recognizes season-local availability when selecting a continuous Bangumi episode", async () => {
+    getSubjectMock.mockResolvedValue({ ...subjectFixture(), episodes: [
+      { id: 1, sort: 25, ep: 1, name: "Episode 25", nameCn: "第一集" },
+      { id: 2, sort: 26, ep: 2, name: "Episode 26", nameCn: "第二集" }
+    ] });
+    vi.mocked(getVideoResourceEpisodes).mockResolvedValue([
+      { title: "第1集", sort: 1, url: "https://example.test/season3/1" },
+      { title: "第2集", sort: 2, url: "https://example.test/season3/2" }
+    ]);
+    searchVideoResourcesMock.mockImplementation(async (_title, _original, sourceId = "age") => [{
+      sourceId, sourceLabel: sourceId, status: "ready", results: [{
+        id: "season3", sourceId, sourceLabel: sourceId, title: "第三季资源", detailUrl: `https://example.test/${sourceId}/season3`
+      }]
+    }]);
+    render(<MemoryRouter initialEntries={["/subject/42"]}>
+      <Routes><Route path="/subject/:id" element={<SubjectPage />} /></Routes>
+    </MemoryRouter>);
+    fireEvent.click(await screen.findByRole("button", { name: "25. 第一集" }));
+    fireEvent.click(screen.getByRole("button", { name: "开始观看" }));
+    const resource = await screen.findByRole("button", { name: /第三季资源/ });
+    expect(await within(resource).findByText("更新至第 2 集")).toBeInTheDocument();
+    expect(screen.queryByText(/该源暂无第 25 集/)).not.toBeInTheDocument();
   });
 
   it.each(["airing", "completed"] as const)("shows aired progress in the hero for a %s subject", async (status) => {

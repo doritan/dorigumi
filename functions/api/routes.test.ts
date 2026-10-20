@@ -477,6 +477,20 @@ describe("Bangumi API routes", () => {
     expect(body.error.message).toBeTruthy();
   });
 
+  it("keeps both continuous and seasonal episode numbers in the subject API", async () => {
+    mockBangumiFetch(
+      { id: 530110, name: "MFゴースト 3rd Season" },
+      { data: [{ id: 1595094, sort: 26, ep: 2 }, { id: 1595093, sort: 25, ep: 1 }] },
+      [],
+      []
+    );
+    const response = await subjectRoute({ params: { id: "530110" }, env: {} } as unknown as Parameters<typeof subjectRoute>[0]);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ data: { episodes: [
+      { id: 1595093, sort: 25, ep: 1 }, { id: 1595094, sort: 26, ep: 2 }
+    ] } });
+  });
+
   it("aggregates subject details, episodes, characters, and collection counts", async () => {
     mockBangumiFetch(
       {

@@ -346,6 +346,64 @@ describe("WatchPage", () => {
     expect(markEpisodeWatchedMock).toHaveBeenCalledWith(authClient, "user-1", 42, expect.objectContaining({ id: 2 }));
   });
 
+  it("matches continuous Bangumi numbers to season resources and keeps the selected line when advancing", async () => {
+    useAuthMock.mockReturnValue({ status: "authenticated", user: { id: "user-1" }, client: authClient } as ReturnType<typeof useAuth>);
+    getSubjectMock.mockResolvedValue({ ...subjectFixture(), episodes: [
+      { id: 1, sort: 25, ep: 1, name: "Episode 25", nameCn: "第一集" },
+      { id: 2, sort: 26, ep: 2, name: "Episode 26", nameCn: "第二集" }
+    ] });
+    getSubjectUserStateMock.mockResolvedValue({ follow: null, watchedEpisodeIds: new Set(), latestWatchedEpisodeId: null });
+    const episodes = [1, 2].flatMap(line => [1, 2].map(ep => ({
+      title: `第${ep}集`, sort: ep, url: `https://example.test/${line}/${ep}`,
+      lineId: `line:${line}`, lineName: `线路${line}`, sourceOrder: line
+    })));
+    getVideoResourceEpisodesMock.mockResolvedValue(episodes);
+    resolveVideoEpisodeSourceMock.mockImplementation(async (_source, url) => ({ kind: "iframe", pageUrl: url, iframeUrl: url }));
+    markEpisodeWatchedMock.mockResolvedValue();
+    render(<MemoryRouter initialEntries={["/watch/42/1?sourceId=age&detailUrl=https%3A%2F%2Fexample.test%2Fseason3"]}>
+      <Routes><Route path="/watch/:subjectId/:episodeId" element={<WatchPage />} /></Routes>
+    </MemoryRouter>);
+    await waitFor(() => expect(screen.getByTitle("测试番剧 25. 第一集")).toHaveAttribute("src", episodes[0].url));
+    fireEvent.click(screen.getByRole("button", { name: "线路2" }));
+    await waitFor(() => expect(screen.getByTitle("测试番剧 25. 第一集")).toHaveAttribute("src", episodes[2].url));
+    fireEvent.click(within(screen.getByRole("region", { name: "集数列表" })).getAllByRole("button", { name: "26 第二集" })[0]);
+    await waitFor(() => expect(screen.getByTitle("测试番剧 26. 第二集")).toHaveAttribute("src", episodes[3].url));
+    expect(markEpisodeWatchedMock).toHaveBeenLastCalledWith(authClient, "user-1", 42,
+      expect.objectContaining({ id: 2, sort: 26 }));
+  });
+
+  it("downloads the seasonal DMBUS episode while playing a continuously numbered source", async () => {
+    useAuthMock.mockReturnValue({ status: "authenticated", user: { id: "user-1" }, client: authClient } as ReturnType<typeof useAuth>);
+    getSubjectMock.mockResolvedValue({ ...subjectFixture(), episodes: [
+      { id: 1, sort: 25, name: "Episode 25", nameCn: "第一集" },
+      { id: 2, sort: 26, name: "Episode 26", nameCn: "第二集" }
+    ] });
+    getSubjectUserStateMock.mockResolvedValue({ follow: null, watchedEpisodeIds: new Set(), latestWatchedEpisodeId: null });
+    getVideoResourceEpisodesMock.mockImplementation(async source => source === "age" ? [
+      { title: "第25集", sort: 25, url: "https://example.test/age/25" },
+      { title: "第26集", sort: 26, url: "https://example.test/age/26" }
+    ] : [
+      { title: "第1集", sort: 1, url: "https://example.test/dmbus/1" },
+      { title: "第2集", sort: 2, url: "https://example.test/dmbus/2" }
+    ]);
+    vi.mocked(searchVideoResources).mockResolvedValue([{
+      sourceId: "dmbus", sourceLabel: "动漫巴士", status: "ready", results: [{
+        id: "season3", sourceId: "dmbus", sourceLabel: "动漫巴士", title: "测试番剧", detailUrl: "https://example.test/dmbus/season3"
+      }]
+    }]);
+    resolveVideoEpisodeSourceMock.mockImplementation(async (_source, url) => ({ kind: "iframe", pageUrl: url, iframeUrl: url }));
+    markEpisodeWatchedMock.mockResolvedValue();
+    render(<MemoryRouter initialEntries={["/watch/42/2?sourceId=age&detailUrl=https%3A%2F%2Fexample.test%2Fcontinuous"]}>
+      <Routes><Route path="/watch/:subjectId/:episodeId" element={<WatchPage />} /><Route path="/downloads" element={<p>Download manager</p>} /></Routes>
+    </MemoryRouter>);
+    expect(await screen.findByTitle("测试番剧 26. 第二集")).toHaveAttribute("src", "https://example.test/age/26");
+    fireEvent.click(screen.getByRole("button", { name: "更多操作" }));
+    fireEvent.click(screen.getByRole("button", { name: "下载本集 · 动漫巴士" }));
+    await waitFor(() => expect(createDownloadJobMock).toHaveBeenCalledWith(authClient, expect.objectContaining({
+      sourceId: "dmbus", episodeUrls: ["https://example.test/dmbus/2"]
+    })));
+  });
+
   it("opens the AGE picker for a reminder without a saved source and plays the exact requested episode", async () => {
     useAuthMock.mockReturnValue({ status: "authenticated", user: { id: "user-1" }, client: authClient } as ReturnType<typeof useAuth>);
     getSubjectMock.mockResolvedValue(subjectFixture());

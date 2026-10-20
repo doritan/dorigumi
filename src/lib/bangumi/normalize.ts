@@ -219,6 +219,7 @@ export function normalizeEpisode(raw: unknown): Episode {
   return {
     id: asNumber(episode.id) ?? 0,
     sort: asNumber(episode.sort) ?? asNumber(episode.ep) ?? 0,
+    ep: asNumber(episode.ep),
     name: asString(episode.name) ?? "",
     nameCn: asString(episode.name_cn),
     airdate: asString(episode.airdate)

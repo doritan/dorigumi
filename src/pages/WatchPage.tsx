@@ -12,7 +12,7 @@ import { createDownloadJob } from "../api/downloads";
 import { resolveNativePlayback } from "../api/nativePlayback";
 import { ResumePlayer } from "../components/ResumePlayer";
 import { WatchSourcePicker } from "../components/WatchSourcePicker";
-import { loadSourceEpisodes, sourceEpisodeNumber, sourceLineId, sourceLineLabel, pickSourceEpisode } from "../lib/playback/sourceEpisodes";
+import { loadSourceEpisodes, matchSourceEpisodes, sourceEpisodeNumber, sourceLineId, sourceLineLabel, pickSourceEpisode } from "../lib/playback/sourceEpisodes";
 import { useAuth } from "../contexts/AuthContext";
 import {
   getSubjectUserState,
@@ -170,6 +170,7 @@ export function WatchPage() {
 
   const currentEpisode =
     subjectState.status === "success" ? findCurrentEpisode(subjectState.data, episodeId) : null;
+  const subjectEpisodes = subjectState.status === "success" ? subjectState.data.episodes : undefined;
 
   useEffect(() => {
     if (!showMoreActions) return;
@@ -187,8 +188,8 @@ export function WatchPage() {
 
   const defaultSourceEpisode = useMemo(() => {
     if (sourceEpisodesState.status !== "success" || !currentEpisode || loadedSourceKey !== sourceKey) return null;
-    return pickSourceEpisode(sourceEpisodesState.data, currentEpisode.sort);
-  }, [currentEpisode, sourceEpisodesState, loadedSourceKey, sourceKey]);
+    return pickSourceEpisode(sourceEpisodesState.data, currentEpisode, null, subjectEpisodes);
+  }, [currentEpisode, subjectEpisodes, sourceEpisodesState, loadedSourceKey, sourceKey]);
   const hasEpisodeLines = Boolean(VIDEO_SOURCE_CATALOG.find(source => source.sourceId === sourceId)?.episodeLines);
   const episodeLinesKey = `${sourceKey}:${defaultSourceEpisode?.url}`;
   const episodeLinesLoading = hasEpisodeLines && defaultSourceEpisode &&
@@ -217,8 +218,8 @@ export function WatchPage() {
         episodeLinesState.data.key === episodeLinesKey && episodeLinesState.data.lines.length) {
       return episodeLinesState.data.lines.map(line => ({ ...defaultSourceEpisode, ...line }));
     }
-    return sourceEpisodesState.data.filter(episode => sourceEpisodeNumber(episode) === currentEpisode.sort);
-  }, [currentEpisode, sourceEpisodesState, loadedSourceKey, sourceKey, hasEpisodeLines, defaultSourceEpisode, episodeLinesState, episodeLinesKey]);
+    return matchSourceEpisodes(sourceEpisodesState.data, currentEpisode, subjectEpisodes);
+  }, [currentEpisode, subjectEpisodes, sourceEpisodesState, loadedSourceKey, sourceKey, hasEpisodeLines, defaultSourceEpisode, episodeLinesState, episodeLinesKey]);
 
   const sourceEpisode = useMemo(() => {
     if (sourceEpisodesState.status !== "success" || !currentEpisode || loadedSourceKey !== sourceKey || episodeLinesLoading) return null;
@@ -238,7 +239,7 @@ export function WatchPage() {
       }
       return null;
     }
-    return pickSourceEpisode(currentEpisodeLines, currentEpisode.sort, preferredLineId);
+    return currentEpisodeLines.find(episode => preferredLineId && sourceLineId(episode) === preferredLineId) ?? currentEpisodeLines[0] ?? null;
   }, [currentEpisode, sourceEpisodesState, loadedSourceKey, sourceKey, episodeLinesLoading, manualSourceUrl,
     currentEpisodeLines, preferredLineId, hasEpisodeLines, defaultSourceEpisode, episodeLinesState]);
   const playbackRequestKey = `${sourceKey}:${currentEpisode?.id}:${sourceEpisode?.url}:${playbackReloadKey}`;
@@ -321,7 +322,7 @@ export function WatchPage() {
       const lineId = preferredLineId ?? sourceLineId(sourceEpisode);
       if (lineId) params.set("sourceLineId", lineId);
       if (!hasEpisodeLines) {
-        const nextLine = pickSourceEpisode(sourceEpisodesState.data, nextEpisode.sort, lineId);
+        const nextLine = pickSourceEpisode(sourceEpisodesState.data, nextEpisode, lineId, subjectEpisodes);
         if (nextLine) params.set("sourceEpisodeUrl", nextLine.url);
       }
     }
@@ -426,7 +427,7 @@ export function WatchPage() {
       const resource = exact[0];
       const available = await loadSourceEpisodes("dmbus", resource.detailUrl, true);
       await queueDownload("dmbus", resource.detailUrl, resource.title, available,
-        pickSourceEpisode(available, currentEpisode.sort), wholeSeason);
+        pickSourceEpisode(available, currentEpisode, null, subjectEpisodes), wholeSeason);
     } catch (error) {
       setDownloadMessage(error instanceof Error ? error.message : "创建下载任务失败");
     } finally {
@@ -443,7 +444,7 @@ export function WatchPage() {
     try {
       const available = await loadSourceEpisodes("dmbus", resource.detailUrl, true);
       await queueDownload("dmbus", resource.detailUrl, resource.title, available,
-        pickSourceEpisode(available, currentEpisode.sort), wholeSeason);
+        pickSourceEpisode(available, currentEpisode, null, subjectEpisodes), wholeSeason);
     } catch (error) {
       setDownloadMessage(error instanceof Error ? error.message : "创建下载任务失败");
     } finally {
