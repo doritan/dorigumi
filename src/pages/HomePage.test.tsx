@@ -31,6 +31,7 @@ describe("HomePage", () => {
   let intersectionCallback: IntersectionObserverCallback | undefined;
 
   beforeEach(() => {
+    vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
     getRecommendationsMock.mockReset();
     vi.mocked(getCatalogPage).mockReset();
     intersectionCallback = undefined;

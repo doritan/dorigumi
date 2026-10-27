@@ -14,6 +14,7 @@
     "cf:dev": "wrangler pages dev dist --compatibility-date=2026-06-28"
   },
   "dependencies": {
+    "@radix-ui/react-slider": "1.6.1",
     "@supabase/supabase-js": "2.108.2",
     "hls.js": "^1.6.16",
     "lucide-react": "^1.21.0",

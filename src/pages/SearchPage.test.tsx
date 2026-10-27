@@ -1,7 +1,7 @@
 import "@testing-library/jest-dom/vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, useLocation, useNavigate } from "react-router-dom";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getCatalogPage, searchAnime } from "../api/client";
 import { SearchPage } from "./SearchPage";
 
@@ -24,9 +24,28 @@ function SearchHistory() {
 
 describe("SearchPage", () => {
   beforeEach(() => {
+    vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
     searchAnimeMock.mockReset();
     catalogMock.mockReset();
     catalogMock.mockResolvedValue({ data: [], total: 0, offset: 0, nextOffset: 0, hasMore: false, source: "catalog", updatedAt: 1 });
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("keeps slider changes local until apply and preserves them when sorting", async () => {
+    render(<MemoryRouter initialEntries={["/search?tag=科幻&platform=TV&minScore=7.5&maxScore=8.5"]}><SearchPage /></MemoryRouter>);
+    await waitFor(() => expect(catalogMock).toHaveBeenCalledTimes(1));
+    const lower = screen.getByRole("slider", { name: "拖动评分下界" });
+    lower.focus();
+    fireEvent.keyDown(lower, { key: "ArrowRight" });
+    expect(lower).toHaveAttribute("aria-valuenow", "7.6");
+    expect(catalogMock).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole("button", { name: "应用区间" }));
+    await waitFor(() => expect(catalogMock).toHaveBeenLastCalledWith(
+      { sort: "heat", order: "desc", tags: ["科幻"], platform: "TV", q: "", minScore: 7.6, maxScore: 8.5 }, expect.any(AbortSignal)));
+    fireEvent.click(screen.getByRole("button", { name: "排序 热度 从高到低" }));
+    fireEvent.click(screen.getByRole("option", { name: "评分" }));
+    await waitFor(() => expect(catalogMock).toHaveBeenLastCalledWith(
+      { sort: "score", order: "desc", tags: ["科幻"], platform: "TV", q: "", minScore: 7.6, maxScore: 8.5 }, expect.any(AbortSignal)));
   });
 
   it("applies score drafts with the keyword, keeps the range while sorting, and restores it through history", async () => {

@@ -26,6 +26,7 @@ function upload() {
 
 describe("screenshot recognition experience", () => {
   beforeEach(() => {
+    vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
     imageSearchMock.mockReset();
     vi.stubGlobal("URL", class extends URL {
       static createObjectURL = vi.fn(() => "blob:test-preview");
