@@ -2,6 +2,7 @@ import { asPagedData, bangumiFetch, type BangumiEnv } from "./bangumi";
 import { normalizeSubject } from "../../src/lib/bangumi/normalize";
 import { sortAnimeCards } from "../../src/lib/bangumi/sort";
 import type { AnimePlatform, CatalogPage, SortOrder } from "../../src/types/anime";
+import { matchesScoreRange, type ScoreRange } from "../../src/lib/scoreRange";
 
 // The public search API caps pages at 20 and its accessible results at 1,000.
 // This is a bounded preview while the persistent complete catalog is unavailable.
@@ -9,7 +10,7 @@ const SEARCH_LIMIT = 20;
 const SEARCH_TOTAL_LIMIT = 1000;
 const MAX_REQUESTS = 4;
 
-export async function searchCatalogPage(query: {
+export async function searchCatalogPage(query: ScoreRange & {
   tags: string[]; platform: AnimePlatform | ""; q: string;
   sort: "heat" | "score"; order: SortOrder; offset: number; limit: number;
 }, env: BangumiEnv, signal: AbortSignal): Promise<CatalogPage> {
@@ -36,6 +37,7 @@ export async function searchCatalogPage(query: {
     for (const subject of data) {
       const { summary: _summary, summaryOriginal: _original, ...card } = normalizeSubject(subject);
       if (card.id <= 0 || seen.has(card.id) || !query.tags.every((tag) => card.tags.includes(tag)) ||
+        !matchesScoreRange(card.score, query) ||
         (query.platform && card.platform !== query.platform) ||
         (keyword && !card.title.toLocaleLowerCase().includes(keyword) && !card.originalTitle.toLocaleLowerCase().includes(keyword))) continue;
       seen.add(card.id);

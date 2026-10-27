@@ -29,6 +29,68 @@ describe("SearchPage", () => {
     catalogMock.mockResolvedValue({ data: [], total: 0, offset: 0, nextOffset: 0, hasMore: false, source: "catalog", updatedAt: 1 });
   });
 
+  it("applies score drafts with the keyword, keeps the range while sorting, and restores it through history", async () => {
+    render(<MemoryRouter initialEntries={["/search?tag=科幻&platform=TV"]}><SearchPage /><SearchHistory /></MemoryRouter>);
+    await waitFor(() => expect(catalogMock).toHaveBeenCalledTimes(1));
+    fireEvent.change(screen.getByLabelText("搜索番剧"), { target: { value: " 测试 " } });
+    fireEvent.change(screen.getByLabelText("评分下界"), { target: { value: "7.5" } });
+    fireEvent.change(screen.getByLabelText("评分上界"), { target: { value: "8.5" } });
+    expect(catalogMock).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole("button", { name: "应用区间" }));
+    await waitFor(() => expect(catalogMock).toHaveBeenLastCalledWith(
+      { sort: "heat", order: "desc", tags: ["科幻"], platform: "TV", q: "测试", minScore: 7.5, maxScore: 8.5 }, expect.any(AbortSignal)));
+    expect(screen.getByText("评分：7.5～8.5 分")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "排序 热度 从高到低" }));
+    fireEvent.click(screen.getByRole("option", { name: "评分" }));
+    fireEvent.click(screen.getByRole("button", { name: "排序 评分 从高到低" }));
+    fireEvent.click(screen.getByRole("option", { name: "评分 从高到低" }));
+    await waitFor(() => expect(catalogMock).toHaveBeenLastCalledWith(
+      { sort: "score", order: "asc", tags: ["科幻"], platform: "TV", q: "测试", minScore: 7.5, maxScore: 8.5 }, expect.any(AbortSignal)));
+    fireEvent.click(screen.getByRole("button", { name: "清除评分区间" }));
+    await waitFor(() => expect(catalogMock).toHaveBeenLastCalledWith(
+      { sort: "score", order: "asc", tags: ["科幻"], platform: "TV", q: "测试" }, expect.any(AbortSignal)));
+    expect(screen.getByLabelText("评分下界")).toHaveValue(null);
+    fireEvent.click(screen.getByRole("button", { name: "后退" }));
+    await waitFor(() => expect(screen.getByLabelText("评分下界")).toHaveValue(7.5));
+    expect(screen.getByLabelText("评分上界")).toHaveValue(8.5);
+  });
+
+  it("browses with a single score bound and resets all filters without losing sort or keyword", async () => {
+    searchAnimeMock.mockResolvedValue([]);
+    render(<MemoryRouter initialEntries={["/search?minScore=0&maxScore=8.5&q=测试&sort=heat&order=asc"]}><SearchPage /><SearchHistory /></MemoryRouter>);
+    await waitFor(() => expect(catalogMock).toHaveBeenLastCalledWith(
+      { sort: "heat", order: "asc", tags: [], platform: "", q: "测试", minScore: 0, maxScore: 8.5 }, expect.any(AbortSignal)));
+    fireEvent.change(screen.getByLabelText("评分下界"), { target: { value: "" } });
+    fireEvent.submit(screen.getByRole("form", { name: "评分区间" }));
+    await waitFor(() => expect(catalogMock).toHaveBeenLastCalledWith(
+      { sort: "heat", order: "asc", tags: [], platform: "", q: "测试", maxScore: 8.5 }, expect.any(AbortSignal)));
+    fireEvent.click(screen.getByRole("button", { name: "重置筛选" }));
+    await waitFor(() => expect(searchAnimeMock).toHaveBeenLastCalledWith("测试", "heat", "asc"));
+    expect(screen.getByLabelText("评分上界")).toHaveValue(null);
+    expect(screen.getByLabelText("当前搜索网址").textContent).not.toContain("Score");
+  });
+
+  it("rejects reversed and out-of-range score drafts without changing applied results", async () => {
+    render(<MemoryRouter initialEntries={["/search?tag=科幻"]}><SearchPage /></MemoryRouter>);
+    await waitFor(() => expect(catalogMock).toHaveBeenCalledTimes(1));
+    fireEvent.change(screen.getByLabelText("评分下界"), { target: { value: "9" } });
+    fireEvent.change(screen.getByLabelText("评分上界"), { target: { value: "7" } });
+    fireEvent.click(screen.getByRole("button", { name: "应用区间" }));
+    expect(screen.getByRole("alert")).toHaveTextContent("评分下界不能高于上界");
+    expect(catalogMock).toHaveBeenCalledTimes(1);
+    fireEvent.change(screen.getByLabelText("评分上界"), { target: { value: "11" } });
+    fireEvent.click(screen.getByRole("button", { name: "应用区间" }));
+    expect(screen.getByRole("alert")).toHaveTextContent("评分请输入 0～10 之间的数字");
+    expect(catalogMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows invalid shared score bounds without silently fetching unfiltered results", () => {
+    render(<MemoryRouter initialEntries={["/search?minScore=9&maxScore=7"]}><SearchPage /></MemoryRouter>);
+    expect(screen.getByRole("alert")).toHaveTextContent("评分下界不能高于上界");
+    expect(catalogMock).not.toHaveBeenCalled();
+    expect(searchAnimeMock).not.toHaveBeenCalled();
+  });
+
   it("searches when Enter is pressed in the query input", async () => {
     searchAnimeMock.mockResolvedValue([]);
 

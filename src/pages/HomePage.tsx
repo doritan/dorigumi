@@ -6,6 +6,8 @@ import { StateBlock } from "../components/StateBlock";
 import { RecentPlayback } from "../components/RecentPlayback";
 import { CatalogResults } from "../components/CatalogResults";
 import { SortButton } from "../components/SortButton";
+import { ScoreRangeFilter } from "../components/ScoreRangeFilter";
+import { parseScoreRange, type ScoreRange } from "../lib/scoreRange";
 import type { AnimeCard as AnimeCardType, SortMode, SortOrder } from "../types/anime";
 
 const PAGE_SIZE = 24;
@@ -15,6 +17,20 @@ export function HomePage() {
   const all = params.get("view") === "all";
   const sort = params.get("sort") === "score" ? "score" : "heat";
   const order = params.get("order") === "asc" ? "asc" : "desc";
+  const minScoreParam = params.get("minScore");
+  const maxScoreParam = params.get("maxScore");
+  const { range: scoreRange, error: scoreRangeError } = parseScoreRange(minScoreParam, maxScoreParam);
+
+  function changeScoreRange(range: ScoreRange) {
+    setParams((previous) => {
+      const next = new URLSearchParams(previous);
+      for (const key of ["minScore", "maxScore"] as const) {
+        if (range[key] === undefined) next.delete(key);
+        else next.set(key, String(range[key]));
+      }
+      return next;
+    });
+  }
 
   function changeSort(mode: SortMode, direction: SortOrder) {
     setParams((previous) => {
@@ -45,7 +61,11 @@ export function HomePage() {
         <p>{all ? "按热度和评分，发现更多番剧" : "当前热门番剧"}</p>
       </header>
       {all ? <>
-        <CatalogResults sort={sort} order={order} />
+        <section className="search-filters" aria-label="番剧筛选">
+          <ScoreRangeFilter min={minScoreParam} max={maxScoreParam} onApply={changeScoreRange} />
+          {minScoreParam || maxScoreParam ? <button type="button" className="search-filter-reset" onClick={() => changeScoreRange({})}>清除评分区间</button> : null}
+        </section>
+        {scoreRangeError ? null : <CatalogResults sort={sort} order={order} {...scoreRange} />}
         <SortButton value={sort} order={order} modes={["heat", "score"]} onChange={changeSort} />
       </> : <RecommendationResults />}
     </main>

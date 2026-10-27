@@ -4,9 +4,12 @@ import { apiError, json, noStoreHeaders, readSearchParam } from "../_lib/http";
 import { sortAnimeCards } from "../../src/lib/bangumi/sort";
 import { ANIME_PLATFORMS, type AnimePlatform } from "../../src/types/anime";
 import { normalizeSearchTags } from "../../src/lib/searchTags";
+import { matchesScoreRange, parseScoreRange } from "../../src/lib/scoreRange";
 
 export const onRequestGet: PagesFunction<{ BANGUMI_TOKEN?: string }> = async (context) => {
   const { request, env } = context;
+  const { range: scoreRange, error: scoreRangeError } = parseScoreRange(readSearchParam(request, "minScore"), readSearchParam(request, "maxScore"));
+  if (scoreRangeError) return apiError(scoreRangeError, 400);
   const platform = readSearchParam(request, "platform");
   if (platform && !ANIME_PLATFORMS.some((value) => value === platform)) return apiError("无效的播放类型。", 400);
   const requestedSnapshot = Number(readSearchParam(request, "snapshot"));
@@ -25,7 +28,7 @@ export const onRequestGet: PagesFunction<{ BANGUMI_TOKEN?: string }> = async (co
   if (!snapshot || readSearchParam(request, "source") === "search") {
     try {
       const page = await searchCatalogPage({ tags, platform: platform as AnimePlatform | "", q: readSearchParam(request, "q"),
-        sort, order, offset, limit }, env, request.signal);
+        sort, order, offset, limit, ...scoreRange }, env, request.signal);
       return json(page, { headers: noStoreHeaders() });
     } catch {
       return apiError("番剧列表暂时无法加载，请重试。", 502);
@@ -37,6 +40,7 @@ export const onRequestGet: PagesFunction<{ BANGUMI_TOKEN?: string }> = async (co
   const pending = ensureAnimeCatalog(env, readSearchParam(request, "retry") === "1");
   if (pending) context.waitUntil?.(pending);
   const filtered = snapshot.items.filter((item) => tags.every((tag) => item.tags.includes(tag)) &&
+    matchesScoreRange(item.score, scoreRange) &&
     (!platform || item.platform === platform) &&
     (!query || item.title.toLocaleLowerCase().includes(query) || item.originalTitle.toLocaleLowerCase().includes(query)));
   const sorted = sortAnimeCards(filtered, sort, order);

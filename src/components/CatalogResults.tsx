@@ -4,8 +4,9 @@ import type { AnimeCard as AnimeCardType, AnimePlatform, SortOrder } from "../ty
 import { AnimeCard } from "./AnimeCard";
 import { StateBlock } from "./StateBlock";
 import { normalizeSearchTags } from "../lib/searchTags";
+import type { ScoreRange } from "../lib/scoreRange";
 
-export function CatalogResults({ sort, order, tags: tagFilters = [], platform = "", query = "", reloadKey = 0 }: {
+export function CatalogResults({ sort, order, tags: tagFilters = [], platform = "", query = "", minScore, maxScore, reloadKey = 0 }: ScoreRange & {
   sort: "heat" | "score";
   order: SortOrder;
   tags?: string[];
@@ -31,7 +32,7 @@ export function CatalogResults({ sort, order, tags: tagFilters = [], platform = 
   const morePending = useRef(false);
   const activeQuery = useRef("");
   const sentinel = useRef<HTMLDivElement>(null);
-  const queryKey = JSON.stringify([sort, order, tags, platform, query, retry, reloadKey]);
+  const queryKey = JSON.stringify([sort, order, tags, platform, query, minScore, maxScore, retry, reloadKey]);
 
   useEffect(() => {
     document.scrollingElement?.scrollTo({ top: 0, behavior: "instant" });
@@ -45,7 +46,7 @@ export function CatalogResults({ sort, order, tags: tagFilters = [], platform = 
     setLoadingMore(false);
     setMoreFailed(false);
     setHasMore(false);
-    void getCatalogPage({ sort, order, tags, platform, q: query }, controller.signal)
+    void getCatalogPage({ sort, order, tags, platform, q: query, ...(minScore !== undefined ? { minScore } : {}), ...(maxScore !== undefined ? { maxScore } : {}) }, controller.signal)
       .then((page) => {
         if (controller.signal.aborted) return;
         setItems(page.data);
@@ -59,7 +60,7 @@ export function CatalogResults({ sort, order, tags: tagFilters = [], platform = 
       })
       .catch(() => { if (!controller.signal.aborted) setStatus("error"); });
     return () => controller.abort();
-  }, [sort, order, tags, platform, query, retry, reloadKey, queryKey]);
+  }, [sort, order, tags, platform, query, minScore, maxScore, retry, reloadKey, queryKey]);
 
   const loadMore = useCallback(async () => {
     const controller = controllerRef.current;
@@ -69,6 +70,7 @@ export function CatalogResults({ sort, order, tags: tagFilters = [], platform = 
     setMoreFailed(false);
     try {
       const page = await getCatalogPage({ sort, order, tags, platform, q: query, offset: nextOffset.current,
+        ...(minScore !== undefined ? { minScore } : {}), ...(maxScore !== undefined ? { maxScore } : {}),
         ...(sourceRef.current === "search" ? { source: "search" } : { snapshot: snapshotRef.current }) }, controller.signal);
       if (controller.signal.aborted) return;
       setItems((previous) => {
@@ -86,7 +88,7 @@ export function CatalogResults({ sort, order, tags: tagFilters = [], platform = 
     } finally {
       if (!controller.signal.aborted) { morePending.current = false; setLoadingMore(false); }
     }
-  }, [hasMore, status, sort, order, tags, platform, query, queryKey]);
+  }, [hasMore, status, sort, order, tags, platform, query, minScore, maxScore, queryKey]);
 
   useEffect(() => {
     if (!hasMore || status !== "success" || loadingMore || moreFailed || !sentinel.current || typeof IntersectionObserver === "undefined") return;
@@ -108,7 +110,7 @@ export function CatalogResults({ sort, order, tags: tagFilters = [], platform = 
           <p>当前为快速预览。完整列表就绪后，可刷新查看全部结果和完整排序。</p>
           <button type="button" className="load-more-retry" onClick={() => setRetry((value) => value + 1)}>刷新完整列表</button>
         </div> : null}
-        {items.length === 0 && !hasMore ? <StateBlock title="暂无结果" detail="试试其他类型、标签或关键词" /> : null}
+        {items.length === 0 && !hasMore ? <StateBlock title="暂无结果" detail="试试调整评分区间、类型、标签或关键词" /> : null}
         <section className="anime-grid" aria-label="番剧列表">{items.map((anime) => <AnimeCard anime={anime} key={anime.id} />)}</section>
       </> : null}
       <div ref={sentinel} className="load-more-sentinel" aria-hidden="true" />

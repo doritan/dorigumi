@@ -5,11 +5,13 @@ import { searchAnime } from "../api/client";
 import { AnimeCard } from "../components/AnimeCard";
 import { CatalogResults } from "../components/CatalogResults";
 import { SortButton } from "../components/SortButton";
+import { ScoreRangeFilter } from "../components/ScoreRangeFilter";
 import { StateBlock } from "../components/StateBlock";
 import { ImageSearchPanel } from "../components/ImageSearchPanel";
 import type { AnimeCard as AnimeCardType, SortMode, SortOrder } from "../types/anime";
 import { ANIME_PLATFORMS } from "../types/anime";
 import { normalizeSearchTags } from "../lib/searchTags";
+import { parseScoreRange, type ScoreRange } from "../lib/scoreRange";
 
 // Curated from Bangumi animation tags; survey and counts: docs/bangumi-anime-genres.csv.
 const ANIME_GENRES = [
@@ -35,7 +37,11 @@ export function SearchPage() {
   const requestedQuery = params.get("q")?.trim() ?? "";
   const tags = useMemo(() => normalizeSearchTags(params.getAll("tag")), [params]);
   const platform = ANIME_PLATFORMS.find((value) => value === params.get("platform")) ?? "";
-  const hasFilters = Boolean(tags.length || platform);
+  const minScoreParam = params.get("minScore");
+  const maxScoreParam = params.get("maxScore");
+  const { range: scoreRange, error: scoreRangeError } = parseScoreRange(minScoreParam, maxScoreParam);
+  const hasScoreRange = scoreRange.minScore !== undefined || scoreRange.maxScore !== undefined;
+  const hasFilters = Boolean(tags.length || platform || hasScoreRange || scoreRangeError);
   const requestedSort = params.get("sort");
   const sort: SortMode = requestedSort === "score" || requestedSort === "heat" ? requestedSort : hasFilters ? "heat" : "match";
   const order: SortOrder = params.get("order") === "asc" ? "asc" : "desc";
@@ -131,6 +137,24 @@ export function SearchPage() {
       const next = new URLSearchParams(previous);
       next.delete("tag");
       next.delete("platform");
+      next.delete("minScore");
+      next.delete("maxScore");
+      return next;
+    });
+  }
+
+  function changeScoreRange(range: ScoreRange, applyQuery = true) {
+    setParams((previous) => {
+      const next = new URLSearchParams(previous);
+      for (const key of ["minScore", "maxScore"] as const) {
+        if (range[key] === undefined) next.delete(key);
+        else next.set(key, String(range[key]));
+      }
+      if (applyQuery) {
+        if (sort === "match") next.delete("sort");
+        if (query.trim()) next.set("q", query.trim());
+        else next.delete("q");
+      }
       return next;
     });
   }
@@ -185,6 +209,7 @@ export function SearchPage() {
                 onClick={() => changePlatform(value)}>{value}</button>)}
             </div>
           </div>
+          <ScoreRangeFilter min={minScoreParam} max={maxScoreParam} onApply={changeScoreRange} />
           {hasFilters ? <div className="search-active-filters">
             {tags.map((tag) => <div className="active-tag-filter" key={tag}><Tag size={15} aria-hidden="true" />
               <span>已选{ANIME_GENRES.includes(tag) ? "题材" : "标签"}：{tag}</span>
@@ -194,10 +219,13 @@ export function SearchPage() {
             {platform ? <div className="active-tag-filter"><span>播放类型：{platform}</span>
               <button type="button" aria-label={`清除播放类型 ${platform}`} onClick={() => changePlatform("")}><X size={16} aria-hidden="true" /></button>
             </div> : null}
+            {hasScoreRange || scoreRangeError ? <div className="active-tag-filter"><span>评分：{scoreRangeError ? "区间无效" : `${scoreRange.minScore ?? 0}～${scoreRange.maxScore ?? 10} 分`}</span>
+              <button type="button" aria-label="清除评分区间" onClick={() => changeScoreRange({}, false)}><X size={16} aria-hidden="true" /></button>
+            </div> : null}
             <button type="button" className="search-filter-reset" onClick={clearFilters}>重置筛选</button>
           </div> : null}
         </section>
-        {hasFilters ? <CatalogResults tags={tags} platform={platform} query={requestedQuery} sort={sort === "score" ? "score" : "heat"} order={order} reloadKey={searchAttempt} /> :
+        {scoreRangeError ? null : hasFilters ? <CatalogResults tags={tags} platform={platform} query={requestedQuery} {...scoreRange} sort={sort === "score" ? "score" : "heat"} order={order} reloadKey={searchAttempt} /> :
           <TextSearchResults query={requestedQuery} sort={sort} order={order} searchAttempt={searchAttempt} />}
         <SortButton value={sort} order={order} modes={hasFilters ? ["heat", "score"] : ["match", "heat", "score"]} onChange={changeSort} />
       </div>

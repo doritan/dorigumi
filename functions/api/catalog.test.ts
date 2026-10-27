@@ -10,6 +10,54 @@ const context = (query = "") => ({ request: new Request(`https://test.local/api/
 afterEach(() => { resetAnimeCatalogForTests(); vi.restoreAllMocks(); vi.unstubAllGlobals(); vi.useRealTimers(); });
 
 describe("complete anime catalog", () => {
+  it.each(["heat", "score"] as const)("filters inclusive score bounds across the full catalog before %s sorting and pagination", async (sort) => {
+    restoreCatalogSnapshot({ version: 2, updatedAt: Date.now(), items: [
+      { ...card(1), score: 7.4, heat: 500 },
+      { ...card(2), score: 7.5, heat: 30 },
+      { ...card(3), score: 8, heat: 10 },
+      { ...card(4), score: 8.5, heat: 20 },
+      { ...card(5), score: 8.6, heat: 600 },
+      { ...card(6), score: 0, heat: 700 },
+      { ...card(7), score: undefined, heat: 800 }
+    ] });
+    const query = `minScore=7.5&maxScore=8.5&sort=${sort}&limit=2`;
+    const desc = await (await onRequestGet(context(query))).json() as CatalogPage;
+    expect(desc).toMatchObject({ total: 3, nextOffset: 2, hasMore: true });
+    expect(desc.data.map((item) => item.id)).toEqual(sort === "heat" ? [2, 4] : [4, 3]);
+    const asc = await (await onRequestGet(context(`${query}&order=asc`))).json() as CatalogPage;
+    expect(asc.data.map((item) => item.id)).toEqual(sort === "heat" ? [3, 4] : [2, 3]);
+    const last = await (await onRequestGet(context(`${query}&offset=2`))).json() as CatalogPage;
+    expect(last).toMatchObject({ total: 3, nextOffset: 3, hasMore: false });
+    expect(last.data.map((item) => item.id)).toEqual(sort === "heat" ? [3] : [2]);
+  });
+
+  it("supports single-sided, equal, and zero bounds and combines scores with tags, platform, and title", async () => {
+    restoreCatalogSnapshot({ version: 2, updatedAt: Date.now(), items: [
+      { ...card(1), score: 8, platform: "TV", title: "测试一" },
+      { ...card(2), score: 7.5, platform: "TV", title: "测试二" },
+      { ...card(3), score: 0, platform: "TV", title: "测试三" },
+      { ...card(4), score: undefined, platform: "TV", title: "测试四" },
+      { ...card(5), score: 8, platform: "WEB", title: "测试五" },
+      { ...card(6, ["日常"]), score: 8, platform: "TV", title: "测试六" },
+      { ...card(7), score: 8, platform: "TV", title: "其他" },
+      { ...card(8), score: 10, platform: "TV", title: "测试八" }
+    ] });
+    const base = String(new URLSearchParams({ tag: "科幻", platform: "TV", q: "测试" }));
+    expect(await (await onRequestGet(context(`${base}&minScore=8&maxScore=8`))).json()).toMatchObject({ total: 1, data: [{ id: 1 }] });
+    expect(await (await onRequestGet(context(`${base}&minScore=8`))).json()).toMatchObject({ total: 2, data: [{ id: 8 }, { id: 1 }] });
+    expect(await (await onRequestGet(context(`${base}&maxScore=7.5`))).json()).toMatchObject({ total: 1, data: [{ id: 2 }] });
+    expect(await (await onRequestGet(context("maxScore=0"))).json()).toMatchObject({ total: 0, data: [] });
+    expect(await (await onRequestGet(context("minScore=0&maxScore=10"))).json()).toMatchObject({ total: 6 });
+    expect(await (await onRequestGet(context("minScore=&maxScore=%20"))).json()).toMatchObject({ total: 8 });
+  });
+
+  it.each(["minScore=-1", "maxScore=10.1", "minScore=NaN", "maxScore=Infinity", "minScore=nope", "minScore=9&maxScore=7", "minScore=0x8"])("rejects invalid bounds without fetching: %s", async (query) => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    expect((await onRequestGet(context(query))).status).toBe(400);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it("loads beyond the search API's 1000 results and sorts the complete catalog before paginating", async () => {
     const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
       const url = new URL(String(input));
@@ -123,6 +171,18 @@ describe("catalog first-page preview", () => {
   function deferCatalog() {
     return vi.spyOn(catalog, "ensureAnimeCatalog").mockReturnValue(new Promise<void>(() => {}));
   }
+
+  it("filters preview scores with the same inclusive bounds while keeping the upstream cursor", async () => {
+    deferCatalog();
+    vi.stubGlobal("fetch", vi.fn().mockImplementation(async () => Response.json({ total: 100, data: [
+      { id: 1, rating: { score: 7.4 } }, { id: 2, rating: { score: 7.5 } },
+      { id: 3, rating: { score: 8.5 } }, { id: 4, rating: { score: 8.6 } },
+      { id: 5, rating: { score: 0 } }, { id: 6 }
+    ] })));
+    const result = await (await onRequestGet(context("minScore=7.5&maxScore=8.5&sort=score&order=asc&limit=20"))).json() as CatalogPage;
+    expect(result).toMatchObject({ total: null, source: "search", nextOffset: 24, hasMore: true });
+    expect(result.data.map((item) => item.id)).toEqual([2, 3]);
+  });
 
   it("returns 24 cards immediately without waiting for a complete catalog or fetching later search pages", async () => {
     const refresh = deferCatalog();

@@ -59,6 +59,13 @@ describe("API client", () => {
     expect(params.has("snapshot")).toBe(false);
   });
 
+  it("sends decimal and zero score bounds on catalog requests", async () => {
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(Response.json({ data: [] }));
+    await getCatalogPage({ sort: "score", order: "asc", minScore: 0, maxScore: 8.5, offset: 24, snapshot: 123 }, new AbortController().signal);
+    const params = new URL(String(fetchMock.mock.calls[0][0]), "https://test.local").searchParams;
+    expect(Object.fromEntries(params)).toMatchObject({ minScore: "0", maxScore: "8.5", sort: "score", order: "asc", offset: "24", snapshot: "123" });
+  });
+
   it("bypasses browser cache for API requests", async () => {
     const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue({
       ok: true,

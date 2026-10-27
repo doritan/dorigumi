@@ -32,6 +32,7 @@ describe("HomePage", () => {
 
   beforeEach(() => {
     getRecommendationsMock.mockReset();
+    vi.mocked(getCatalogPage).mockReset();
     intersectionCallback = undefined;
 
     class MockIntersectionObserver {
@@ -45,6 +46,18 @@ describe("HomePage", () => {
     }
 
     vi.stubGlobal("IntersectionObserver", MockIntersectionObserver);
+  });
+
+  it("restores a score range in all-anime browsing and clears it without losing the sort", async () => {
+    vi.mocked(getCatalogPage).mockResolvedValue({ data: [anime(2)], total: 1, offset: 0, nextOffset: 1, hasMore: false, source: "catalog", updatedAt: 1 });
+    render(<MemoryRouter initialEntries={["/?view=all&minScore=7.5&maxScore=8.5&sort=score&order=asc"]}><HomePage /></MemoryRouter>);
+    await waitFor(() => expect(getCatalogPage).toHaveBeenLastCalledWith(
+      { sort: "score", order: "asc", tags: [], platform: "", q: "", minScore: 7.5, maxScore: 8.5 }, expect.any(AbortSignal)));
+    expect(screen.getByLabelText("评分下界")).toHaveValue(7.5);
+    expect(screen.getByLabelText("评分上界")).toHaveValue(8.5);
+    fireEvent.click(screen.getByRole("button", { name: "清除评分区间" }));
+    await waitFor(() => expect(getCatalogPage).toHaveBeenLastCalledWith(
+      { sort: "score", order: "asc", tags: [], platform: "", q: "" }, expect.any(AbortSignal)));
   });
 
   it("switches from recommendations to the complete catalog and reverses score in the menu", async () => {

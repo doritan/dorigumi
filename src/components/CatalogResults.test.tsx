@@ -24,6 +24,24 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("CatalogResults", () => {
+  it("retains score bounds on later pages and aborts old pages when the range changes", async () => {
+    let resolveOld!: (value: CatalogPage) => void;
+    mock.mockResolvedValueOnce(page([anime(1)], 2))
+      .mockImplementationOnce(() => new Promise((resolve) => { resolveOld = resolve; }))
+      .mockResolvedValueOnce(page([anime(99)]));
+    const view = render(<MemoryRouter><CatalogResults sort="score" order="asc" minScore={7.5} maxScore={8.5} /></MemoryRouter>);
+    await screen.findByText("番剧 1");
+    fireEvent.click(screen.getByRole("button", { name: "加载更多" }));
+    await waitFor(() => expect(mock).toHaveBeenCalledTimes(2));
+    expect(mock).toHaveBeenLastCalledWith({ sort: "score", order: "asc", tags: [], platform: "", q: "", minScore: 7.5, maxScore: 8.5, offset: 1, snapshot: 123 }, expect.any(AbortSignal));
+    const oldSignal = mock.mock.calls[1][1];
+    view.rerender(<MemoryRouter><CatalogResults sort="score" order="asc" minScore={8.5} maxScore={9} /></MemoryRouter>);
+    await screen.findByText("番剧 99");
+    expect(oldSignal.aborted).toBe(true);
+    await act(async () => resolveOld(page([anime(2)])));
+    expect(screen.queryByText("番剧 2")).not.toBeInTheDocument();
+    expect(mock).toHaveBeenLastCalledWith({ sort: "score", order: "asc", tags: [], platform: "", q: "", minScore: 8.5, maxScore: 9 }, expect.any(AbortSignal));
+  });
   it("continues the same snapshot and resets pagination when sorting changes", async () => {
     mock.mockResolvedValueOnce(page(Array.from({ length: 24 }, (_, index) => anime(index + 1)), 25))
       .mockResolvedValueOnce({ ...page([anime(25)], 25), offset: 24, nextOffset: 25, hasMore: false }).mockResolvedValueOnce(page([anime(99)]));

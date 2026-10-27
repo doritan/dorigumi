@@ -2,6 +2,7 @@ import type { AnimeCard, AnimeDetail, AnimePlatform, CatalogPage, ScheduleDay, S
 import type { VideoEpisodeSource, VideoEpisodeLine, VideoPlaybackResolution, VideoSourceGroup, VideoSourceId } from "../types/video";
 import type { ImageSearchResult } from "../types/imageSearch";
 import { normalizeSearchTags } from "../lib/searchTags";
+import type { ScoreRange } from "../lib/scoreRange";
 
 type ApiEnvelope<T> = { data: T };
 
@@ -29,7 +30,7 @@ export function getSchedule(weekday: number | null, sort: SortMode, order: SortO
   return getJson<ScheduleDay[]>(`/api/schedule?${params}`);
 }
 
-export type CatalogQuery = {
+export type CatalogQuery = ScoreRange & {
   sort: "heat" | "score";
   order: SortOrder;
   tags?: string[];
@@ -47,6 +48,8 @@ export async function getCatalogPage(query: CatalogQuery, signal: AbortSignal): 
   if (query.q) params.set("q", query.q);
   if (query.snapshot) params.set("snapshot", String(query.snapshot));
   if (query.source) params.set("source", query.source);
+  if (query.minScore !== undefined) params.set("minScore", String(query.minScore));
+  if (query.maxScore !== undefined) params.set("maxScore", String(query.maxScore));
   const response = await fetch(`/api/catalog?${params}`, { cache: "no-store", signal });
   if (!response.ok) throw new Error("番剧列表加载失败");
   return response.json() as Promise<CatalogPage>;
