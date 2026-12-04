@@ -14,6 +14,10 @@ vi.mock("../api/client", () => ({
 const searchAnimeMock = vi.mocked(searchAnime);
 const catalogMock = vi.mocked(getCatalogPage);
 
+function openFilters() {
+  fireEvent.click(screen.getByRole("button", { name: /^筛选/ }));
+}
+
 function SearchHistory() {
   const navigate = useNavigate();
   const location = useLocation();
@@ -31,8 +35,68 @@ describe("SearchPage", () => {
   });
   afterEach(() => vi.unstubAllGlobals());
 
+  it("hides filters by default and closes them with focus returned to the toggle", () => {
+    render(<MemoryRouter><SearchPage /></MemoryRouter>);
+    const toggle = screen.getByRole("button", { name: "筛选" });
+    const panel = document.getElementById(toggle.getAttribute("aria-controls")!);
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(panel).not.toBeVisible();
+    expect(screen.queryByRole("slider")).not.toBeInTheDocument();
+    openFilters();
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect(panel).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "关闭筛选" }));
+    expect(panel).not.toBeVisible();
+    expect(toggle).toHaveFocus();
+    expect(catalogMock).not.toHaveBeenCalled();
+    expect(searchAnimeMock).not.toHaveBeenCalled();
+  });
+
+  it("keeps shared filters active and removable while the panel is collapsed", async () => {
+    render(<MemoryRouter initialEntries={["/search?q=测试&tag=科幻&platform=TV&minScore=7.5"]}><SearchPage /><SearchHistory /></MemoryRouter>);
+    await waitFor(() => expect(catalogMock).toHaveBeenCalledTimes(1));
+    expect(screen.getByRole("button", { name: /^筛选/ })).toHaveAttribute("aria-expanded", "false");
+    expect(screen.getByRole("button", { name: /^筛选/ })).toHaveTextContent("3");
+    expect(screen.queryByRole("group", { name: "题材类型" })).not.toBeInTheDocument();
+    expect(screen.getByText("已选题材：科幻")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "清除题材 科幻" }));
+    await waitFor(() => expect(catalogMock).toHaveBeenLastCalledWith(
+      { sort: "heat", order: "desc", tags: [], platform: "TV", q: "测试", minScore: 7.5 }, expect.any(AbortSignal)));
+    expect(screen.getByRole("button", { name: /^筛选/ })).toHaveTextContent("2");
+    expect(screen.getByRole("button", { name: /^筛选/ })).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("preserves unapplied score and tag drafts across closing and reopening without refetching", async () => {
+    render(<MemoryRouter initialEntries={["/search?tag=科幻&minScore=7"]}><SearchPage /></MemoryRouter>);
+    await waitFor(() => expect(catalogMock).toHaveBeenCalledTimes(1));
+    openFilters();
+    fireEvent.click(screen.getByRole("button", { name: "精确输入评分" }));
+    fireEvent.change(screen.getByLabelText("评分下界"), { target: { value: "8" } });
+    fireEvent.change(screen.getByLabelText("添加标签"), { target: { value: "原创" } });
+    fireEvent.keyDown(screen.getByLabelText("添加标签"), { key: "Escape" });
+    expect(screen.getByRole("button", { name: /^筛选/ })).toHaveFocus();
+    expect(screen.getByLabelText("评分下界")).not.toBeVisible();
+    openFilters();
+    expect(screen.getByLabelText("评分下界")).toHaveValue(8);
+    expect(screen.getByLabelText("添加标签")).toHaveValue("原创");
+    expect(catalogMock).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole("button", { name: /^收起筛选/ }));
+    expect(screen.getByText("评分：7～10 分")).toBeVisible();
+  });
+
+  it("offers a correction action for an invalid score link while filters stay hidden", () => {
+    render(<MemoryRouter initialEntries={["/search?minScore=9&maxScore=7"]}><SearchPage /></MemoryRouter>);
+    expect(screen.getByRole("alert")).toBeVisible();
+    expect(screen.getByRole("button", { name: /^筛选/ })).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(screen.getByRole("button", { name: "修改评分" }));
+    expect(screen.getByLabelText("评分下界")).toBeVisible();
+    expect(screen.getByRole("alert")).toHaveTextContent("评分下界不能高于上界");
+    expect(catalogMock).not.toHaveBeenCalled();
+  });
+
   it("keeps slider changes local until apply and preserves them when sorting", async () => {
     render(<MemoryRouter initialEntries={["/search?tag=科幻&platform=TV&minScore=7.5&maxScore=8.5"]}><SearchPage /></MemoryRouter>);
+    openFilters();
     await waitFor(() => expect(catalogMock).toHaveBeenCalledTimes(1));
     const lower = screen.getByRole("slider", { name: "拖动评分下界" });
     lower.focus();
@@ -50,6 +114,7 @@ describe("SearchPage", () => {
 
   it("applies score drafts with the keyword, keeps the range while sorting, and restores it through history", async () => {
     render(<MemoryRouter initialEntries={["/search?tag=科幻&platform=TV"]}><SearchPage /><SearchHistory /></MemoryRouter>);
+    openFilters();
     await waitFor(() => expect(catalogMock).toHaveBeenCalledTimes(1));
     fireEvent.change(screen.getByLabelText("搜索番剧"), { target: { value: " 测试 " } });
     fireEvent.change(screen.getByLabelText("评分下界"), { target: { value: "7.5" } });
@@ -77,6 +142,7 @@ describe("SearchPage", () => {
   it("browses with a single score bound and resets all filters without losing sort or keyword", async () => {
     searchAnimeMock.mockResolvedValue([]);
     render(<MemoryRouter initialEntries={["/search?minScore=0&maxScore=8.5&q=测试&sort=heat&order=asc"]}><SearchPage /><SearchHistory /></MemoryRouter>);
+    openFilters();
     await waitFor(() => expect(catalogMock).toHaveBeenLastCalledWith(
       { sort: "heat", order: "asc", tags: [], platform: "", q: "测试", minScore: 0, maxScore: 8.5 }, expect.any(AbortSignal)));
     fireEvent.change(screen.getByLabelText("评分下界"), { target: { value: "" } });
@@ -91,6 +157,7 @@ describe("SearchPage", () => {
 
   it("rejects reversed and out-of-range score drafts without changing applied results", async () => {
     render(<MemoryRouter initialEntries={["/search?tag=科幻"]}><SearchPage /></MemoryRouter>);
+    openFilters();
     await waitFor(() => expect(catalogMock).toHaveBeenCalledTimes(1));
     fireEvent.change(screen.getByLabelText("评分下界"), { target: { value: "9" } });
     fireEvent.change(screen.getByLabelText("评分上界"), { target: { value: "7" } });
@@ -142,6 +209,7 @@ describe("SearchPage", () => {
   it("loads an exact tag with default descending heat and supports clearing it", async () => {
     vi.mocked(getCatalogPage).mockResolvedValue({ data: [], total: 0, offset: 0, nextOffset: 0, hasMore: false, source: "catalog", updatedAt: 1 });
     render(<MemoryRouter initialEntries={["/search?tag=%E7%A7%91%E5%B9%BB"]}><SearchPage /></MemoryRouter>);
+    openFilters();
     expect(await screen.findByText("科幻")).toBeInTheDocument();
     await waitFor(() => expect(getCatalogPage).toHaveBeenCalledWith(
       { sort: "heat", order: "desc", tags: ["科幻"], platform: "", q: "" }, expect.any(AbortSignal)));
@@ -157,6 +225,7 @@ describe("SearchPage", () => {
 
   it("browses by genre and platform without requiring a keyword", async () => {
     render(<MemoryRouter><SearchPage /><SearchHistory /></MemoryRouter>);
+    openFilters();
     fireEvent.click(screen.getByRole("button", { name: "科幻" }));
     await waitFor(() => expect(catalogMock).toHaveBeenLastCalledWith(
       { sort: "heat", order: "desc", tags: ["科幻"], platform: "", q: "" }, expect.any(AbortSignal)));
@@ -173,6 +242,7 @@ describe("SearchPage", () => {
 
   it("adds multiple genres and removes one while preserving the others and the platform", async () => {
     render(<MemoryRouter initialEntries={["/search?platform=TV&q=测试&sort=score&order=asc"]}><SearchPage /><SearchHistory /></MemoryRouter>);
+    openFilters();
     fireEvent.click(screen.getByRole("button", { name: "科幻" }));
     fireEvent.click(screen.getByRole("button", { name: "悬疑" }));
     await waitFor(() => expect(catalogMock).toHaveBeenLastCalledWith(
@@ -191,6 +261,7 @@ describe("SearchPage", () => {
 
   it("adds exact custom tags, prevents duplicates and empty entries, and waits for IME confirmation", async () => {
     render(<MemoryRouter initialEntries={["/search?tag=科幻&platform=TV"]}><SearchPage /><SearchHistory /></MemoryRouter>);
+    openFilters();
     await waitFor(() => expect(catalogMock).toHaveBeenCalledTimes(1));
     const input = screen.getByLabelText("添加标签");
     const add = screen.getByRole("button", { name: "添加标签" });
@@ -216,6 +287,7 @@ describe("SearchPage", () => {
 
   it("restores repeated tags, normalizes duplicates, and does not refetch when typing drafts", async () => {
     render(<MemoryRouter initialEntries={["/search?tag=科幻&tag=悬疑&tag=漫画改&tag=科幻&tag=%20&platform=TV&q=测试"]}><SearchPage /></MemoryRouter>);
+    openFilters();
     await waitFor(() => expect(catalogMock).toHaveBeenCalledTimes(1));
     expect(catalogMock).toHaveBeenLastCalledWith(
       { sort: "heat", order: "desc", tags: ["科幻", "悬疑", "漫画改"], platform: "TV", q: "测试" }, expect.any(AbortSignal));
@@ -235,6 +307,7 @@ describe("SearchPage", () => {
   it("combines the typed keyword with filters and preserves sorting when clearing them", async () => {
     searchAnimeMock.mockResolvedValue([]);
     render(<MemoryRouter initialEntries={["/search?sort=score&order=asc"]}><SearchPage /></MemoryRouter>);
+    openFilters();
     fireEvent.change(screen.getByLabelText("搜索番剧"), { target: { value: " 芙莉莲 " } });
     fireEvent.click(screen.getByRole("button", { name: "奇幻" }));
     fireEvent.click(screen.getByRole("button", { name: "TV" }));
@@ -251,6 +324,7 @@ describe("SearchPage", () => {
   it("restores combined filters from links and browser history", async () => {
     render(<MemoryRouter initialEntries={["/search?tag=日常&platform=WEB&q=测试&sort=score&order=asc"]}>
       <SearchPage /><SearchHistory /></MemoryRouter>);
+    openFilters();
     await waitFor(() => expect(catalogMock).toHaveBeenLastCalledWith(
       { sort: "score", order: "asc", tags: ["日常"], platform: "WEB", q: "测试" }, expect.any(AbortSignal)));
     fireEvent.click(screen.getByRole("button", { name: "OVA" }));
@@ -275,6 +349,7 @@ describe("SearchPage", () => {
 
   it("expands more genres and keeps the selected genre visible when collapsed", async () => {
     render(<MemoryRouter><SearchPage /></MemoryRouter>);
+    openFilters();
     expect(screen.queryByRole("button", { name: "美食" })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "更多题材" }));
     fireEvent.click(screen.getByRole("button", { name: "美食" }));
