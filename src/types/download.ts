@@ -16,7 +16,17 @@ export type DownloadJob = {
   status: DownloadJobStatus;
   error: string | null;
   expiresAt: string | null;
-  progress: { episodeTitle: string; receivedBytes: number; totalBytes: number | null } | null;
+  progress: {
+    episodeTitle: string;
+    receivedBytes: number;
+    totalBytes: number | null;
+    phase: "resolving" | "transferring" | "retry_wait";
+    attempt: number;
+    maxAttempts: number;
+    speedBytesPerSecond: number;
+    retryAt: string | null;
+    lastError: string | null;
+  } | null;
   episodes: DownloadEpisode[];
   createdAt: string;
   updatedAt: string;

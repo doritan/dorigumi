@@ -128,18 +128,20 @@ export async function resolveAgePlayerMedia(episodeUrl: string, signal: AbortSig
 
 async function discoverMedia(url: string, signal?: AbortSignal, allowShortVideo = true, referer?: string) {
   const browser = await getBrowser();
+  signal?.throwIfAborted();
   const context = await browser.newContext({
     acceptDownloads: false,
     ignoreHTTPSErrors: false,
     serviceWorkers: "block"
   });
-  const page = await context.newPage();
   const allowedHosts = new Map<string, Promise<boolean>>();
   let hlsSeen = false;
   const closeOnAbort = () => { void context.close(); };
   signal?.addEventListener("abort", closeOnAbort, { once: true });
 
   try {
+    signal?.throwIfAborted();
+    const page = await context.newPage();
     signal?.throwIfAborted();
     await context.route("**/*", async (route) => {
       const requestUrl = route.request().url();

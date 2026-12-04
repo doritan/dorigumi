@@ -1,7 +1,7 @@
 import "@testing-library/jest-dom/vitest";
-import { render, screen } from "@testing-library/react";
+import { cleanup, render, screen } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { listDownloadJobs } from "../api/downloads";
 import { useAuth } from "../contexts/AuthContext";
@@ -18,16 +18,34 @@ vi.mock("../api/downloads", () => ({
 vi.mock("../contexts/AuthContext", () => ({ useAuth: vi.fn() }));
 
 describe("DownloadsPage", () => {
+  afterEach(cleanup);
   beforeEach(() => {
     vi.mocked(useAuth).mockReturnValue({ status: "authenticated", client: {} } as ReturnType<typeof useAuth>);
     vi.mocked(listDownloadJobs).mockReset();
+  });
+
+  it("distinguishes media resolution from retry backoff and keeps cancel available", async () => {
+    const jobs: DownloadJob[] = ["resolving", "retry_wait"].map((phase, index) => ({
+      id: String(index), sourceId: "dmbus", title: `任务${index}`, status: "running", error: null, expiresAt: null,
+      createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
+      episodes: [{ title: "第1集", sort: 1, status: "pending", bytes: 128 }],
+      progress: { episodeTitle: "第1集", receivedBytes: 128, totalBytes: 1024,
+        phase: phase as "resolving" | "retry_wait", attempt: 1, maxAttempts: 4, speedBytesPerSecond: 0,
+        retryAt: new Date(Date.now() + 30_000).toISOString(), lastError: "视频文件传输无进展超时" }
+    }));
+    vi.mocked(listDownloadJobs).mockResolvedValue(jobs);
+    render(<MemoryRouter><DownloadsPage /></MemoryRouter>);
+    expect(await screen.findByText(/正在解析 第1集/)).toBeInTheDocument();
+    expect(screen.getByText(/等待重试 第1集.*秒后重试.*无进展超时/)).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: "取消" })).toHaveLength(2);
   });
 
   it("shows all account tasks, live progress and cache expiry", async () => {
     const jobs: DownloadJob[] = [
       {
         id: "running", sourceId: "dmbus", title: "死亡笔记", status: "running", error: null,
-        expiresAt: null, progress: { episodeTitle: "第 1 集", receivedBytes: 512, totalBytes: 1024 },
+        expiresAt: null, progress: { episodeTitle: "第 1 集", receivedBytes: 512, totalBytes: 1024,
+          phase: "transferring", attempt: 2, maxAttempts: 4, speedBytesPerSecond: 2048, retryAt: null, lastError: null },
         createdAt: "2026-09-27T00:00:00.000Z", updatedAt: "2026-09-27T00:00:00.000Z",
         episodes: [{ title: "第 1 集", sort: 1, status: "pending", bytes: 0 }]
       },
@@ -45,6 +63,7 @@ describe("DownloadsPage", () => {
     expect(await screen.findByRole("heading", { name: "死亡笔记" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "另一部番剧" })).toBeInTheDocument();
     expect(screen.getByText(/正在下载 第 1 集.*50%/)).toBeInTheDocument();
+    expect(screen.getByText(/2 KB\/s.*第 2\/4 次尝试/)).toBeInTheDocument();
     expect(screen.getByText(/服务器缓存至/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "取消" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "保存到本地" })).toBeInTheDocument();

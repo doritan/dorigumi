@@ -4,11 +4,13 @@ import { mkdir, open, readFile, readdir, rename, rm, stat, statfs, writeFile } f
 import { isAbsolute, join, resolve } from "node:path";
 import { Readable, PassThrough, Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
+import { setTimeout as delay } from "node:timers/promises";
 import tar from "tar-stream";
 
 import { loadVideoEpisodes } from "../functions/_lib/videoSources";
 import type { DownloadJob } from "../src/types/download";
-import { assertDownloadEpisodeUrl, isPublicHttpsUrl, resolveDownloadMedia, type DownloadMedia } from "./videoDownloadResolver";
+import { assertDownloadEpisodeUrl, resolveDownloadMedia, type DownloadMedia } from "./videoDownloadResolver";
+import { canRetryDownload, DownloadError, inspectMediaResponse, mediaIdentity, publicMediaResponse, type ResumeInfo } from "./downloadTransfer";
 
 const MAX_EPISODES = 60;
 const MAX_JOB_BYTES = 20 * 1024 ** 3;
@@ -17,7 +19,7 @@ const MIN_FREE_BYTES = 3 * 1024 ** 3;
 const CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 const CLEANUP_INTERVAL_MS = 15 * 60 * 1000;
 
-type StoredEpisode = DownloadJob["episodes"][number] & { url: string; file: string };
+type StoredEpisode = DownloadJob["episodes"][number] & { url: string; file: string; resume?: ResumeInfo };
 type StoredJob = Omit<DownloadJob, "episodes" | "progress"> & {
   userId: string;
   episodes: StoredEpisode[];
@@ -40,7 +42,8 @@ function episodeFileNames(title: string, episodes: Array<{ sort: number }>): str
 
 function safeJobError(error: unknown): string {
   const message = error instanceof Error ? error.message : "下载失败";
-  return /^当前线路提供 HLS|^未找到可下载|^播放页地址不可访问|^视频文件|^下载结果|^当前任务超过|^下载空间已满|^服务器剩余空间不足/.test(message)
+  if (/^(ENOSPC|EDQUOT)$/.test((error as NodeJS.ErrnoException)?.code ?? "")) return "服务器剩余空间不足";
+  return /^播放源解析超时|^当前线路提供 HLS|^未找到可下载|^播放页地址不可访问|^视频文件|^下载结果|^当前任务超过|^下载空间已满|^服务器剩余空间不足/.test(message)
     ? message
     : "播放源解析或传输失败，请稍后重试";
 }
@@ -72,43 +75,28 @@ function jobDirectory(root: string, id: string): string {
   return dir;
 }
 
-async function publicMediaResponse(media: DownloadMedia, signal: AbortSignal): Promise<Response> {
-  let url = media.url;
-  for (let redirects = 0; redirects < 5; redirects++) {
-    if (!(await isPublicHttpsUrl(url)) || !new URL(url).hostname.endsWith(".tc.qq.com")) {
-      throw new Error("视频文件所在域名尚未通过下载验证");
-    }
-    const response = await fetch(url, {
-      redirect: "manual",
-      signal,
-      headers: { referer: media.referer, "user-agent": media.userAgent, accept: "video/mp4,*/*", range: "bytes=0-" }
-    });
-    if (response.status >= 300 && response.status < 400) {
-      const location = response.headers.get("location");
-      if (!location) throw new Error("视频文件重定向缺少地址");
-      url = new URL(location, url).href;
-      continue;
-    }
-    if (!response.ok || !response.body) throw new Error(`视频文件请求失败（HTTP ${response.status}）`);
-    if (response.status === 206) {
-      const range = /^bytes 0-(\d+)\/(\d+)$/i.exec(response.headers.get("content-range") ?? "");
-      if (!range || Number(range[1]) + 1 !== Number(range[2])) throw new Error("视频文件只返回了部分内容");
-    }
-    const type = response.headers.get("content-type")?.toLowerCase() ?? "";
-    if (type && !/video\/mp4|application\/octet-stream/.test(type)) throw new Error("播放源没有返回 MP4 文件");
-    return response;
-  }
-  throw new Error("视频文件重定向次数过多");
+type DownloadPolicy = { maxAttempts: number; retryBaseMs: number; idleTimeoutMs: number; resolveTimeoutMs: number };
+const DEFAULT_POLICY: DownloadPolicy = { maxAttempts: 4, retryBaseMs: 2000, idleTimeoutMs: 30_000, resolveTimeoutMs: 75_000 };
+
+// Bound operations such as DNS/browser startup even if their underlying API
+// cannot immediately stop. Late failures are still observed by this promise.
+function abortable<T>(operation: Promise<T>, signal: AbortSignal): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const abort = () => reject(signal.reason);
+    signal.addEventListener("abort", abort, { once: true });
+    if (signal.aborted) abort();
+    operation.then(resolve, reject).finally(() => signal.removeEventListener("abort", abort));
+  });
 }
 
 export class DownloadManager {
   private jobs = new Map<string, StoredJob>();
-  private active: { id: string; abort: AbortController; finished: Promise<void>; progress: DownloadJob["progress"] } | null = null;
+  private active: { id: string; abort: AbortController; finished: Promise<void>; progress: DownloadJob["progress"]; lastProgressAt: number } | null = null;
   private activeTransfers = new Map<string, number>();
   private writeTails = new Map<string, Promise<void>>();
   private initialized: Promise<void> | null = null;
 
-  constructor(private readonly root: string) {
+  constructor(private readonly root: string, private readonly policy: DownloadPolicy = DEFAULT_POLICY) {
     if (!isAbsolute(root)) throw new Error("DORIGUMI_DOWNLOAD_DIR 必须是绝对路径");
     this.root = resolve(root);
   }
@@ -151,6 +139,10 @@ export class DownloadManager {
             }
           } catch {
             // The incomplete episode will be retried by the queued task.
+          }
+          if (episode.status !== "complete") {
+            const partial = await stat(join(dir, `${episode.file}.part`)).catch(() => null);
+            episode.bytes = partial?.size ?? 0;
           }
         }
         if (job.status === "running") job.status = "queued";
@@ -197,7 +189,9 @@ export class DownloadManager {
   }
 
   private toPublic(job: StoredJob): DownloadJob {
-    return publicJob(job, job.status === "running" && this.active?.id === job.id ? this.active.progress : null);
+    const progress = job.status === "running" && this.active?.id === job.id ? this.active.progress : null;
+    return publicJob(job, progress ? { ...progress,
+      speedBytesPerSecond: Date.now() - this.active!.lastProgressAt > 2000 ? 0 : progress.speedBytesPerSecond } : null);
   }
 
   list(userId: string): DownloadJob[] {
@@ -255,7 +249,9 @@ export class DownloadManager {
 
   private kick(): void {
     if (this.active) return;
-    queueMicrotask(() => { void this.runNext(); });
+    queueMicrotask(() => { void this.runNext().catch(() => {
+      console.error("Download task metadata could not be saved");
+    }); });
   }
 
   private async runNext(): Promise<void> {
@@ -265,7 +261,7 @@ export class DownloadManager {
     const abort = new AbortController();
     let finish: () => void = () => {};
     const finished = new Promise<void>((resolve) => { finish = resolve; });
-    this.active = { id: job.id, abort, finished, progress: null };
+    this.active = { id: job.id, abort, finished, progress: null, lastProgressAt: Date.now() };
     job.status = "running";
     try {
       await this.persist(job);
@@ -279,6 +275,7 @@ export class DownloadManager {
         if (this.active?.id === job.id) this.active.progress = null;
         await this.persist(job);
       }
+      abort.signal.throwIfAborted();
       job.status = "complete";
       job.error = null;
       job.expiresAt = new Date(Date.now() + CACHE_TTL_MS).toISOString();
@@ -297,46 +294,154 @@ export class DownloadManager {
   }
 
   private async downloadEpisode(job: StoredJob, episode: StoredEpisode, signal: AbortSignal): Promise<void> {
+    const progress: NonNullable<DownloadJob["progress"]> = {
+      episodeTitle: episode.title, receivedBytes: episode.bytes, totalBytes: episode.resume?.total ?? null,
+      phase: "resolving", attempt: 1, maxAttempts: this.policy.maxAttempts, speedBytesPerSecond: 0,
+      retryAt: null, lastError: null
+    };
+    if (this.active?.id === job.id) this.active.progress = progress;
+    for (let attempt = 1; attempt <= this.policy.maxAttempts; attempt++) {
+      signal.throwIfAborted();
+      progress.attempt = attempt;
+      progress.phase = "resolving";
+      progress.retryAt = null;
+      progress.speedBytesPerSecond = 0;
+      const timeout = new AbortController();
+      const attemptSignal = AbortSignal.any([signal, timeout.signal]);
+      let timer = setTimeout(() => timeout.abort(new DownloadError("播放源解析超时", true)), this.policy.resolveTimeoutMs);
+      const resetIdle = () => {
+        if (this.active?.id === job.id) this.active.lastProgressAt = Date.now();
+        clearTimeout(timer);
+        timer = setTimeout(() => timeout.abort(new DownloadError("视频文件传输无进展超时", true)), this.policy.idleTimeoutMs);
+      };
+      try {
+        const media = await abortable(resolveDownloadMedia(job.sourceId, episode.url, attemptSignal), attemptSignal);
+        signal.throwIfAborted();
+        progress.phase = "transferring";
+        resetIdle();
+        await this.transferEpisode(job, episode, media, attemptSignal, progress, resetIdle);
+        return;
+      } catch (caught) {
+        const error = timeout.signal.aborted ? timeout.signal.reason : caught;
+        if (signal.aborted) throw signal.reason;
+        if (!canRetryDownload(error) || attempt === this.policy.maxAttempts) throw error;
+        const backoff = Math.min(30_000, this.policy.retryBaseMs * 2 ** (attempt - 1)) * (0.8 + Math.random() * 0.4);
+        const wait = Math.max(backoff, error instanceof DownloadError ? error.retryAfterMs : 0);
+        progress.phase = "retry_wait";
+        progress.speedBytesPerSecond = 0;
+        progress.lastError = safeJobError(error);
+        progress.retryAt = new Date(Date.now() + wait).toISOString();
+        clearTimeout(timer);
+        await delay(wait, undefined, { signal });
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+  }
+
+  private async discardPartial(job: StoredJob, episode: StoredEpisode): Promise<void> {
+    await rm(join(this.directory(job.id), `${episode.file}.part`), { force: true });
+    delete episode.resume;
+    episode.bytes = 0;
+  }
+
+  private async transferEpisode(job: StoredJob, episode: StoredEpisode,
+    media: DownloadMedia, signal: AbortSignal,
+    progress: NonNullable<DownloadJob["progress"]>, resetIdle: () => void): Promise<void> {
     const dir = this.directory(job.id);
     const temp = join(dir, `${episode.file}.part`);
-    let bytes = 0;
-    let prefix = Buffer.alloc(0);
+    let response: Response | undefined;
+    let readingBody = false;
     try {
-      await rm(temp, { force: true });
-      const media = await resolveDownloadMedia(job.sourceId, episode.url, signal);
-      const response = await publicMediaResponse(media, signal);
-      const length = Number(response.headers.get("content-length") ?? "0");
-      const progress: NonNullable<DownloadJob["progress"]> = {
-        episodeTitle: episode.title, receivedBytes: 0, totalBytes: length > 0 ? length : null
-      };
-      if (this.active?.id === job.id) this.active.progress = progress;
-      const jobBytes = job.episodes.reduce((sum, item) => sum + item.bytes, 0);
-      const storedBytes = this.storedBytes();
-      const available = await statfs(this.root);
-      const freeBudget = available.bavail * available.bsize - MIN_FREE_BYTES;
-      if (freeBudget <= 0 || (length && length > freeBudget)) throw new Error("服务器剩余空间不足");
-      if (length && (jobBytes + length > MAX_JOB_BYTES || this.storedBytes() + length > MAX_TOTAL_BYTES)) {
-        throw new Error("视频文件超过下载空间上限");
+      const info = await stat(temp).catch((error: NodeJS.ErrnoException) => { if (error.code !== "ENOENT") throw error; return null; });
+      let offset = info?.size ?? 0;
+      if (!episode.resume || episode.resume.identity !== mediaIdentity(media) || offset >= episode.resume.total) {
+        await this.discardPartial(job, episode);
+        offset = 0;
       }
+      episode.bytes = offset;
+      response = await abortable(publicMediaResponse(media, signal, offset, offset ? episode.resume : undefined), signal);
+      let inspected: ReturnType<typeof inspectMediaResponse>;
+      try { inspected = inspectMediaResponse(response, media, offset, episode.resume); }
+      catch (error) {
+        await this.discardPartial(job, episode);
+        throw error;
+      }
+      if (inspected.start === 0) {
+        await this.discardPartial(job, episode);
+        offset = 0;
+      }
+      episode.resume = inspected.resume;
+      await this.persist(job);
+      let bytes = offset;
+      let prefix = Buffer.alloc(0);
+      if (offset) {
+        const file = await open(temp, "r");
+        const header = Buffer.alloc(Math.min(12, offset));
+        try { await file.read(header, 0, header.length, 0); } finally { await file.close(); }
+        prefix = header;
+      }
+      progress.receivedBytes = bytes;
+      progress.totalBytes = inspected.total;
+      const jobBytes = job.episodes.reduce((sum, item) => sum + item.bytes, 0) - offset;
+      const storedBytes = this.storedBytes() - offset;
+      let available = await statfs(this.root);
+      const freeBudget = available.bavail * available.bsize - MIN_FREE_BYTES;
+      const remaining = inspected.total === null ? 0 : inspected.total - offset;
+      if (freeBudget <= 0 || remaining > freeBudget) throw new DownloadError("服务器剩余空间不足");
+      if (inspected.total !== null && (jobBytes + inspected.total > MAX_JOB_BYTES || storedBytes + inspected.total > MAX_TOTAL_BYTES)) {
+        throw new DownloadError("视频文件超过下载空间上限");
+      }
+      let sampleAt = Date.now();
+      let sampleBytes = bytes;
+      let checkedAt = Date.now();
       const meter = new Transform({
-        transform(chunk: Buffer, _encoding, callback) {
-          bytes += chunk.length;
-          progress.receivedBytes = bytes;
-          if (prefix.length < 12) prefix = Buffer.concat([prefix, chunk.subarray(0, 12 - prefix.length)]);
-          if (bytes + jobBytes > MAX_JOB_BYTES) return callback(new Error("当前任务超过 20 GB 上限"));
-          if (bytes + storedBytes > MAX_TOTAL_BYTES) return callback(new Error("下载空间已满，请清理已完成的任务"));
-          if (bytes > freeBudget) return callback(new Error("服务器剩余空间不足"));
-          callback(null, chunk);
+        transform: (chunk: Buffer, _encoding, callback) => {
+          const check = async () => {
+            if (!chunk.length) return;
+            resetIdle();
+            bytes += chunk.length;
+            progress.receivedBytes = bytes;
+            if (prefix.length < 12) prefix = Buffer.concat([prefix, chunk.subarray(0, 12 - prefix.length)]);
+            if (prefix.length >= 8 && prefix.toString("ascii", 4, 8) !== "ftyp") throw new DownloadError("下载结果不是 MP4 文件");
+            if (bytes + jobBytes > MAX_JOB_BYTES) throw new DownloadError("当前任务超过 20 GB 上限");
+            if (bytes + storedBytes > MAX_TOTAL_BYTES) throw new DownloadError("下载空间已满，请清理已完成的任务");
+            if (bytes - offset > freeBudget) throw new DownloadError("服务器剩余空间不足");
+            if (inspected.total !== null && bytes > inspected.total) throw new DownloadError("视频文件长度超出声明范围");
+            const now = Date.now();
+            if (now - sampleAt >= 500) {
+              progress.speedBytesPerSecond = Math.round((bytes - sampleBytes) * 1000 / (now - sampleAt));
+              sampleBytes = bytes;
+              sampleAt = now;
+            }
+            if (now - checkedAt >= 1000) {
+              available = await statfs(this.root);
+              if (available.bavail * available.bsize - chunk.length < MIN_FREE_BYTES) throw new DownloadError("服务器剩余空间不足");
+              checkedAt = now;
+            }
+          };
+          void check().then(() => callback(null, chunk), callback);
         }
       });
-      await pipeline(Readable.fromWeb(response.body as unknown as import("node:stream/web").ReadableStream), meter, createWriteStream(temp, { flags: "wx" }), { signal });
-      if (length && bytes !== length) throw new Error("视频文件下载不完整");
-      if (prefix.toString("ascii", 4, 8) !== "ftyp") throw new Error("下载结果不是 MP4 文件");
+      readingBody = true;
+      await pipeline(Readable.fromWeb(response.body as unknown as import("node:stream/web").ReadableStream), meter,
+        createWriteStream(temp, { flags: offset ? "a" : "wx" }), { signal });
+      signal.throwIfAborted();
+      if (inspected.total !== null && bytes !== inspected.total) throw new DownloadError("视频文件下载不完整", true);
+      if (bytes < 12 || prefix.toString("ascii", 4, 8) !== "ftyp") throw new DownloadError("下载结果不是 MP4 文件");
       await rename(temp, join(dir, episode.file));
       episode.bytes = bytes;
+      delete episode.resume;
     } catch (error) {
-      await rm(temp, { force: true });
+      if (!episode.resume || (error instanceof DownloadError && !error.retryable && /MP4|长度/.test(error.message))) {
+        await this.discardPartial(job, episode);
+      } else {
+        episode.bytes = (await stat(temp).catch(() => null))?.size ?? 0;
+      }
+      progress.receivedBytes = episode.bytes;
       throw error;
+    } finally {
+      if (response && !readingBody) await response.body?.cancel().catch(() => {});
     }
   }
 
@@ -376,6 +481,7 @@ export class DownloadManager {
     if (!job || job.userId !== userId) return false;
     if (job.status === "running" || job.status === "queued") throw new Error("请先取消正在进行的任务");
     if (this.activeTransfers.get(id)) throw new Error("文件正在传输，请稍后删除");
+    if (this.active?.id === id) await this.active.finished;
     const dir = this.directory(id);
     await rm(dir, { recursive: true, force: false });
     this.jobs.delete(id);

@@ -10,6 +10,7 @@ import type { DownloadJob } from "../types/download";
 const statusLabels: Record<DownloadJob["status"], string> = {
   queued: "排队中", running: "下载中", complete: "已完成", failed: "失败", cancelled: "已取消"
 };
+const phaseLabels = { resolving: "解析中", transferring: "下载中", retry_wait: "等待重试" };
 
 function sizeLabel(bytes: number): string {
   if (bytes < 1024 ** 2) return `${Math.round(bytes / 1024)} KB`;
@@ -82,17 +83,25 @@ export function DownloadsPage() {
           const currentPercent = job.progress?.totalBytes
             ? Math.round(currentRatio * 100)
             : null;
+          const phase = job.progress?.phase ?? "transferring";
           return (
             <article key={job.id} className="download-job">
               <div className="download-job-heading">
                 <div>
                   <h2>{job.title}</h2>
-                  <p>{job.sourceId === "age" ? "AGE 动漫" : "动漫巴士"} · {job.episodes.length} 集 · {statusLabels[job.status]}</p>
+                  <p>{job.sourceId === "age" ? "AGE 动漫" : "动漫巴士"} · {job.episodes.length} 集 · {job.status === "running" && job.progress ? phaseLabels[phase] : statusLabels[job.status]}</p>
                 </div>
                 <strong>{done}/{job.episodes.length}</strong>
               </div>
               <progress value={done + currentRatio} max={job.episodes.length} aria-label={`${job.title} 下载进度`} />
-              {job.progress ? <p className="download-job-note">正在下载 {job.progress.episodeTitle} · {sizeLabel(job.progress.receivedBytes)}{job.progress.totalBytes ? ` / ${sizeLabel(job.progress.totalBytes)} · ${currentPercent}%` : ""}</p> : null}
+              {job.progress ? <p className="download-job-note">
+                {phase === "resolving" ? "正在解析" : phase === "retry_wait" ? "等待重试" : "正在下载"} {job.progress.episodeTitle}
+                {` · ${sizeLabel(job.progress.receivedBytes)}`}{job.progress.totalBytes ? ` / ${sizeLabel(job.progress.totalBytes)} · ${currentPercent}%` : ""}
+                {phase === "transferring" ? ` · ${sizeLabel(job.progress.speedBytesPerSecond ?? 0)}/s` : ""}
+                {job.progress.attempt ? ` · 第 ${job.progress.attempt}/${job.progress.maxAttempts} 次尝试` : ""}
+                {phase === "retry_wait" && job.progress.retryAt ? ` · ${Math.max(0, Math.ceil((Date.parse(job.progress.retryAt) - Date.now()) / 1000))} 秒后重试` : ""}
+                {phase === "retry_wait" && job.progress.lastError ? ` · ${job.progress.lastError}` : ""}
+              </p> : null}
               <p className="download-job-note">已保存 {sizeLabel(bytes)} 到服务器临时任务目录{job.error ? ` · ${job.error}` : ""}</p>
               {job.status === "complete" && job.expiresAt ? <p className="download-job-note">服务器缓存至 {new Date(job.expiresAt).toLocaleString("zh-CN")}；到期自动删除，本地已保存的文件不受影响。</p> : null}
               <div className="download-job-actions">

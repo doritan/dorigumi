@@ -185,7 +185,7 @@ describe("DownloadManager", () => {
       sourceId: "dmbus", detailUrl, title: "死亡笔记", episodeUrls: ["https://dmbus.cc/p/859-1-1.html"]
     });
     await vi.waitFor(() => expect(manager.get("user-1", job.id)?.progress?.receivedBytes).toBe(8));
-    expect(manager.get("user-1", job.id)?.progress).toEqual({
+    expect(manager.get("user-1", job.id)?.progress).toMatchObject({
       episodeTitle: "第1集", receivedBytes: 8, totalBytes: mp4.length
     });
     finishStream?.();
