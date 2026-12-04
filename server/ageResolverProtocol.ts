@@ -1,4 +1,4 @@
-import { isPublicHttpsUrl, type DownloadMedia } from "./videoDownloadResolver";
+import { AGE_PLAYER_ROUTES, isPublicHttpsUrl, type DownloadMedia } from "./videoDownloadResolver";
 
 export type AgeFeature = { media: DownloadMedia; video: { duration: number; width: number } };
 export type AgeResolverResult = AgeFeature & { version: 1; sourceId: "age"; episodeUrl: string };
@@ -22,12 +22,13 @@ export async function readLimitedText(response: Pick<Response, "body">, limit: n
   } finally { await reader.cancel().catch(() => {}); }
 }
 
-export async function validateAgeFeature(value: unknown, publicUrl = isPublicHttpsUrl): Promise<AgeFeature> {
+export async function validateAgeFeature(value: unknown, publicUrl = isPublicHttpsUrl, playerOrigin?: string): Promise<AgeFeature> {
   const feature = value as AgeFeature | undefined;
   const media = feature?.media;
   if (!media || typeof media.url !== "string" || media.url.length > 8192 ||
       typeof media.userAgent !== "string" || !/^[\x20-\x7e]{1,512}$/.test(media.userAgent) ||
-      media.referer !== `${AGE_PLAYER_ORIGIN}/` || !Number.isFinite(feature.video?.duration) ||
+      !Object.keys(AGE_PLAYER_ROUTES).some(origin => media.referer === `${origin}/`) ||
+      (playerOrigin !== undefined && media.referer !== `${playerOrigin}/`) || !Number.isFinite(feature.video?.duration) ||
       feature.video.duration < 180 || !Number.isSafeInteger(feature.video.width) || feature.video.width < 1) {
     throw new Error("Invalid AGE feature media");
   }

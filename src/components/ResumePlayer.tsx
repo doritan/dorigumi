@@ -89,14 +89,21 @@ export function ResumePlayer(props: Props) {
   useEffect(() => {
     const video = videoRef.current;
     if (!video || !props.videoUrl) return;
+    const stopLoading = () => {
+      video.pause();
+      video.removeAttribute("src");
+      // Removing src alone leaves the old resource fetching in Chromium.
+      // Reset the media element to abort its Range requests before remounting.
+      video.load();
+    };
     if (props.isHls && Hls.isSupported() && !video.canPlayType("application/vnd.apple.mpegurl")) {
       const hls = new Hls();
       hls.loadSource(props.videoUrl);
       hls.attachMedia(video);
-      return () => { hls.destroy(); video.removeAttribute("src"); };
+      return () => { hls.destroy(); stopLoading(); };
     }
     video.src = props.videoUrl;
-    return () => { video.removeAttribute("src"); };
+    return stopLoading;
   }, [props.isHls, props.videoUrl]);
 
   useEffect(() => {

@@ -5,6 +5,7 @@ import { resolveVideoEpisodeForPlayback } from "../functions/_lib/videoSources";
 import { authenticatedUser } from "./authenticatedUser";
 import { assertDownloadEpisodeUrl, isPublicHttpsUrl, resolveEpisodeMedia, type DownloadMedia } from "./videoDownloadResolver";
 import { resolvePlaybackMedia } from "./ageResolverClient";
+import { abortable } from "./abortable";
 
 const STREAM_PATH = "/api/video-sources/native/stream/";
 const SESSION_TTL = 30 * 60_000;
@@ -109,10 +110,10 @@ export class NativePlaybackSessions {
     this.resolving.add(userId);
     try {
       const resolveSignal = AbortSignal.any([AbortSignal.timeout(60_000), ...(signal ? [signal] : [])]);
-      const media = await this.resolveMedia(sourceId, pageUrl, resolveSignal, { allowShortVideo: false });
+      const media = await abortable(this.resolveMedia(sourceId, pageUrl, resolveSignal, { allowShortVideo: false }), resolveSignal);
       const probeAbort = new AbortController();
       const probeSignal = AbortSignal.any([resolveSignal, probeAbort.signal, AbortSignal.timeout(15_000)]);
-      const probe = await this.upstream(media, "bytes=0-31", "GET", probeSignal);
+      const probe = await abortable(this.upstream(media, "bytes=0-31", "GET", probeSignal), probeSignal);
       const size = Number(probe.headers.get("content-range")?.split("/")[1]);
       try {
         if (probe.status !== 206 || !probe.body) throw new Error("Media cannot seek");
@@ -192,7 +193,7 @@ export class NativePlaybackSessions {
     const timeout = setTimeout(() => abort.abort(), 15_000);
     try {
       if (request.signal.aborted) onAbort();
-      const upstream = await this.upstream(session.media, range, request.method, abort.signal);
+      const upstream = await abortable(this.upstream(session.media, range, request.method, abort.signal), abort.signal);
       clearTimeout(timeout);
       const headers = new Headers(privateHeaders);
       for (const name of ["content-type", "content-length", "content-range", "accept-ranges"]) {

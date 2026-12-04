@@ -15,6 +15,13 @@ const EPISODE_PATHS: Record<string, { origin: string; path: RegExp }> = {
 
 let browserPromise: Promise<Browser> | null = null;
 
+// Exact routes verified from publicly published AGE episode pages. Never
+// accept arbitrary subdomains, paths, or a caller-supplied player origin.
+export const AGE_PLAYER_ROUTES: Readonly<Record<string, string>> = {
+  "https://jx.wuzhoupai.com:8443": "/vip/",
+  "https://yyds.wuzhoupai.com:8443": "/"
+};
+
 function publicIp(address: string): boolean {
   if (isIP(address) === 6) return /^[23][0-9a-f]*:/i.test(address) && !/^2001:db8:/i.test(address);
   if (isIP(address) !== 4) return false;
@@ -104,8 +111,8 @@ export async function resolveEpisodeMedia(sourceId: string, episodeUrl: string, 
 // node, with its normal episode Referer. No guessed API or decoded secret.
 export async function assertAgePlayerUrl(value: string, publicUrl = isPublicHttpsUrl): Promise<URL> {
   const player = new URL(value);
-  if (value.length > 4096 || player.origin !== "https://jx.wuzhoupai.com:8443" || player.username || player.password ||
-      player.pathname !== "/vip/" || player.hash || !player.searchParams.get("url") ||
+  if (value.length > 4096 || !AGE_PLAYER_ROUTES[player.origin] || player.username || player.password ||
+      player.pathname !== AGE_PLAYER_ROUTES[player.origin] || player.hash || !player.searchParams.get("url") ||
       [...player.searchParams.keys()].some(key => key !== "url") || !await publicUrl(player.href)) {
     throw new Error("AGE 公开播放器不受支持");
   }
@@ -127,6 +134,7 @@ export async function resolveAgePlayerMedia(episodeUrl: string, signal: AbortSig
 }
 
 async function discoverMedia(url: string, signal?: AbortSignal, allowShortVideo = true, referer?: string) {
+  signal?.throwIfAborted();
   const browser = await getBrowser();
   signal?.throwIfAborted();
   const context = await browser.newContext({
@@ -136,7 +144,7 @@ async function discoverMedia(url: string, signal?: AbortSignal, allowShortVideo 
   });
   const allowedHosts = new Map<string, Promise<boolean>>();
   let hlsSeen = false;
-  const closeOnAbort = () => { void context.close(); };
+  const closeOnAbort = () => { void context.close().catch(() => {}); };
   signal?.addEventListener("abort", closeOnAbort, { once: true });
 
   try {

@@ -1,4 +1,6 @@
 import importlib.util
+import os
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -22,6 +24,29 @@ def report(passed=True):
 
 
 class NativeRuntimeChecks(unittest.TestCase):
+    def test_failed_remote_check_still_fetches_its_evidence_and_returns_failure(self):
+        with tempfile.TemporaryDirectory() as directory:
+            base = Path(directory)
+            (base / "scripts").mkdir()
+            (base / "bin").mkdir()
+            script = base / "scripts/check-native-release.sh"
+            shutil.copyfile(ROOT / "scripts/check-native-release.sh", script)
+            log = base / "copies.log"
+            for name, body in {
+                "ssh": "#!/bin/sh\ncat > /dev/null\nexit 17\n",
+                "scp": '#!/bin/sh\nprintf "%s\\n" "$@" >> "$FIXTURE_COPY_LOG"\n',
+            }.items():
+                binary = base / "bin" / name
+                binary.write_text(body)
+                binary.chmod(0o755)
+            env = {**os.environ, "PATH": str(base / "bin") + os.pathsep + os.environ["PATH"],
+                "FIXTURE_COPY_LOG": str(log), "DORIGUMI_SSH_HOST": "fixture.invalid",
+                "DORIGUMI_SSH_KEY_FILE": "/fixture-id", "DORIGUMI_SSH_KNOWN_HOSTS_FILE": "/fixture-hosts"}
+            result = subprocess.run(["bash", str(script), "release-test"], env=env, capture_output=True, text=True)
+            self.assertEqual(result.returncode, 17, result.stderr)
+            self.assertIn("native-check-release-test/results.json", log.read_text())
+            self.assertIn("native-check-release-test/*.png", log.read_text())
+
     def test_incomplete_browser_proof_is_rejected(self):
         data = report()
         data["results"][1]["checks"][1]["restored"] = 0

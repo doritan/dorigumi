@@ -31,6 +31,15 @@ function resolveRequest(input: unknown = { sourceId: "dmbus", episodeUrl }, toke
 }
 
 describe("native MP4 playback", () => {
+  it("releases the resolution slot when a dependency ignores cancellation", async () => {
+    const { sessions, resolveMedia } = setup();
+    resolveMedia.mockReturnValueOnce(new Promise(() => {}));
+    const abort = new AbortController();
+    const pending = sessions.resolve("user-a", "dmbus", episodeUrl, abort.signal);
+    abort.abort(new Error("cancelled"));
+    await expect(pending).rejects.toThrow("cancelled");
+    await expect(sessions.resolve("user-a", "dmbus", episodeUrl)).resolves.toHaveProperty("videoUrl");
+  });
   afterEach(() => { vi.unstubAllEnvs(); vi.restoreAllMocks(); });
   beforeEach(() => {
     vi.clearAllMocks();
@@ -255,6 +264,19 @@ describe("native MP4 playback", () => {
     await response.body!.cancel();
     expect(signal.aborted).toBe(true);
     expect(cancel).toHaveBeenCalled();
+  });
+  it("releases a pending header request even if upstream validation ignores abort", async () => {
+    const { sessions, fetcher } = setup();
+    const { videoUrl } = await sessions.resolve("user-a", "dmbus", episodeUrl);
+    fetcher.mockReturnValueOnce(new Promise(() => {}));
+    const abort = new AbortController();
+    const pending = sessions.stream(new Request(`https://dorigumi.test${videoUrl}`, { signal: abort.signal }));
+    abort.abort();
+    expect((await pending).status).toBe(502);
+    fetcher.mockResolvedValueOnce(partial());
+    const next = await sessions.stream(new Request(`https://dorigumi.test${videoUrl}`));
+    expect(next.status).toBe(206);
+    await next.body!.cancel();
   });
   it.each(playbackSources)("allows two $sourceId resolutions and shares the global limit across sources", async source => {
     const { sessions, resolveMedia } = setup();

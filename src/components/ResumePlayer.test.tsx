@@ -1,5 +1,5 @@
 import "@testing-library/jest-dom/vitest";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getPlaybackProgress, savePlaybackProgress, type PlaybackProgress } from "../lib/playback/progressService";
 import type { AppSupabaseClient } from "../lib/supabase/client";
@@ -16,11 +16,30 @@ const saved: PlaybackProgress = { ...record, position_seconds: 124, duration_sec
 const client = {} as AppSupabaseClient;
 
 describe("ResumePlayer", () => {
-  afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); });
+  afterEach(() => { cleanup(); vi.useRealTimers(); vi.restoreAllMocks(); });
   beforeEach(() => {
     vi.mocked(getPlaybackProgress).mockReset().mockResolvedValue(saved);
     vi.mocked(savePlaybackProgress).mockReset().mockResolvedValue();
     vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue();
+    vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => {});
+    vi.spyOn(HTMLMediaElement.prototype, "load").mockImplementation(() => {});
+  });
+  it("stops the previous media request before reopening the same stream", async () => {
+    const view = render(<ResumePlayer key="first" client={client} record={record} isHls={false}
+      videoUrl="https://example.test/video.mp4" title="播放器" onPosition={vi.fn()} />);
+    const previous = view.container.querySelector("video")!;
+    await waitFor(() => expect(previous).toHaveAttribute("src"));
+    const released: boolean[] = [];
+    vi.mocked(HTMLMediaElement.prototype.load).mockImplementation(function (this: HTMLMediaElement) {
+      released.push(!this.hasAttribute("src"));
+    });
+    view.rerender(<ResumePlayer key="second" client={client} record={record} isHls={false}
+      videoUrl="https://example.test/video.mp4" title="播放器" onPosition={vi.fn()} />);
+    expect(HTMLMediaElement.prototype.pause).toHaveBeenCalled();
+    expect(released).toEqual([true]);
+    expect(previous).not.toHaveAttribute("src");
+    expect(view.container.querySelector("video")).toHaveAttribute("src", "https://example.test/video.mp4");
+    await waitFor(() => expect(view.container.querySelector("video")!.style.visibility).not.toBe("hidden"));
   });
   it("starts loading video before the cloud progress request finishes", async () => {
     let finish!: (value: PlaybackProgress) => void;

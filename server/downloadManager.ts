@@ -6,6 +6,7 @@ import { Readable, PassThrough, Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { setTimeout as delay } from "node:timers/promises";
 import tar from "tar-stream";
+import { abortable } from "./abortable";
 
 import { loadVideoEpisodes } from "../functions/_lib/videoSources";
 import type { DownloadJob } from "../src/types/download";
@@ -77,17 +78,6 @@ function jobDirectory(root: string, id: string): string {
 
 type DownloadPolicy = { maxAttempts: number; retryBaseMs: number; idleTimeoutMs: number; resolveTimeoutMs: number };
 const DEFAULT_POLICY: DownloadPolicy = { maxAttempts: 4, retryBaseMs: 2000, idleTimeoutMs: 30_000, resolveTimeoutMs: 75_000 };
-
-// Bound operations such as DNS/browser startup even if their underlying API
-// cannot immediately stop. Late failures are still observed by this promise.
-function abortable<T>(operation: Promise<T>, signal: AbortSignal): Promise<T> {
-  return new Promise((resolve, reject) => {
-    const abort = () => reject(signal.reason);
-    signal.addEventListener("abort", abort, { once: true });
-    if (signal.aborted) abort();
-    operation.then(resolve, reject).finally(() => signal.removeEventListener("abort", abort));
-  });
-}
 
 export class DownloadManager {
   private jobs = new Map<string, StoredJob>();

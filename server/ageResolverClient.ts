@@ -34,7 +34,7 @@ export async function resolveRemoteAgeMedia(episodeUrl: string, signal?: AbortSi
     const result = JSON.parse(await readLimitedText(response, 16_384)) as AgeResolverResult;
     timeout.throwIfAborted();
     if (result.version !== 1 || result.sourceId !== "age" || result.episodeUrl !== episode) throw new Error();
-    return (await validateAgeFeature(result, publicUrl)).media;
+    return (await validateAgeFeature(result, publicUrl, player.origin)).media;
   } catch {
     if (!response?.body?.locked) await response?.body?.cancel().catch(() => {});
     // Do not return transport errors, service tokens, or signed upstream URLs.

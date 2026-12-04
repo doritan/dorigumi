@@ -5,6 +5,7 @@ import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { assertAgePlayerUrl, assertDownloadEpisodeUrl, closeDownloadBrowser, isPublicHttpsUrl, resolveAgePlayerMedia } from "./videoDownloadResolver";
 import { readLimitedText, validResolverToken, validateAgeFeature, type AgeFeature } from "./ageResolverProtocol";
+import { abortable } from "./abortable";
 
 type Config = { token: string; resolveMedia?: (episodeUrl: string, signal: AbortSignal, iframeUrl: string) => Promise<AgeFeature>;
   publicUrl?: typeof isPublicHttpsUrl; maxConcurrent?: number };
@@ -40,10 +41,10 @@ export function createAgeResolverHandler(config: Config) {
     try {
       const signal = AbortSignal.any([request.signal, AbortSignal.timeout(40_000)]);
       signal.throwIfAborted();
-      const feature = await resolver(episodeUrl, signal, iframeUrl);
+      const feature = await abortable(resolver(episodeUrl, signal, iframeUrl), signal);
       signal.throwIfAborted();
       stage = "media_validation";
-      const validated = await validateAgeFeature(feature, config.publicUrl);
+      const validated = await abortable(validateAgeFeature(feature, config.publicUrl, new URL(iframeUrl).origin), signal);
       signal.throwIfAborted();
       return json({ version: 1, sourceId: "age", episodeUrl, ...validated });
     } catch (error) {

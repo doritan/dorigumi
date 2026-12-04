@@ -1,5 +1,5 @@
 import "@testing-library/jest-dom/vitest";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes, useNavigate } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getSubject, getVideoResourceEpisodes, getVideoEpisodeLines, resolveVideoEpisodeSource, searchVideoResources } from "../api/client";
@@ -97,9 +97,11 @@ function subjectFixture() {
 }
 
 describe("WatchPage", () => {
-  afterEach(() => { vi.unstubAllEnvs(); vi.restoreAllMocks(); });
+  afterEach(() => { cleanup(); vi.unstubAllEnvs(); vi.restoreAllMocks(); });
 
   beforeEach(() => {
+    vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => {});
+    vi.spyOn(HTMLMediaElement.prototype, "load").mockImplementation(() => {});
     vi.mocked(getPlaybackProgress).mockReset().mockResolvedValue(null);
     vi.mocked(savePlaybackProgress).mockReset().mockResolvedValue(undefined);
     vi.mocked(searchVideoResources).mockReset().mockResolvedValue([]);

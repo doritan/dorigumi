@@ -21,6 +21,22 @@ function request(input: unknown = { sourceId: "age", episodeUrl, iframeUrl }, ke
 afterEach(() => { vi.unstubAllEnvs(); vi.restoreAllMocks(); vi.clearAllMocks(); });
 
 describe("AGE standalone resolver", () => {
+  it("accepts the current published player and validates its matching media referer", async () => {
+    const current = "https://yyds.wuzhoupai.com:8443/?url=published-player-parameter";
+    const currentFeature = { ...feature, media: { ...feature.media, referer: "https://yyds.wuzhoupai.com:8443/" } };
+    const resolveMedia = vi.fn(async () => currentFeature);
+    const handle = createAgeResolverHandler({ token, resolveMedia, publicUrl });
+    const response = await handle(request({ sourceId: "age", episodeUrl, iframeUrl: current }));
+    expect(response.status).toBe(200);
+    expect((await response.json() as typeof payload).media.referer).toBe(currentFeature.media.referer);
+  });
+  it.each([
+    "https://yyds.wuzhoupai.com:8443/private?url=test",
+    "https://yyds.wuzhoupai.com.evil.test:8443/?url=test",
+    "https://yyds.wuzhoupai.com:8443/?url=test&redirect=https://evil.test/"
+  ])("rejects unverified variants of the current player: %s", async iframeUrl => {
+    expect((await createAgeResolverHandler({ token, publicUrl })(request({ sourceId: "age", episodeUrl, iframeUrl }))).status).toBe(400);
+  });
   it("rejects missing or weak service credentials at startup", () => {
     expect(() => createAgeResolverHandler({ token: "", resolveMedia: vi.fn() })).toThrow();
     expect(() => createAgeResolverHandler({ token: "short", resolveMedia: vi.fn() })).toThrow();
@@ -89,9 +105,25 @@ describe("AGE standalone resolver", () => {
     expect((await handle(new Request(original, { signal: abort.signal }))).status).toBe(502);
     expect(resolveMedia.mock.calls[0][1].aborted).toBe(true);
   });
+  it("returns and releases the browser slot when browser teardown never settles", async () => {
+    const abort = new AbortController();
+    const resolveMedia = vi.fn().mockReturnValueOnce(new Promise(() => {})).mockResolvedValue(feature);
+    const handle = createAgeResolverHandler({ token, resolveMedia, publicUrl, maxConcurrent: 1 });
+    const pending = handle(new Request(request(), { signal: abort.signal }));
+    await vi.waitFor(() => expect(resolveMedia).toHaveBeenCalledOnce());
+    abort.abort();
+    expect((await pending).status).toBe(502);
+    expect((await handle(request())).status).toBe(200);
+  });
 });
 
 describe("AGE remote adapter", () => {
+  it("binds the returned referer to the published player for this episode", async () => {
+    const current = "https://yyds.wuzhoupai.com:8443/?url=public-parameter";
+    const fetcher = vi.fn(async () => Response.json(payload));
+    await expect(resolveRemoteAgeMedia(episodeUrl, undefined, { endpoint: "https://resolver.test/resolve", token,
+      fetcher, publicUrl, readPlayer: async () => current })).rejects.toThrow();
+  });
   const config = (fetcher: typeof fetch) => ({ endpoint: "https://resolver.test/resolve", token, fetcher, publicUrl,
     readPlayer: vi.fn(async () => iframeUrl) });
   it("binds returned media to the requested source and episode, without exposing its address to the user", async () => {

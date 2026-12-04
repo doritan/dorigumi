@@ -57,6 +57,17 @@ const sources = [
   { id: "age", label: "AGE", detail: "https://www.agedm.io/detail/20060008", episodes: ["https://www.agedm.io/play/20060008/1/1", "https://www.agedm.io/play/20060008/1/2"] }
 ];
 const results: Array<Record<string, unknown>> = [];
+const activeStage = { source: "startup", stage: "browser launch" };
+async function writeReport() {
+  await writeFile(resolve(output, "results.json"), JSON.stringify({ isolated: true, progressStorage: "localStorage",
+    chromiumPath: process.env.DORIGUMI_CHROMIUM_PATH, results }, null, 2));
+}
+// A stuck browser teardown must not consume the whole deployment job or lose
+// the already completed source checks. This process is an isolated verifier.
+const deadline = setTimeout(() => {
+  results.push({ source: activeStage.source, passed: false, failedStage: activeStage.stage, reason: "check_deadline" });
+  void writeReport().finally(() => process.exit(1));
+}, 8 * 60_000);
 function failureReason(error: unknown) {
   const message = error instanceof Error ? error.message : "";
   if (/^(initial_range_status|middle_range_status|invalid_range_status|complete_status|head_status)_\d+$/.test(message)) return message;
@@ -72,7 +83,8 @@ try {
   browser = await chromium.launch({ executablePath: process.env.DORIGUMI_CHROMIUM_PATH, headless: true, chromiumSandbox: true,
     args: ["--autoplay-policy=no-user-gesture-required"] });
   for (const source of sources) {
-    let stage = "media discovery";
+    activeStage.source = source.id;
+    let stage = activeStage.stage = "media discovery";
     const checks: Array<Record<string, unknown>> = [];
     const firstRequest = requests.length;
     try {
@@ -83,7 +95,7 @@ try {
       }
       // Acquire the first episode again instead of reusing a previously signed URL.
       media[0] = await sessions.resolve(`check-${source.id}`, source.id, source.episodes[0]);
-      stage = "MP4 and middle Range";
+      stage = activeStage.stage = "MP4 and middle Range";
       for (const item of media) {
         const probe = await fetch(origin + item.videoUrl, { headers: { range: "bytes=0-31" }, signal: AbortSignal.timeout(20_000) });
         if (probe.status !== 206) throw new Error(`initial_range_status_${probe.status}`);
@@ -104,7 +116,7 @@ try {
         if (headOnly.status !== 200) throw new Error(`head_status_${headOnly.status}`);
         if (!headOnly.headers.get("content-length")) throw new Error("head_length");
       }
-      stage = "browser playback and resume";
+      stage = activeStage.stage = "browser playback and resume";
       for (const [index, item] of media.entries()) {
         const viewport = index === 0 ? { width: 1280, height: 900 } : { width: 390, height: 844 };
         const context = await browser.newContext({ viewport, serviceWorkers: "block" });
@@ -120,7 +132,7 @@ try {
             localStorage.setItem("input", JSON.stringify({ record, videoUrl }));
             localStorage.setItem("progress", JSON.stringify(record));
           }, { record, videoUrl: item.videoUrl });
-          stage = `${viewport.width}px initial resume`;
+          stage = activeStage.stage = `${viewport.width}px initial resume`;
           await page.goto(origin);
           await page.waitForFunction(() => {
             const video = document.querySelector("video");
@@ -129,7 +141,7 @@ try {
           const duration = await page.locator("video").evaluate(video => (video as HTMLVideoElement).duration);
           if (duration < 180) throw new Error();
           const target = Math.floor(duration / 2);
-          stage = `${viewport.width}px seek and save`;
+          stage = activeStage.stage = `${viewport.width}px seek and save`;
           await page.locator("video").evaluate((element, time) => {
             const video = element as HTMLVideoElement; video.pause(); video.currentTime = time;
           }, target);
@@ -139,13 +151,13 @@ try {
           }, target, { timeout: 30_000 });
           await page.getByRole("button", { name: "离开播放页" }).click();
           await page.getByRole("button", { name: "继续观看" }).click();
-          stage = `${viewport.width}px saved resume`;
+          stage = activeStage.stage = `${viewport.width}px saved resume`;
           await page.waitForFunction(time => {
             const video = document.querySelector("video");
             return video && Math.abs(video.currentTime - time) < 1 && !video.paused;
           }, target, { timeout: 30_000 });
           const restored = await page.locator("video").evaluate(video => (video as HTMLVideoElement).currentTime);
-          stage = `${viewport.width}px continuous playback`;
+          stage = activeStage.stage = `${viewport.width}px continuous playback`;
           // Wait for actual continuous playback, not a wall-clock sleep.
           await page.waitForFunction(time => {
             const video = document.querySelector("video");
@@ -172,15 +184,16 @@ try {
         rangeRequests: requests.slice(firstRequest) });
     }
     console.log(JSON.stringify(results.at(-1)));
+    await writeReport();
   }
 } catch (error) {
   for (const source of sources) results.push({ source: source.id, passed: false, failedStage: "sandboxed browser launch", reason: failureReason(error) });
 } finally {
+  await writeReport();
   await browser?.close();
   await closeDownloadBrowser().catch(() => {});
   server.closeAllConnections();
   await new Promise<void>(done => server.close(() => done()));
-  await writeFile(resolve(output, "results.json"), JSON.stringify({ isolated: true, progressStorage: "localStorage",
-    chromiumPath: process.env.DORIGUMI_CHROMIUM_PATH, results }, null, 2));
+  clearTimeout(deadline);
   console.log("Native playback verification report saved; failed sources must remain disabled.");
 }

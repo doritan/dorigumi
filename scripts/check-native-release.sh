@@ -13,7 +13,8 @@ if [[ -n "${DORIGUMI_SSH_CONFIG_FILE:-}" ]]; then opts+=(-F "$DORIGUMI_SSH_CONFI
 target="$user@$DORIGUMI_SSH_HOST"
 scp "${opts[@]}" -P "$port" "$root/scripts/configure-native-playback.py" "$target:/home/ubuntu/dorigumi/incoming/configure-native-$release_id.py"
 scp "${opts[@]}" -P "$port" "$root/deploy/nginx-dorigumi.conf" "$target:/home/ubuntu/dorigumi/incoming/native-nginx-$release_id.conf"
-ssh "${opts[@]}" -p "$port" "$target" "bash -s -- '$release_id'" <<'REMOTE'
+check_status=0
+ssh "${opts[@]}" -p "$port" "$target" "bash -s -- '$release_id'" <<'REMOTE' || check_status=$?
 set -euo pipefail
 release_id=$1
 base=/home/ubuntu/dorigumi
@@ -28,5 +29,6 @@ for line in sys.stdin:
     if active: print(line, end="")'
 REMOTE
 mkdir -p "$root/.cache/native-check-results"
-scp "${opts[@]}" -P "$port" "$target:/home/ubuntu/dorigumi/incoming/native-check-$release_id/results.json" "$root/.cache/native-check-results/results.json"
+scp "${opts[@]}" -P "$port" "$target:/home/ubuntu/dorigumi/incoming/native-check-$release_id/results.json" "$root/.cache/native-check-results/results.json" || check_status=1
 scp "${opts[@]}" -P "$port" "$target:/home/ubuntu/dorigumi/incoming/native-check-$release_id/*.png" "$root/.cache/native-check-results/" 2>/dev/null || true
+exit "$check_status"
