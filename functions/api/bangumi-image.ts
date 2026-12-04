@@ -41,7 +41,8 @@ export const onRequestGet: PagesFunction = async ({ request }) => {
     return new Response("Invalid image path", { status: 400 });
   }
 
-  if (imageUrl.origin !== IMAGE_ORIGIN || !imageUrl.pathname.startsWith("/pic/")) {
+  if (imageUrl.origin !== IMAGE_ORIGIN ||
+    (!imageUrl.pathname.startsWith("/pic/") && !imageUrl.pathname.startsWith("/r/400/pic/cover/l/"))) {
     return new Response("Invalid image path", { status: 400 });
   }
 

@@ -32,7 +32,7 @@ export function AppShell() {
       <header className="top-bar">
         {!isPlaybackPage ? <TodayBroadcast key={`${location.key}:${auth.user?.id ?? "anonymous"}`} /> : null}
         <button type="button" className="logo-button" onClick={() => navigate("/")} aria-label="返回推荐页">
-          <img src="/dorilogo.png" alt="Dorigumi" className="site-logo" />
+          <img src="/dorilogo-small.webp" alt="Dorigumi" className="site-logo" width={486} height={185} />
         </button>
         {!isPlaybackPage ? (
           <nav className="top-actions" aria-label="顶部操作">

@@ -10,7 +10,7 @@ function SubjectMatch({ subject, showCover }: { subject: ImageSearchSubject; sho
   const metadata = [subject.date?.slice(0, 4), subject.platform, subject.totalEpisodes ? `${subject.totalEpisodes} 话` : null].filter(Boolean);
   return (
     <article className={`image-match${showCover && subject.cover ? " image-match--candidate" : ""}`}>
-      {showCover && subject.cover ? <img className="image-match__cover" src={bangumiImageUrl(subject.cover)} alt="" loading="lazy" /> : null}
+      {showCover && subject.cover ? <img className="image-match__cover" src={bangumiImageUrl(subject.cover, "card")} alt="" loading="lazy" decoding="async" /> : null}
       <div className="image-match__info">
         <h2>{subject.nameCn || subject.name}</h2>
         {subject.nameCn && subject.name !== subject.nameCn ? <p className="image-match__original">{subject.name}</p> : null}

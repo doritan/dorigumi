@@ -57,7 +57,7 @@ export function FollowingUpdates({ subjects }: { subjects?: FollowedSubject[] })
     <div className="following-updates-grid">
       {todayItems.map((item) => <Link className="following-update-card" key={item.subject.subject_id} to={`/subject/${item.subject.subject_id}`}>
         <span className="following-update-cover">
-          {item.subject.cover ? <img src={bangumiImageUrl(item.subject.cover)} alt="" loading="lazy" /> : <span>番剧</span>}
+          {item.subject.cover ? <img src={bangumiImageUrl(item.subject.cover, "card")} alt="" loading="lazy" decoding="async" /> : <span>番剧</span>}
         </span>
         <div className="following-update-content">
           <strong className="following-update-title">{item.subject.title}</strong>

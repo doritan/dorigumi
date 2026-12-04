@@ -33,7 +33,7 @@ export function AnimeCard({ anime, showHeat = true }: { anime: AnimeCardType; sh
         aria-label={`查看${anime.title}`}
       >
         <div className="anime-card__cover">
-          {anime.cover ? <img src={bangumiImageUrl(anime.cover)} alt={anime.title} loading="lazy" /> : <span>暂无封面</span>}
+          {anime.cover ? <img src={bangumiImageUrl(anime.cover, "card")} alt={anime.title} loading="lazy" decoding="async" /> : <span>暂无封面</span>}
         </div>
         <strong>{anime.title}</strong>
         <div className="anime-card__meta">
