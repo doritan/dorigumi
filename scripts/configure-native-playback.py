@@ -30,19 +30,21 @@ def verified_sources(report):
 
 
 def nginx_with_native_location(config, template):
-    match = re.search(r"(?m)^  location \^~ /api/video-sources/native/stream/ \{[\s\S]*?^  \}", template)
-    if not match or any(line not in match[0] for line in ["access_log off;", "proxy_buffering off;", "proxy_pass http://127.0.0.1:3000;"]):
-        raise RuntimeError("Native nginx template is incomplete.")
-    block = match[0]
-    if "/api/video-sources/native/stream/" in config:
-        if block not in config:
-            raise RuntimeError("Existing native nginx location requires review.")
-        return config
-    locations = list(re.finditer(r"(?m)^\s*location / \{", config))
-    if len(locations) != 1 or len(re.findall(r"(?m)^\s*server\s*\{", config)) != 1 or "proxy_pass http://127.0.0.1:3000;" not in config:
-        raise RuntimeError("Unexpected application nginx configuration; no settings changed.")
-    index = locations[0].start()
-    return config[:index] + "\n" + block + "\n" + config[index:]
+    for prefix in ["/api/video-sources/native/stream/", "/api/downloads/"]:
+        match = re.search(r"(?m)^  location \^~ " + re.escape(prefix) + r" \{[\s\S]*?^  \}", template)
+        if not match or any(line not in match[0] for line in ["access_log off;", "proxy_buffering off;", "proxy_pass http://127.0.0.1:3000;"]):
+            raise RuntimeError("Media nginx template is incomplete.")
+        block = match[0]
+        if prefix in config:
+            if block not in config:
+                raise RuntimeError("Existing media nginx location requires review.")
+            continue
+        locations = list(re.finditer(r"(?m)^\s*location / \{", config))
+        if len(locations) != 1 or len(re.findall(r"(?m)^\s*server\s*\{", config)) != 1 or "proxy_pass http://127.0.0.1:3000;" not in config:
+            raise RuntimeError("Unexpected application nginx configuration; no settings changed.")
+        index = locations[0].start()
+        config = config[:index] + "\n" + block + "\n" + config[index:]
+    return config
 
 
 def atomic_write(path, data, owner, mode):

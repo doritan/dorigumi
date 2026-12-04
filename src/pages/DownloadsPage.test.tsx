@@ -1,9 +1,9 @@
 import "@testing-library/jest-dom/vitest";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { listDownloadJobs } from "../api/downloads";
+import { getDownloadFileLink, listDownloadJobs } from "../api/downloads";
 import { useAuth } from "../contexts/AuthContext";
 import type { DownloadJob } from "../types/download";
 import { DownloadsPage } from "./DownloadsPage";
@@ -13,15 +13,36 @@ vi.mock("../api/downloads", () => ({
   cancelDownloadJob: vi.fn(),
   retryDownloadJob: vi.fn(),
   deleteDownloadJob: vi.fn(),
-  downloadJobFile: vi.fn()
+  getDownloadFileLink: vi.fn()
 }));
 vi.mock("../contexts/AuthContext", () => ({ useAuth: vi.fn() }));
 
 describe("DownloadsPage", () => {
-  afterEach(cleanup);
+  afterEach(() => { cleanup(); vi.restoreAllMocks(); });
   beforeEach(() => {
     vi.mocked(useAuth).mockReturnValue({ status: "authenticated", client: {} } as ReturnType<typeof useAuth>);
     vi.mocked(listDownloadJobs).mockReset();
+  });
+
+  it("prepares a real user-clicked save link and a Safari copy fallback", async () => {
+    vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Mozilla/5.0 (iPad; CPU OS 26_0 like Mac OS X)");
+    vi.mocked(listDownloadJobs).mockResolvedValue([{
+      id: "ready", sourceId: "dmbus", title: "完成任务", status: "complete", error: null,
+      expiresAt: "2099-01-01T00:00:00Z", progress: null, createdAt: "2026-01-01", updatedAt: "2026-01-01",
+      episodes: [{ title: "第1集", sort: 1, status: "complete", bytes: 100 }]
+    }]);
+    vi.mocked(getDownloadFileLink).mockResolvedValue({ url: "/api/downloads/ready/file?ticket=test", expiresAt: "2099-01-01T00:00:00Z" });
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+    render(<MemoryRouter><DownloadsPage /></MemoryRouter>);
+    fireEvent.click(await screen.findByRole("button", { name: "保存到本地" }));
+    const link = await screen.findByRole("link", { name: "开始保存到设备" });
+    expect(link).toHaveAttribute("href", "/api/downloads/ready/file?ticket=test");
+    expect(link).toHaveAttribute("download");
+    expect(link).toHaveAttribute("target", "_blank");
+    fireEvent.click(screen.getByRole("button", { name: "复制保存链接" }));
+    expect(await screen.findByRole("status")).toHaveTextContent("粘贴到 Safari");
+    expect(writeText).toHaveBeenCalledWith(new URL("/api/downloads/ready/file?ticket=test", window.location.origin).href);
   });
 
   it("distinguishes media resolution from retry backoff and keeps cancel available", async () => {

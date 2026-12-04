@@ -7,7 +7,8 @@ const mocks = vi.hoisted(() => ({
     init: vi.fn(async () => {}),
     list: vi.fn(() => []),
     get: vi.fn(() => ({ status: "complete" })),
-    file: vi.fn(async () => new Response("file"))
+    issueFileTicket: vi.fn(async () => ({ token: "a".repeat(43), expiresAt: "2099-01-01T00:00:00Z" })),
+    fileWithTicket: vi.fn(async () => new Response("file"))
   }
 }));
 
@@ -28,18 +29,21 @@ describe("download routes", () => {
     expect(mocks.manager.list).not.toHaveBeenCalled();
   });
 
-  it("issues a short-lived, single-use file link for a completed task", async () => {
+  it("issues a resumable link and forwards repeated GET/HEAD and validators", async () => {
     const ticketResponse = await handleDownloadRoute(new Request(`https://dorigumi.test/api/downloads/${id}/ticket`, {
       method: "POST", headers: { authorization: "Bearer session" }
     }), env);
     expect(ticketResponse.status).toBe(200);
-    expect(mocks.manager.get).toHaveBeenCalledWith("user-1", id);
+    expect(mocks.manager.issueFileTicket).toHaveBeenCalledWith("user-1", id);
     const { data } = await ticketResponse.json() as { data: { url: string } };
     const fileUrl = new URL(data.url, "https://dorigumi.test");
     const fileResponse = await handleDownloadRoute(new Request(fileUrl), env);
     expect(fileResponse.status).toBe(200);
     expect(await fileResponse.text()).toBe("file");
-    expect(mocks.manager.file).toHaveBeenCalledWith("user-1", id, null);
-    expect((await handleDownloadRoute(new Request(fileUrl), env)).status).toBe(403);
+    expect(mocks.manager.fileWithTicket).toHaveBeenCalledWith(id, "a".repeat(43), null, { head: false, ifRange: null });
+    expect((await handleDownloadRoute(new Request(fileUrl, { method: "HEAD" }), env)).status).toBe(200);
+    expect(mocks.manager.fileWithTicket).toHaveBeenLastCalledWith(id, "a".repeat(43), null, { head: true, ifRange: null });
+    expect((await handleDownloadRoute(new Request(fileUrl, { headers: { range: "bytes=128-", "if-range": '"stable"' } }), env)).status).toBe(200);
+    expect(mocks.manager.fileWithTicket).toHaveBeenLastCalledWith(id, "a".repeat(43), "bytes=128-", { head: false, ifRange: '"stable"' });
   });
 });

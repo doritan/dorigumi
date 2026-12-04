@@ -1,11 +1,11 @@
-import { randomUUID } from "node:crypto";
-import { createReadStream, createWriteStream } from "node:fs";
+import { randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
+import { createWriteStream } from "node:fs";
 import { mkdir, open, readFile, readdir, rename, rm, stat, statfs, writeFile } from "node:fs/promises";
 import { isAbsolute, join, resolve } from "node:path";
-import { Readable, PassThrough, Transform } from "node:stream";
+import { Readable, Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { setTimeout as delay } from "node:timers/promises";
-import tar from "tar-stream";
+import { downloadFileResponse } from "./downloadFile";
 import { abortable } from "./abortable";
 
 import { loadVideoEpisodes } from "../functions/_lib/videoSources";
@@ -23,6 +23,7 @@ const CLEANUP_INTERVAL_MS = 15 * 60 * 1000;
 type StoredEpisode = DownloadJob["episodes"][number] & { url: string; file: string; resume?: ResumeInfo };
 type StoredJob = Omit<DownloadJob, "episodes" | "progress"> & {
   userId: string;
+  fileTicket?: { token: string; expiresAt: string };
   episodes: StoredEpisode[];
 };
 
@@ -84,6 +85,7 @@ export class DownloadManager {
   private active: { id: string; abort: AbortController; finished: Promise<void>; progress: DownloadJob["progress"]; lastProgressAt: number } | null = null;
   private activeTransfers = new Map<string, number>();
   private writeTails = new Map<string, Promise<void>>();
+  private ticketWrites = new Map<string, Promise<void>>();
   private initialized: Promise<void> | null = null;
 
   constructor(private readonly root: string, private readonly policy: DownloadPolicy = DEFAULT_POLICY) {
@@ -167,7 +169,7 @@ export class DownloadManager {
       const dir = this.directory(job.id);
       await mkdir(dir, { recursive: true });
       const temp = join(dir, `${randomUUID()}.json.tmp`);
-      await writeFile(temp, JSON.stringify(job), { flag: "wx" });
+      await writeFile(temp, JSON.stringify(job), { flag: "wx", mode: 0o600 });
       await rename(temp, join(dir, "job.json"));
     });
     this.writeTails.set(job.id, next);
@@ -488,7 +490,39 @@ export class DownloadManager {
     return stream;
   }
 
-  async file(userId: string, id: string, rangeHeader?: string | null): Promise<Response | null> {
+  async issueFileTicket(userId: string, id: string): Promise<{ token: string; expiresAt: string } | null> {
+    await this.init();
+    const job = this.jobs.get(id);
+    if (!job || job.userId !== userId || expired(job, Date.now())) return null;
+    if (job.status !== "complete") throw new Error("任务尚未完成");
+    const pending = this.ticketWrites.get(id);
+    if (pending) await pending;
+    if (!job.fileTicket || !/^[A-Za-z0-9_-]{43}$/.test(job.fileTicket.token) ||
+        !Number.isFinite(Date.parse(job.fileTicket.expiresAt)) || Date.parse(job.fileTicket.expiresAt) <= Date.now()) {
+      const previous = job.fileTicket;
+      job.fileTicket = { token: randomBytes(32).toString("base64url"),
+        expiresAt: new Date(Math.min(Date.now() + 24 * 60 * 60 * 1000, Date.parse(job.expiresAt!))).toISOString() };
+      const saving = this.persist(job);
+      this.ticketWrites.set(id, saving);
+      try { await saving; }
+      catch (error) { job.fileTicket = previous; throw error; }
+      finally { this.ticketWrites.delete(id); }
+    }
+    return { ...job.fileTicket };
+  }
+
+  async fileWithTicket(id: string, token: string, rangeHeader?: string | null,
+    options: { head?: boolean; ifRange?: string | null } = {}): Promise<Response | null> {
+    await this.init();
+    const job = this.jobs.get(id);
+    const ticket = job?.fileTicket;
+    if (!job || !ticket || !Number.isFinite(Date.parse(ticket.expiresAt)) || Date.parse(ticket.expiresAt) <= Date.now() || token.length !== ticket.token.length ||
+        !/^[A-Za-z0-9_-]{43}$/.test(token) || !timingSafeEqual(Buffer.from(token), Buffer.from(ticket.token))) return null;
+    return this.file(job.userId, id, rangeHeader, options);
+  }
+
+  async file(userId: string, id: string, rangeHeader?: string | null,
+    options: { head?: boolean; ifRange?: string | null } = {}): Promise<Response | null> {
     await this.init();
     const job = this.jobs.get(id);
     if (!job || job.userId !== userId || expired(job, Date.now())) return null;
@@ -505,48 +539,10 @@ export class DownloadManager {
       "x-accel-buffering": "no",
       "referrer-policy": "no-referrer"
     });
-    if (single) {
-      const path = join(dir, job.episodes[0].file);
-      const info = await stat(path);
-      headers.set("accept-ranges", "bytes");
-      let start = 0;
-      let end = info.size - 1;
-      if (rangeHeader) {
-        const match = /^bytes=(\d+)-(\d*)$/.exec(rangeHeader);
-        if (!match) return new Response(null, { status: 416, headers: { "content-range": `bytes */${info.size}` } });
-        start = Number(match[1]);
-        end = match[2] ? Number(match[2]) : end;
-        if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start > end || end >= info.size) {
-          return new Response(null, { status: 416, headers: { "content-range": `bytes */${info.size}` } });
-        }
-        headers.set("content-range", `bytes ${start}-${end}/${info.size}`);
-      }
-      headers.set("content-length", String(end - start + 1));
-      const stream = this.trackTransfer(id, createReadStream(path, { start, end }));
-      return new Response(Readable.toWeb(stream) as ReadableStream<Uint8Array>, { status: rangeHeader ? 206 : 200, headers });
-    }
-
-    const pack = tar.pack();
-    const pass = this.trackTransfer(id, new PassThrough());
-    pack.on("error", (error) => pass.destroy(error));
-    pack.pipe(pass);
-    void (async () => {
-      try {
-        for (const [index, episode] of job.episodes.entries()) {
-          const path = join(dir, episode.file);
-          const info = await stat(path);
-          await new Promise<void>((ok, fail) => {
-            const stream = createReadStream(path);
-            stream.on("error", fail);
-            stream.pipe(pack.entry({ name: episodeNames[index], size: info.size, mtime: info.mtime }, (error) => error ? fail(error) : ok()));
-          });
-        }
-        pack.finalize();
-      } catch (error) {
-        pack.destroy(error instanceof Error ? error : new Error(String(error)));
-      }
-    })();
-    return new Response(Readable.toWeb(pass) as ReadableStream<Uint8Array>, { headers });
+    return downloadFileResponse(job.episodes.map((episode, index) => ({ path: join(dir, episode.file), name: episodeNames[index] })), {
+      archive: !single, identity: job.id, mtime: new Date(job.createdAt), headers, range: rangeHeader,
+      ...options, track: stream => this.trackTransfer(id, stream)
+    });
   }
 }
 

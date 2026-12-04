@@ -57,6 +57,9 @@ class NativeRuntimeChecks(unittest.TestCase):
         changed = runtime.nginx_with_native_location(CONFIG, TEMPLATE)
         self.assertIn("access_log off;", changed)
         self.assertIn("proxy_buffering off;", changed)
+        self.assertIn("location ^~ /api/downloads/", changed)
+        download_location = changed.split("location ^~ /api/downloads/", 1)[1].split("}", 1)[0]
+        self.assertIn("access_log off;", download_location)
         self.assertEqual(changed.count("location / {"), 1)
         self.assertEqual(runtime.nginx_with_native_location(changed, TEMPLATE), changed)
 

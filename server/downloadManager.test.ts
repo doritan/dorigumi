@@ -45,11 +45,88 @@ describe("DownloadManager", () => {
   });
 
   afterEach(async () => {
+    vi.restoreAllMocks();
     vi.unstubAllGlobals();
     vi.unstubAllEnvs();
     if (resolve(root).startsWith(resolve(tmpdir()) + (process.platform === "win32" ? "\\" : "/"))) {
       await rm(root, { recursive: true, force: true });
     }
+  });
+
+  it("keeps a private reusable file ticket across HEAD, interruption and manager restart", async () => {
+    const manager = new DownloadManager(root);
+    const job = await manager.create("user-1", {
+      sourceId: "dmbus", detailUrl, title: "续传", episodeUrls: ["https://dmbus.cc/p/859-1-1.html"]
+    });
+    await completed(manager, "user-1", job.id);
+    expect(await manager.issueFileTicket("user-2", job.id)).toBeNull();
+    const ticket = (await manager.issueFileTicket("user-1", job.id))!;
+    expect(await manager.issueFileTicket("user-1", job.id)).toEqual(ticket);
+    expect(JSON.stringify(manager.get("user-1", job.id))).not.toContain(ticket.token);
+    expect(await manager.fileWithTicket(job.id, "wrong")).toBeNull();
+    const head = await manager.fileWithTicket(job.id, ticket.token, null, { head: true });
+    expect(head?.status).toBe(200);
+    expect(head?.body).toBeNull();
+    expect(head?.headers.get("content-length")).toBe(String(mp4.length));
+    const first = await manager.fileWithTicket(job.id, ticket.token);
+    await first!.body!.cancel();
+    const restarted = new DownloadManager(root);
+    await restarted.init();
+    const response = await restarted.fileWithTicket(job.id, ticket.token, "bytes=4-", { ifRange: head!.headers.get("etag") });
+    expect(response?.status).toBe(206);
+    expect(Buffer.from(await response!.arrayBuffer())).toEqual(mp4.subarray(4));
+    const suffix = await restarted.fileWithTicket(job.id, ticket.token, "bytes=-4");
+    expect(Buffer.from(await suffix!.arrayBuffer())).toEqual(mp4.subarray(-4));
+    const changed = await restarted.fileWithTicket(job.id, ticket.token, "bytes=4-", { ifRange: '"another-file"' });
+    expect(changed?.status).toBe(200);
+    expect(Buffer.from(await changed!.arrayBuffer())).toEqual(mp4);
+    vi.spyOn(Date, "now").mockReturnValue(Date.now() + 25 * 60 * 60 * 1000);
+    expect(await restarted.fileWithTicket(job.id, ticket.token)).toBeNull();
+    expect((await restarted.issueFileTicket("user-1", job.id))?.token).not.toBe(ticket.token);
+  });
+
+  it("resumes a deterministic Unicode season TAR across headers, files, padding and footer", async () => {
+    const manager = new DownloadManager(root);
+    const job = await manager.create("user-1", {
+      sourceId: "dmbus", detailUrl, title: "很长的番剧标题与Unicode文件名".repeat(4),
+      episodeUrls: ["https://dmbus.cc/p/859-1-1.html", "https://dmbus.cc/p/859-1-2.html"]
+    });
+    await completed(manager, "user-1", job.id);
+    const ticket = (await manager.issueFileTicket("user-1", job.id))!;
+    const full = await manager.fileWithTicket(job.id, ticket.token);
+    const bytes = Buffer.from(await full!.arrayBuffer());
+    const etag = full!.headers.get("etag");
+    expect(full!.headers.get("accept-ranges")).toBe("bytes");
+    expect(Number(full!.headers.get("content-length"))).toBe(bytes.length);
+    const head = await manager.fileWithTicket(job.id, ticket.token, "bytes=4-", { head: true });
+    expect(head?.status).toBe(200);
+    expect(head?.body).toBeNull();
+    expect(head?.headers.get("etag")).toBe(etag);
+    const first = await manager.fileWithTicket(job.id, ticket.token, "bytes=0-1732");
+    const prefix = Buffer.from(await first!.arrayBuffer());
+    const restarted = new DownloadManager(root);
+    await restarted.init();
+    const rest = await restarted.fileWithTicket(job.id, ticket.token, "bytes=1733-", { ifRange: etag });
+    expect(rest?.status).toBe(206);
+    expect(Buffer.concat([prefix, Buffer.from(await rest!.arrayBuffer())])).toEqual(bytes);
+    for (const start of [100, 511, 1538, 2046, bytes.length - 513]) {
+      const result = await manager.fileWithTicket(job.id, ticket.token, `bytes=${start}-${start + 900}`);
+      expect(result?.status).toBe(206);
+      expect(Buffer.from(await result!.arrayBuffer())).toEqual(bytes.subarray(start, start + 901));
+    }
+    for (const range of [`bytes=${bytes.length}-`, "bytes=5-2", "bytes=0-1,4-8"]) {
+      expect((await manager.fileWithTicket(job.id, ticket.token, range))?.status).toBe(416);
+    }
+    const extract = tar.extract();
+    Readable.from(bytes).pipe(extract);
+    const entries: Buffer[] = [];
+    for await (const entry of extract) {
+      expect(entry.header.name).toMatch(/第0[12]集\.mp4$/);
+      const chunks: Buffer[] = [];
+      for await (const chunk of entry) chunks.push(chunk);
+      entries.push(Buffer.concat(chunks));
+    }
+    expect(entries).toEqual([mp4, mp4]);
   });
 
   it("rejects AGE when the server cannot reach its player while DMBUS remains available", async () => {

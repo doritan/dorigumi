@@ -1,11 +1,7 @@
-import { randomUUID } from "node:crypto";
-
 import { apiError, json, noStoreHeaders } from "../functions/_lib/http";
 import type { SupabaseAdminEnv } from "../functions/_lib/supabaseAdmin";
 import { authenticatedUser } from "./authenticatedUser";
 import { downloadManager } from "./downloadManager";
-
-const tickets = new Map<string, { jobId: string; userId: string; expires: number }>();
 
 function taskError(error: unknown): Response {
   const message = error instanceof Error ? error.message : "下载任务处理失败";
@@ -19,13 +15,13 @@ function taskError(error: unknown): Response {
 export async function handleDownloadRoute(request: Request, env: SupabaseAdminEnv): Promise<Response> {
   const { pathname, searchParams } = new URL(request.url);
   const fileMatch = /^\/api\/downloads\/([a-f\d-]+)\/file$/.exec(pathname);
-  if (request.method === "GET" && fileMatch) {
+  if ((request.method === "GET" || request.method === "HEAD") && fileMatch) {
     const token = searchParams.get("ticket") ?? "";
-    const ticket = tickets.get(token);
-    tickets.delete(token);
-    if (!ticket || ticket.expires < Date.now() || ticket.jobId !== fileMatch[1]) return apiError("下载链接已失效", 403);
+    if (!/^[A-Za-z0-9_-]{43}$/.test(token)) return apiError("下载链接已失效，请返回下载管理重新获取", 403);
     try {
-      return await downloadManager().file(ticket.userId, ticket.jobId, request.headers.get("range")) ?? apiError("任务不存在", 404);
+      return await downloadManager().fileWithTicket(fileMatch[1], token, request.headers.get("range"), {
+        head: request.method === "HEAD", ifRange: request.headers.get("if-range")
+      }) ?? apiError("下载链接已失效，请返回下载管理重新获取", 403);
     } catch {
       return apiError("下载文件暂不可用", 503);
     }
@@ -70,13 +66,9 @@ export async function handleDownloadRoute(request: Request, env: SupabaseAdminEn
       return job ? json({ data: job }, { headers: noStoreHeaders() }) : apiError("任务不存在", 404);
     }
     if (request.method === "POST" && verb === "ticket") {
-      if (manager.get(userId, id)?.status !== "complete") return apiError("任务尚未完成", 400);
-      for (const [key, value] of tickets) {
-        if (value.expires < Date.now() || (value.userId === userId && value.jobId === id)) tickets.delete(key);
-      }
-      const token = randomUUID();
-      tickets.set(token, { jobId: id, userId, expires: Date.now() + 60_000 });
-      return json({ data: { url: `/api/downloads/${id}/file?ticket=${token}` } }, { headers: noStoreHeaders() });
+      const ticket = await manager.issueFileTicket(userId, id);
+      if (!ticket) return apiError("任务不存在", 404);
+      return json({ data: { url: `/api/downloads/${id}/file?ticket=${ticket.token}`, expiresAt: ticket.expiresAt } }, { headers: noStoreHeaders() });
     }
     return apiError("下载接口不存在", 404);
   } catch (error) {

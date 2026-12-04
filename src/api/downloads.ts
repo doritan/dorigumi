@@ -42,12 +42,6 @@ export async function deleteDownloadJob(client: AppSupabaseClient, id: string): 
   if (!response.ok) throw new Error("删除任务失败");
 }
 
-export async function downloadJobFile(client: AppSupabaseClient, id: string): Promise<void> {
-  const { url } = await request<{ url: string }>(client, `/api/downloads/${id}/ticket`, "POST");
-  const link = document.createElement("a");
-  link.href = url;
-  link.rel = "noreferrer";
-  document.body.appendChild(link);
-  link.click();
-  link.remove();
+export function getDownloadFileLink(client: AppSupabaseClient, id: string): Promise<{ url: string; expiresAt: string }> {
+  return request(client, `/api/downloads/${id}/ticket`, "POST");
 }

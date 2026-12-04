@@ -3599,7 +3599,8 @@ a {
   margin-top: 15px;
 }
 
-.download-job-actions button {
+.download-job-actions button,
+.download-job-actions a {
   min-height: 44px;
   display: inline-flex;
   align-items: center;
@@ -3610,18 +3611,22 @@ a {
   background: var(--btn-fill);
   color: var(--text);
   cursor: pointer;
+  text-decoration: none;
   transition: background-color 160ms ease, color 160ms ease;
 }
 
-.download-job-actions button svg {
+.download-job-actions button svg,
+.download-job-actions a svg {
   color: var(--brand);
 }
 
-.download-job-actions button:not(:disabled):hover {
+.download-job-actions button:not(:disabled):hover,
+.download-job-actions a:hover {
   background: var(--btn-fill-hover);
 }
 
-.download-job-actions button:focus-visible {
+.download-job-actions button:focus-visible,
+.download-job-actions a:focus-visible {
   outline: 2px solid var(--brand);
   outline-offset: 2px;
 }
